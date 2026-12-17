@@ -125,9 +125,20 @@ service cloud.firestore {
         isValidId(userId) &&
         request.auth.uid == userId &&
         isValidUserProfile(incoming(), userId) &&
-        incoming().registration_paid == false &&
-        !('registration_paid_at' in incoming()) &&
-        incoming().created_at == request.time;
+        incoming().created_at == request.time && (
+          (
+            incoming().registration_paid == false &&
+            !('registration_paid_at' in incoming())
+          ) ||
+          (
+            incoming().registration_paid == true &&
+            'registration_payer_name' in incoming() &&
+            incoming().registration_payment_amount == 4000 &&
+            incoming().registration_payment_recipient == '51134045' &&
+            'registration_paid_at' in incoming() &&
+            incoming().registration_paid_at == request.time
+          )
+        );
       allow update: if isSignedIn() &&
         isValidId(userId) &&
         request.auth.uid == userId &&

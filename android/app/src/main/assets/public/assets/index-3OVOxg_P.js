@@ -31455,6 +31455,19 @@ var createLucideIcon = (iconName, iconNode) => {
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var ArrowLeft = createLucideIcon("arrow-left", [["path", {
+	d: "m12 19-7-7 7-7",
+	key: "1l729n"
+}], ["path", {
+	d: "M19 12H5",
+	key: "x3x0zl"
+}]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var Camera = createLucideIcon("camera", [["path", {
 	d: "M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z",
 	key: "18u6gg"
@@ -59353,7 +59366,6 @@ var auth = getAuth(app);
 var googleProvider = new GoogleAuthProvider();
 var REGISTRATION_PAYMENT_RECIPIENT = "51134045";
 var REGISTRATION_PAYMENT_AMOUNT = 4e3;
-var pendingSignupNames = /* @__PURE__ */ new Map();
 var OperationType = /* @__PURE__ */ function(OperationType) {
 	OperationType["CREATE"] = "create";
 	OperationType["UPDATE"] = "update";
@@ -59398,17 +59410,48 @@ function formatAuthError(err) {
 	if (code === "auth/email-already-in-use") return "Email-kan hore ayaa akoon loogu sameeyey. Fadlan soo gal (Login).";
 	if (code === "auth/weak-password") return "Password-ku waa inuu ka koobnaadaa ugu yaraan 6 xaraf/tiro.";
 	if (code === "auth/invalid-email") return "Fadlan geli cinwaan email ah oo sax ah.";
-	if (code === "auth/operation-not-allowed") return "Email/Password weli lagama shidin Firebase Console (Authentication → Sign-in method → Email/Password → Enable). Waxaad si toos ah ugu gali kartaa \"Ku gal Google\".";
+	if (code === "auth/operation-not-allowed" || msg.includes("PASSWORD_LOGIN_DISABLED")) return "Adeegga Email/Password weli lagama shidin Firebase Console (Authentication → Sign-in method → Email/Password → Enable → Save). Tani waa hal badhan oo mar keliya laga daarayo Firebase si qof walba isku diiwaangeliyo (maaha in email-ka gacanta lagu geliyo).";
+	if (code === "auth/unauthorized-domain") return "Google Sign-In lagama oggola domain-kan/APK-ga. Fadlan isticmaal Email iyo Password.";
+	if (code === "auth/too-many-requests") return "Isku dayo badan ayaa la sameeyey. Fadlan sug daqiiqad kadib mar kale isku day.";
 	if (code === "auth/popup-closed-by-user") return "Daaqadda Google Sign-In waa la xidhay ka hor intaan la dhammaystirin.";
-	if (code === "auth/popup-blocked") return "Browser-ku wuu xannibay daaqadda Google Sign-In. Fadlan oggolow popups ama isticmaal Email/Password.";
+	if (code === "auth/popup-blocked") return "Browser-ku wuu xannibay daaqadda Google Sign-In. Fadlan isticmaal Email iyo Password.";
 	if (code === "auth/network-request-failed") return "Internet-ka ayaan jirin ama lama gaari karo adeegga gelitaanka.";
 	return msg || "Khalad ayaa ka dhacay gelitaanka.";
 }
+/**
+* Preflight check so users are warned BEFORE paying 4000 SLSH if Email/Password
+* provider hasn't been enabled yet in Firebase Console. Does not create any user.
+*/
+async function checkEmailPasswordEnabled() {
+	if (typeof navigator !== "undefined" && !navigator.onLine) return {
+		enabled: false,
+		message: "Internet-ka ayaa maqan. Fadlan hubi khadka internet-ka ka hor diiwaangelinta."
+	};
+	try {
+		const errMsg = (await (await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(firebase_applet_config_default.apiKey)}`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({
+				email: "provider-preflight@tsp.invalid",
+				password: "PreflightCheckOnly_123",
+				returnSecureToken: false
+			})
+		})).json())?.error?.message || "";
+		if (errMsg.includes("PASSWORD_LOGIN_DISABLED") || errMsg.includes("OPERATION_NOT_ALLOWED")) return {
+			enabled: false,
+			message: formatAuthError({
+				code: "auth/operation-not-allowed",
+				message: errMsg
+			})
+		};
+		return { enabled: true };
+	} catch {
+		return { enabled: true };
+	}
+}
 async function ensureUserProfileDoc(user, fallbackName) {
 	const path = `users/${user.uid}`;
-	const emailKey = (user.email || "").trim().toLowerCase();
-	const pendingName = emailKey ? pendingSignupNames.get(emailKey) : void 0;
-	const resolvedName = (fallbackName || pendingName || user.displayName || user.email?.split("@")[0] || "TSP User").trim().slice(0, 100);
+	const resolvedName = (fallbackName || user.displayName || user.email?.split("@")[0] || "TSP User").trim().slice(0, 100);
 	const resolvedEmail = (user.email || "user@tsp.local").trim().slice(0, 160);
 	try {
 		const ref = Ye(db, "users", user.uid);
@@ -59429,14 +59472,9 @@ async function ensureUserProfileDoc(user, fallbackName) {
 			};
 		}
 		const data = snap.data();
-		let resolvedSavedName = typeof data.name === "string" && data.name.trim() ? data.name : resolvedName;
-		if (fallbackName && fallbackName.trim() && resolvedSavedName !== resolvedName) {
-			await updateDoc(ref, { name: resolvedName });
-			resolvedSavedName = resolvedName;
-		}
 		return {
 			uid: user.uid,
-			name: resolvedSavedName,
+			name: typeof data.name === "string" && data.name.trim() ? data.name : resolvedName,
 			email: typeof data.email === "string" && data.email.trim() ? data.email : resolvedEmail,
 			registration_paid: data.registration_paid === void 0 ? true : Boolean(data.registration_paid),
 			registration_payer_name: typeof data.registration_payer_name === "string" ? data.registration_payer_name : void 0
@@ -59465,23 +59503,58 @@ async function markRegistrationPaid(uid, payerName) {
 		throw error;
 	}
 }
+/**
+* Called ONLY after the 4000 SLSH payment SMS has been verified.
+* Creates the Firebase Auth user and saves the paid profile to Firestore atomically.
+*/
+async function completeSignupWithVerifiedPayment(draft, payerName) {
+	const cleanName = (payerName || draft.name).trim().slice(0, 100) || "TSP User";
+	const cleanEmail = draft.email.trim().slice(0, 160);
+	let user;
+	try {
+		user = (await createUserWithEmailAndPassword(auth, cleanEmail, draft.password)).user;
+	} catch (err) {
+		if ((err?.code || "") === "auth/email-already-in-use") user = (await signInWithEmailAndPassword(auth, cleanEmail, draft.password)).user;
+		else throw err;
+	}
+	try {
+		if (cleanName && user.displayName !== cleanName) await updateProfile(user, { displayName: cleanName });
+	} catch {}
+	const path = `users/${user.uid}`;
+	try {
+		const ref = Ye(db, "users", user.uid);
+		const snap = await getDoc(ref);
+		if (!snap.exists()) await setDoc(ref, {
+			uid: user.uid,
+			name: cleanName,
+			email: cleanEmail,
+			registration_paid: true,
+			registration_payer_name: cleanName,
+			registration_payment_amount: REGISTRATION_PAYMENT_AMOUNT,
+			registration_payment_recipient: REGISTRATION_PAYMENT_RECIPIENT,
+			registration_paid_at: serverTimestamp(),
+			created_at: serverTimestamp()
+		});
+		else if (!snap.data().registration_paid) await markRegistrationPaid(user.uid, cleanName);
+	} catch (error) {
+		if (isPermissionDeniedError(error)) handleFirestoreError(error, "write", path);
+		throw error;
+	}
+	return {
+		user,
+		profile: {
+			uid: user.uid,
+			name: cleanName,
+			email: cleanEmail,
+			registration_paid: true,
+			registration_payer_name: cleanName
+		}
+	};
+}
 async function signInWithEmail(email, password) {
 	const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
 	await ensureUserProfileDoc(cred.user);
 	return cred.user;
-}
-async function signUpWithEmail(name, email, password) {
-	const cleanName = name.trim();
-	const cleanEmail = email.trim();
-	if (cleanName && cleanEmail) pendingSignupNames.set(cleanEmail.toLowerCase(), cleanName);
-	try {
-		const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
-		if (cleanName) await updateProfile(cred.user, { displayName: cleanName });
-		await ensureUserProfileDoc(cred.user, cleanName);
-		return cred.user;
-	} finally {
-		if (cleanEmail) pendingSignupNames.delete(cleanEmail.toLowerCase());
-	}
 }
 async function signInWithGoogle() {
 	const cred = await signInWithPopup(auth, googleProvider);
@@ -59499,316 +59572,6 @@ async function testConnection() {
 	}
 }
 testConnection();
-// src/components/TspLogo.tsx
-var TspLogo = ({ size = "md" }) => {
-	return /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-		className: `tsp-logo-mark inline-flex shrink-0 items-center justify-center font-extrabold tracking-tight text-white shadow-sm select-none ${size === "sm" ? "h-9 w-9 rounded-xl text-xs" : size === "xl" ? "h-16 w-16 rounded-2xl text-xl" : size === "lg" ? "h-14 w-14 rounded-2xl text-base" : "h-11 w-11 rounded-xl text-sm"}`,
-		"aria-hidden": "true",
-		children: "TSP"
-	});
-};
-// src/components/AuthScreen.tsx
-var LoadingSplashScreen = () => {
-	return /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-		className: "flex min-h-dvh flex-col items-center justify-center bg-[var(--tsp-bg)] px-6 text-center text-[var(--tsp-text)]",
-		children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-			className: "flex flex-col items-center",
-			children: [
-				/* @__PURE__ */ import_jsx_runtime.jsx("div", {
-					className: "relative",
-					children: /* @__PURE__ */ import_jsx_runtime.jsx(TspLogo, { size: "xl" })
-				}),
-				/* @__PURE__ */ import_jsx_runtime.jsx("h1", {
-					className: "mt-5 text-2xl font-extrabold tracking-tight",
-					children: "TSP"
-				}),
-				/* @__PURE__ */ import_jsx_runtime.jsx("p", {
-					className: "mt-1 text-sm text-[var(--tsp-text-muted)]",
-					children: "Exchange System"
-				}),
-				/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-					className: "mt-7 flex items-center gap-2.5 text-sm font-semibold text-[#063CA4] dark:text-[#12C9F3]",
-					children: [/* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, { className: "h-5 w-5 animate-spin" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Waa la furayaa..." })]
-				})
-			]
-		})
-	});
-};
-var AuthScreen = () => {
-	const [mode, setMode] = import_react$1.useState("login");
-	const [name, setName] = import_react$1.useState("");
-	const [email, setEmail] = import_react$1.useState("");
-	const [password, setPassword] = import_react$1.useState("");
-	const [confirmPassword, setConfirmPassword] = import_react$1.useState("");
-	const [showPassword, setShowPassword] = import_react$1.useState(false);
-	const [busy, setBusy] = import_react$1.useState(false);
-	const [errorMsg, setErrorMsg] = import_react$1.useState(null);
-	const switchMode = (nextMode) => {
-		setMode(nextMode);
-		setErrorMsg(null);
-	};
-	const handleSubmit = async (e) => {
-		e.preventDefault();
-		if (busy) return;
-		setErrorMsg(null);
-		const cleanEmail = email.trim();
-		if (!cleanEmail || !password) {
-			setErrorMsg("Fadlan geli Email iyo Password.");
-			return;
-		}
-		if (mode === "signup") {
-			if (!name.trim()) {
-				setErrorMsg("Fadlan geli magacaaga oo buuxa.");
-				return;
-			}
-			if (password.length < 6) {
-				setErrorMsg("Password-ku waa inuu ahaadaa ugu yaraan 6 xaraf/tiro.");
-				return;
-			}
-			if (password !== confirmPassword) {
-				setErrorMsg("Labada password isma laha.");
-				return;
-			}
-		}
-		setBusy(true);
-		try {
-			if (mode === "login") await signInWithEmail(cleanEmail, password);
-			else await signUpWithEmail(name, cleanEmail, password);
-		} catch (err) {
-			setErrorMsg(formatAuthError(err));
-		} finally {
-			setBusy(false);
-		}
-	};
-	const handleGoogleSignIn = async () => {
-		if (busy) return;
-		setErrorMsg(null);
-		setBusy(true);
-		try {
-			await signInWithGoogle();
-		} catch (err) {
-			setErrorMsg(formatAuthError(err));
-		} finally {
-			setBusy(false);
-		}
-	};
-	return /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-		className: "mx-auto flex w-full max-w-md flex-col justify-center py-4 sm:py-8",
-		children: /* @__PURE__ */ import_jsx_runtime.jsxs("section", {
-			className: "tsp-card w-full p-5 sm:p-7",
-			children: [
-				/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-					className: "mb-6 flex flex-col items-center text-center",
-					children: [
-						/* @__PURE__ */ import_jsx_runtime.jsx(TspLogo, { size: "xl" }),
-						/* @__PURE__ */ import_jsx_runtime.jsx("h1", {
-							className: "mt-4 text-2xl font-extrabold tracking-tight",
-							children: mode === "login" ? "Soo Gal (Login)" : "Samee Akoon Cusub"
-						}),
-						/* @__PURE__ */ import_jsx_runtime.jsx("p", {
-							className: "mt-1.5 max-w-xs text-sm text-[var(--tsp-text-muted)]",
-							children: mode === "login" ? "Ku gal Google ama geli email-kaaga iyo password-ka si aad u furto TSP Exchange System." : "Buuxi xogta hoose ama ku gal Google si aad u samaysato akoon cusub."
-						})
-					]
-				}),
-				/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
-					type: "button",
-					disabled: busy,
-					onClick: () => void handleGoogleSignIn(),
-					className: "mb-4 flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-4 text-sm font-semibold text-[var(--tsp-text)] hover:bg-[var(--tsp-surface-subtle)] disabled:opacity-50",
-					children: [/* @__PURE__ */ import_jsx_runtime.jsxs("svg", {
-						viewBox: "0 0 24 24",
-						className: "h-4 w-4 shrink-0",
-						"aria-hidden": "true",
-						children: [
-							/* @__PURE__ */ import_jsx_runtime.jsx("path", {
-								fill: "#4285F4",
-								d: "M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-							}),
-							/* @__PURE__ */ import_jsx_runtime.jsx("path", {
-								fill: "#34A853",
-								d: "M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
-							}),
-							/* @__PURE__ */ import_jsx_runtime.jsx("path", {
-								fill: "#FBBC05",
-								d: "M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
-							}),
-							/* @__PURE__ */ import_jsx_runtime.jsx("path", {
-								fill: "#EA4335",
-								d: "M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
-							})
-						]
-					}), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Ku gal Google" })]
-				}),
-				/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-					className: "mb-4 flex items-center gap-3",
-					children: [
-						/* @__PURE__ */ import_jsx_runtime.jsx("div", { className: "h-px flex-1 bg-[var(--tsp-border)]" }),
-						/* @__PURE__ */ import_jsx_runtime.jsx("span", {
-							className: "text-xs text-[var(--tsp-text-muted)]",
-							children: "ama isticmaal Email"
-						}),
-						/* @__PURE__ */ import_jsx_runtime.jsx("div", { className: "h-px flex-1 bg-[var(--tsp-border)]" })
-					]
-				}),
-				/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-					className: "mb-5 grid grid-cols-2 gap-1.5 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-1",
-					children: [/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
-						type: "button",
-						onClick: () => switchMode("login"),
-						className: `flex min-h-[44px] items-center justify-center gap-2 rounded-xl text-xs font-bold transition ${mode === "login" ? "tsp-tab-active" : "text-[var(--tsp-text-muted)] hover:text-[var(--tsp-text)]"}`,
-						children: [/* @__PURE__ */ import_jsx_runtime.jsx(LogIn, { className: "h-4 w-4" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Login" })]
-					}), /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
-						type: "button",
-						onClick: () => switchMode("signup"),
-						className: `flex min-h-[44px] items-center justify-center gap-2 rounded-xl text-xs font-bold transition ${mode === "signup" ? "tsp-tab-active" : "text-[var(--tsp-text-muted)] hover:text-[var(--tsp-text)]"}`,
-						children: [/* @__PURE__ */ import_jsx_runtime.jsx(UserPlus, { className: "h-4 w-4" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Create Account" })]
-					})]
-				}),
-				/* @__PURE__ */ import_jsx_runtime.jsxs("form", {
-					onSubmit: (e) => void handleSubmit(e),
-					className: "space-y-4",
-					children: [
-						mode === "signup" && /* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
-							htmlFor: "auth-name",
-							className: "mb-1.5 block text-sm font-bold",
-							children: "Full Name"
-						}), /* @__PURE__ */ import_jsx_runtime.jsx("input", {
-							id: "auth-name",
-							type: "text",
-							autoComplete: "name",
-							value: name,
-							onChange: (e) => setName(e.target.value),
-							placeholder: "Magacaaga oo buuxa",
-							className: "tsp-input"
-						})] }),
-						/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
-							htmlFor: "auth-email",
-							className: "mb-1.5 block text-sm font-bold",
-							children: "Email"
-						}), /* @__PURE__ */ import_jsx_runtime.jsx("input", {
-							id: "auth-email",
-							type: "email",
-							autoComplete: "email",
-							value: email,
-							onChange: (e) => setEmail(e.target.value),
-							placeholder: "name@example.com",
-							className: "tsp-input"
-						})] }),
-						/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
-							htmlFor: "auth-password",
-							className: "mb-1.5 block text-sm font-bold",
-							children: "Password"
-						}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-							className: "relative",
-							children: [/* @__PURE__ */ import_jsx_runtime.jsx("input", {
-								id: "auth-password",
-								type: showPassword ? "text" : "password",
-								autoComplete: mode === "login" ? "current-password" : "new-password",
-								value: password,
-								onChange: (e) => setPassword(e.target.value),
-								placeholder: "Ugu yaraan 6 xaraf",
-								className: "tsp-input pr-12"
-							}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
-								type: "button",
-								onClick: () => setShowPassword((prev) => !prev),
-								"aria-label": showPassword ? "Qari password-ka" : "Muuji password-ka",
-								className: "absolute top-1/2 right-2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-xl text-[var(--tsp-text-muted)] hover:bg-[var(--tsp-surface-subtle)]",
-								children: showPassword ? /* @__PURE__ */ import_jsx_runtime.jsx(EyeOff, { className: "h-4 w-4" }) : /* @__PURE__ */ import_jsx_runtime.jsx(Eye, { className: "h-4 w-4" })
-							})]
-						})] }),
-						mode === "signup" && /* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
-							htmlFor: "auth-confirm",
-							className: "mb-1.5 block text-sm font-bold",
-							children: "Confirm Password"
-						}), /* @__PURE__ */ import_jsx_runtime.jsx("input", {
-							id: "auth-confirm",
-							type: showPassword ? "text" : "password",
-							autoComplete: "new-password",
-							value: confirmPassword,
-							onChange: (e) => setConfirmPassword(e.target.value),
-							placeholder: "Ku celi password-ka",
-							className: "tsp-input"
-						})] }),
-						errorMsg && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-							className: "rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3.5 py-2.5 text-sm text-[#E53935]",
-							children: errorMsg
-						}),
-						/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
-							type: "submit",
-							disabled: busy,
-							className: "tsp-btn-primary flex w-full items-center justify-center gap-2 px-5 text-sm uppercase",
-							children: [busy && /* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, { className: "h-4 w-4 animate-spin" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: mode === "login" ? "LOGIN" : "CREATE ACCOUNT" })]
-						})
-					]
-				}),
-				/* @__PURE__ */ import_jsx_runtime.jsx("div", {
-					className: "mt-5 text-center text-xs text-[var(--tsp-text-muted)]",
-					children: mode === "login" ? /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
-						"Akoon ma lihid?",
-						" ",
-						/* @__PURE__ */ import_jsx_runtime.jsx("button", {
-							type: "button",
-							onClick: () => switchMode("signup"),
-							className: "font-bold text-[#063CA4] hover:underline dark:text-[#12C9F3]",
-							children: "Samee akoon cusub"
-						})
-					] }) : /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
-						"Akoon horay ma u lahayd?",
-						" ",
-						/* @__PURE__ */ import_jsx_runtime.jsx("button", {
-							type: "button",
-							onClick: () => switchMode("login"),
-							className: "font-bold text-[#063CA4] hover:underline dark:text-[#12C9F3]",
-							children: "Soo gal"
-						})
-					] })
-				})
-			]
-		})
-	});
-};
-// src/components/ErrorBoundary.tsx
-var ErrorBoundary = class extends import_react$1.Component {
-	constructor(props) {
-		super(props);
-		this.state = {
-			hasError: false,
-			message: ""
-		};
-	}
-	static getDerivedStateFromError(error) {
-		return {
-			hasError: true,
-			message: error?.message || "Khalad ayaa dhacay."
-		};
-	}
-	render() {
-		if (this.state.hasError) return /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-			className: "mx-auto my-8 max-w-md rounded-2xl border border-[#E53935]/40 bg-[var(--tsp-card)] p-6 text-center",
-			children: [
-				/* @__PURE__ */ import_jsx_runtime.jsx("h2", {
-					className: "text-lg font-bold text-[#E53935]",
-					children: "Khalad farsamo ayaa dhacay"
-				}),
-				/* @__PURE__ */ import_jsx_runtime.jsx("p", {
-					className: "mt-2 break-words text-sm text-[var(--tsp-text-muted)]",
-					children: this.state.message
-				}),
-				/* @__PURE__ */ import_jsx_runtime.jsx("button", {
-					type: "button",
-					onClick: () => this.setState({
-						hasError: false,
-						message: ""
-					}),
-					className: "tsp-btn-primary mt-4 px-5 text-sm",
-					children: "Dib u isku day"
-				})
-			]
-		});
-		return this.props.children;
-	}
-};
 // node_modules/@capacitor/core/dist/index.js
 /*! Capacitor: https://capacitorjs.com/ - MIT License */
 var ExceptionCode;
@@ -60436,6 +60199,335 @@ async function dialUssdCode(code, accountId) {
 		};
 	}
 }
+// src/components/TspLogo.tsx
+var TspLogo = ({ size = "md" }) => {
+	return /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+		className: `tsp-logo-mark inline-flex shrink-0 items-center justify-center font-extrabold tracking-tight text-white shadow-sm select-none ${size === "sm" ? "h-9 w-9 rounded-xl text-xs" : size === "xl" ? "h-16 w-16 rounded-2xl text-xl" : size === "lg" ? "h-14 w-14 rounded-2xl text-base" : "h-11 w-11 rounded-xl text-sm"}`,
+		"aria-hidden": "true",
+		children: "TSP"
+	});
+};
+// src/components/AuthScreen.tsx
+var LoadingSplashScreen = () => {
+	return /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+		className: "flex min-h-dvh flex-col items-center justify-center bg-[var(--tsp-bg)] px-6 text-center text-[var(--tsp-text)]",
+		children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+			className: "flex flex-col items-center",
+			children: [
+				/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+					className: "relative",
+					children: /* @__PURE__ */ import_jsx_runtime.jsx(TspLogo, { size: "xl" })
+				}),
+				/* @__PURE__ */ import_jsx_runtime.jsx("h1", {
+					className: "mt-5 text-2xl font-extrabold tracking-tight",
+					children: "TSP"
+				}),
+				/* @__PURE__ */ import_jsx_runtime.jsx("p", {
+					className: "mt-1 text-sm text-[var(--tsp-text-muted)]",
+					children: "Exchange System"
+				}),
+				/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "mt-7 flex items-center gap-2.5 text-sm font-semibold text-[#063CA4] dark:text-[#12C9F3]",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, { className: "h-5 w-5 animate-spin" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Waa la furayaa..." })]
+				})
+			]
+		})
+	});
+};
+var AuthScreen = ({ initialDraft, onStartSignupPayment }) => {
+	const androidNative = isAndroidNative();
+	const [mode, setMode] = import_react$1.useState(initialDraft ? "signup" : "login");
+	const [name, setName] = import_react$1.useState(initialDraft?.name ?? "");
+	const [email, setEmail] = import_react$1.useState(initialDraft?.email ?? "");
+	const [password, setPassword] = import_react$1.useState(initialDraft?.password ?? "");
+	const [confirmPassword, setConfirmPassword] = import_react$1.useState(initialDraft?.password ?? "");
+	const [showPassword, setShowPassword] = import_react$1.useState(false);
+	const [busy, setBusy] = import_react$1.useState(false);
+	const [errorMsg, setErrorMsg] = import_react$1.useState(null);
+	const switchMode = (nextMode) => {
+		setMode(nextMode);
+		setErrorMsg(null);
+	};
+	const handleSubmit = async (e) => {
+		e.preventDefault();
+		if (busy) return;
+		setErrorMsg(null);
+		const cleanEmail = email.trim();
+		if (!cleanEmail || !password) {
+			setErrorMsg("Fadlan geli Email iyo Password.");
+			return;
+		}
+		if (mode === "signup") {
+			if (!name.trim()) {
+				setErrorMsg("Fadlan geli magacaaga oo buuxa.");
+				return;
+			}
+			if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+				setErrorMsg("Fadlan geli cinwaan email ah oo sax ah.");
+				return;
+			}
+			if (password.length < 6) {
+				setErrorMsg("Password-ku waa inuu ahaadaa ugu yaraan 6 xaraf/tiro.");
+				return;
+			}
+			if (password !== confirmPassword) {
+				setErrorMsg("Labada password isma laha.");
+				return;
+			}
+			setBusy(true);
+			try {
+				const check = await checkEmailPasswordEnabled();
+				if (!check.enabled) {
+					setErrorMsg(check.message || "Email/Password weli lagama shidin Firebase.");
+					return;
+				}
+				onStartSignupPayment({
+					name: name.trim(),
+					email: cleanEmail,
+					password
+				});
+			} finally {
+				setBusy(false);
+			}
+			return;
+		}
+		setBusy(true);
+		try {
+			await signInWithEmail(cleanEmail, password);
+		} catch (err) {
+			setErrorMsg(formatAuthError(err));
+		} finally {
+			setBusy(false);
+		}
+	};
+	const handleGoogleSignIn = async () => {
+		if (busy) return;
+		setErrorMsg(null);
+		setBusy(true);
+		try {
+			await signInWithGoogle();
+		} catch (err) {
+			setErrorMsg(formatAuthError(err));
+		} finally {
+			setBusy(false);
+		}
+	};
+	return /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+		className: "mx-auto flex w-full max-w-md flex-col justify-center py-4 sm:py-8",
+		children: /* @__PURE__ */ import_jsx_runtime.jsxs("section", {
+			className: "tsp-card w-full p-5 sm:p-7",
+			children: [
+				/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "mb-6 flex flex-col items-center text-center",
+					children: [
+						/* @__PURE__ */ import_jsx_runtime.jsx(TspLogo, { size: "xl" }),
+						/* @__PURE__ */ import_jsx_runtime.jsx("h1", {
+							className: "mt-4 text-2xl font-extrabold tracking-tight",
+							children: mode === "login" ? "Soo Gal (Login)" : "Samee Akoon Cusub"
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsx("p", {
+							className: "mt-1.5 max-w-xs text-sm text-[var(--tsp-text-muted)]",
+							children: mode === "login" ? "Geli email-kaaga iyo password-ka si aad u furto TSP Exchange System." : "Buuxi xogta hoose kadibna bixi khidmada diiwaangelinta (4,000 SLSH) si akoonkaagu u kaydsamo."
+						})
+					]
+				}),
+				!androidNative && /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+					type: "button",
+					disabled: busy,
+					onClick: () => void handleGoogleSignIn(),
+					className: "mb-4 flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-4 text-sm font-semibold text-[var(--tsp-text)] hover:bg-[var(--tsp-surface-subtle)] disabled:opacity-50",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsxs("svg", {
+						viewBox: "0 0 24 24",
+						className: "h-4 w-4 shrink-0",
+						"aria-hidden": "true",
+						children: [
+							/* @__PURE__ */ import_jsx_runtime.jsx("path", {
+								fill: "#4285F4",
+								d: "M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsx("path", {
+								fill: "#34A853",
+								d: "M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsx("path", {
+								fill: "#FBBC05",
+								d: "M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsx("path", {
+								fill: "#EA4335",
+								d: "M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+							})
+						]
+					}), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Ku gal Google" })]
+				}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "mb-4 flex items-center gap-3",
+					children: [
+						/* @__PURE__ */ import_jsx_runtime.jsx("div", { className: "h-px flex-1 bg-[var(--tsp-border)]" }),
+						/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+							className: "text-xs text-[var(--tsp-text-muted)]",
+							children: "ama isticmaal Email"
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsx("div", { className: "h-px flex-1 bg-[var(--tsp-border)]" })
+					]
+				})] }),
+				/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "mb-5 grid grid-cols-2 gap-1.5 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-1",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+						type: "button",
+						onClick: () => switchMode("login"),
+						className: `flex min-h-[44px] items-center justify-center gap-2 rounded-xl text-xs font-bold transition ${mode === "login" ? "tsp-tab-active" : "text-[var(--tsp-text-muted)] hover:text-[var(--tsp-text)]"}`,
+						children: [/* @__PURE__ */ import_jsx_runtime.jsx(LogIn, { className: "h-4 w-4" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Login" })]
+					}), /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+						type: "button",
+						onClick: () => switchMode("signup"),
+						className: `flex min-h-[44px] items-center justify-center gap-2 rounded-xl text-xs font-bold transition ${mode === "signup" ? "tsp-tab-active" : "text-[var(--tsp-text-muted)] hover:text-[var(--tsp-text)]"}`,
+						children: [/* @__PURE__ */ import_jsx_runtime.jsx(UserPlus, { className: "h-4 w-4" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Create Account" })]
+					})]
+				}),
+				/* @__PURE__ */ import_jsx_runtime.jsxs("form", {
+					onSubmit: (e) => void handleSubmit(e),
+					className: "space-y-4",
+					children: [
+						mode === "signup" && /* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
+							htmlFor: "auth-name",
+							className: "mb-1.5 block text-sm font-bold",
+							children: "Full Name"
+						}), /* @__PURE__ */ import_jsx_runtime.jsx("input", {
+							id: "auth-name",
+							type: "text",
+							autoComplete: "name",
+							value: name,
+							onChange: (e) => setName(e.target.value),
+							placeholder: "Magacaaga oo buuxa",
+							className: "tsp-input"
+						})] }),
+						/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
+							htmlFor: "auth-email",
+							className: "mb-1.5 block text-sm font-bold",
+							children: "Email"
+						}), /* @__PURE__ */ import_jsx_runtime.jsx("input", {
+							id: "auth-email",
+							type: "email",
+							autoComplete: "email",
+							value: email,
+							onChange: (e) => setEmail(e.target.value),
+							placeholder: "name@example.com",
+							className: "tsp-input"
+						})] }),
+						/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
+							htmlFor: "auth-password",
+							className: "mb-1.5 block text-sm font-bold",
+							children: "Password"
+						}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "relative",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx("input", {
+								id: "auth-password",
+								type: showPassword ? "text" : "password",
+								autoComplete: mode === "login" ? "current-password" : "new-password",
+								value: password,
+								onChange: (e) => setPassword(e.target.value),
+								placeholder: "Ugu yaraan 6 xaraf",
+								className: "tsp-input pr-12"
+							}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+								type: "button",
+								onClick: () => setShowPassword((prev) => !prev),
+								"aria-label": showPassword ? "Qari password-ka" : "Muuji password-ka",
+								className: "absolute top-1/2 right-2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-xl text-[var(--tsp-text-muted)] hover:bg-[var(--tsp-surface-subtle)]",
+								children: showPassword ? /* @__PURE__ */ import_jsx_runtime.jsx(EyeOff, { className: "h-4 w-4" }) : /* @__PURE__ */ import_jsx_runtime.jsx(Eye, { className: "h-4 w-4" })
+							})]
+						})] }),
+						mode === "signup" && /* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
+							htmlFor: "auth-confirm",
+							className: "mb-1.5 block text-sm font-bold",
+							children: "Confirm Password"
+						}), /* @__PURE__ */ import_jsx_runtime.jsx("input", {
+							id: "auth-confirm",
+							type: showPassword ? "text" : "password",
+							autoComplete: "new-password",
+							value: confirmPassword,
+							onChange: (e) => setConfirmPassword(e.target.value),
+							placeholder: "Ku celi password-ka",
+							className: "tsp-input"
+						})] }),
+						errorMsg && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+							className: "rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3.5 py-2.5 text-sm text-[#E53935]",
+							children: errorMsg
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+							type: "submit",
+							disabled: busy,
+							className: "tsp-btn-primary flex w-full items-center justify-center gap-2 px-5 text-sm uppercase",
+							children: [busy && /* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, { className: "h-4 w-4 animate-spin" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: mode === "login" ? "LOGIN" : "CREATE ACCOUNT" })]
+						})
+					]
+				}),
+				/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+					className: "mt-5 text-center text-xs text-[var(--tsp-text-muted)]",
+					children: mode === "login" ? /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+						"Akoon ma lihid?",
+						" ",
+						/* @__PURE__ */ import_jsx_runtime.jsx("button", {
+							type: "button",
+							onClick: () => switchMode("signup"),
+							className: "font-bold text-[#063CA4] hover:underline dark:text-[#12C9F3]",
+							children: "Samee akoon cusub"
+						})
+					] }) : /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+						"Akoon horay ma u lahayd?",
+						" ",
+						/* @__PURE__ */ import_jsx_runtime.jsx("button", {
+							type: "button",
+							onClick: () => switchMode("login"),
+							className: "font-bold text-[#063CA4] hover:underline dark:text-[#12C9F3]",
+							children: "Soo gal"
+						})
+					] })
+				})
+			]
+		})
+	});
+};
+// src/components/ErrorBoundary.tsx
+var ErrorBoundary = class extends import_react$1.Component {
+	constructor(props) {
+		super(props);
+		this.state = {
+			hasError: false,
+			message: ""
+		};
+	}
+	static getDerivedStateFromError(error) {
+		return {
+			hasError: true,
+			message: error?.message || "Khalad ayaa dhacay."
+		};
+	}
+	render() {
+		if (this.state.hasError) return /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+			className: "mx-auto my-8 max-w-md rounded-2xl border border-[#E53935]/40 bg-[var(--tsp-card)] p-6 text-center",
+			children: [
+				/* @__PURE__ */ import_jsx_runtime.jsx("h2", {
+					className: "text-lg font-bold text-[#E53935]",
+					children: "Khalad farsamo ayaa dhacay"
+				}),
+				/* @__PURE__ */ import_jsx_runtime.jsx("p", {
+					className: "mt-2 break-words text-sm text-[var(--tsp-text-muted)]",
+					children: this.state.message
+				}),
+				/* @__PURE__ */ import_jsx_runtime.jsx("button", {
+					type: "button",
+					onClick: () => this.setState({
+						hasError: false,
+						message: ""
+					}),
+					className: "tsp-btn-primary mt-4 px-5 text-sm",
+					children: "Dib u isku day"
+				})
+			]
+		});
+		return this.props.children;
+	}
+};
 // src/lib/sms-native.ts
 var SmsReaderNative = registerPlugin("SmsReader");
 function isSmsSupportedPlatform() {
@@ -60712,14 +60804,15 @@ var SimPickerModal = ({ open, onClose, sims, selectedAccountId, loading, error, 
 // src/components/RegistrationPaymentScreen.tsx
 var PAYMENT_USSD_CODE = `*229*${REGISTRATION_PAYMENT_RECIPIENT}*${REGISTRATION_PAYMENT_AMOUNT}#`;
 var WATCH_TIMEOUT_MS = 18e4;
-var RegistrationPaymentScreen = ({ user, initialName, onPaid, onSignOut }) => {
+var RegistrationPaymentScreen = ({ pendingSignup, existingUser, initialName, onCompleted, onBackOrSignOut }) => {
 	const androidNative = isAndroidNative();
 	const smsSupported = isSmsSupportedPlatform();
-	const [payerName, setPayerName] = import_react$1.useState(() => initialName || user.displayName || "");
+	const [payerName, setPayerName] = import_react$1.useState(() => pendingSignup?.name || initialName || existingUser?.displayName || "");
 	const [status, setStatus] = import_react$1.useState("idle");
 	const [dialedCode, setDialedCode] = import_react$1.useState(null);
 	const [feedbackError, setFeedbackError] = import_react$1.useState(null);
 	const [lastSmsBody, setLastSmsBody] = import_react$1.useState(null);
+	const [paymentVerifiedAwaitingSave, setPaymentVerifiedAwaitingSave] = import_react$1.useState(false);
 	const [checkingInbox, setCheckingInbox] = import_react$1.useState(false);
 	const [sims, setSims] = import_react$1.useState([]);
 	const [simsLoading, setSimsLoading] = import_react$1.useState(false);
@@ -60773,35 +60866,53 @@ var RegistrationPaymentScreen = ({ user, initialName, onPaid, onSignOut }) => {
 		if (!selectedSimAccountId) return null;
 		return sims.find((s) => s.accountId === selectedSimAccountId)?.label ?? null;
 	}, [sims, selectedSimAccountId]);
-	const completePayment = import_react$1.useCallback(async (smsBody) => {
+	const persistVerifiedAccount = import_react$1.useCallback(async () => {
 		if (completingRef.current) return;
 		completingRef.current = true;
-		stopSmsWatchers();
 		setStatus("saving");
 		setFeedbackError(null);
-		setLastSmsBody(smsBody);
-		const finalName = payerName.trim() || initialName || user.displayName || "TSP User";
+		const finalName = payerName.trim() || pendingSignup?.name || initialName || existingUser?.displayName || "TSP User";
 		try {
-			await markRegistrationPaid(user.uid, finalName);
-			notifyTspActivity("Lacag-bixinta waa la xaqiijiyey", "Diiwaangelintaada 4,000 SLSH waa la helay. Ku soo dhawoow TSP!", "success");
-			if (mountedRef.current) onPaid(finalName);
+			if (pendingSignup) {
+				const { user, profile } = await completeSignupWithVerifiedPayment(pendingSignup, finalName);
+				notifyTspActivity("Lacag-bixinta waa la xaqiijiyey", "Akoonkaaga waa la abuuray, lacagta 4,000 SLSH waa la kaydiyey. Ku soo dhawoow TSP!", "success");
+				if (mountedRef.current) onCompleted(profile, user);
+				return;
+			}
+			if (existingUser) {
+				await markRegistrationPaid(existingUser.uid, finalName);
+				notifyTspActivity("Lacag-bixinta waa la xaqiijiyey", "Diiwaangelintaada 4,000 SLSH waa la kaydiyey. Ku soo dhawoow TSP!", "success");
+				if (mountedRef.current) onCompleted({
+					uid: existingUser.uid,
+					name: finalName,
+					email: existingUser.email || "",
+					registration_paid: true,
+					registration_payer_name: finalName
+				}, existingUser);
+			}
 		} catch (err) {
 			completingRef.current = false;
 			if (mountedRef.current) {
 				setStatus("error");
-				setFeedbackError(err instanceof Error ? err.message : "Lacagta waa la diray balse kaydinta xogta Firebase ayaa fashilantay. Fadlan mar kale isku day.");
+				setFeedbackError(formatAuthError(err));
 			}
 		}
 	}, [
+		existingUser,
 		initialName,
-		onPaid,
+		onCompleted,
 		payerName,
-		stopSmsWatchers,
-		user.displayName,
-		user.uid
+		pendingSignup
 	]);
+	const completePaymentFromSms = import_react$1.useCallback(async (smsBody) => {
+		if (completingRef.current) return;
+		stopSmsWatchers();
+		setLastSmsBody(smsBody);
+		setPaymentVerifiedAwaitingSave(true);
+		await persistVerifiedAccount();
+	}, [persistVerifiedAccount, stopSmsWatchers]);
 	const handleCandidateSms = import_react$1.useCallback(async (body, msgId) => {
-		if (!body.trim() || completingRef.current) return "ignored";
+		if (!body.trim() || completingRef.current || paymentVerifiedAwaitingSave) return "ignored";
 		if (msgId) {
 			if (seenIdsRef.current.has(msgId)) return "ignored";
 			seenIdsRef.current.add(msgId);
@@ -60809,7 +60920,7 @@ var RegistrationPaymentScreen = ({ user, initialName, onPaid, onSignOut }) => {
 		const classified = classifyRegistrationPaymentSms(body);
 		if (classified.status === "unrelated") return "ignored";
 		if (classified.status === "success") {
-			await completePayment(classified.body);
+			await completePaymentFromSms(classified.body);
 			return "handled";
 		}
 		if (classified.status === "failed") {
@@ -60824,9 +60935,13 @@ var RegistrationPaymentScreen = ({ user, initialName, onPaid, onSignOut }) => {
 		}
 		if (mountedRef.current) setLastSmsBody(classified.body);
 		return "ignored";
-	}, [completePayment, stopSmsWatchers]);
+	}, [
+		completePaymentFromSms,
+		paymentVerifiedAwaitingSave,
+		stopSmsWatchers
+	]);
 	const scanRecentInbox = import_react$1.useCallback(async () => {
-		if (!smsSupported || completingRef.current) return false;
+		if (!smsSupported || completingRef.current || paymentVerifiedAwaitingSave) return false;
 		try {
 			const messages = (await SmsReaderNative.getInbox({ limit: 8 })).messages ?? [];
 			const sinceMs = Math.max(0, watchStartedAtRef.current - 5e3);
@@ -60842,7 +60957,11 @@ var RegistrationPaymentScreen = ({ user, initialName, onPaid, onSignOut }) => {
 			}
 		} catch {}
 		return false;
-	}, [handleCandidateSms, smsSupported]);
+	}, [
+		handleCandidateSms,
+		paymentVerifiedAwaitingSave,
+		smsSupported
+	]);
 	const startNativeWatchReply = import_react$1.useCallback(async () => {
 		if (!smsSupported) return;
 		try {
@@ -60923,6 +61042,10 @@ var RegistrationPaymentScreen = ({ user, initialName, onPaid, onSignOut }) => {
 	};
 	const triggerPaymentDial = async (e) => {
 		if (e) e.preventDefault();
+		if (paymentVerifiedAwaitingSave) {
+			await persistVerifiedAccount();
+			return;
+		}
 		setFeedbackError(null);
 		setLastSmsBody(null);
 		if (!payerName.trim()) {
@@ -60959,6 +61082,7 @@ var RegistrationPaymentScreen = ({ user, initialName, onPaid, onSignOut }) => {
 			stopSmsWatchers();
 		}
 	};
+	const displayEmail = pendingSignup?.email || existingUser?.email || "";
 	return /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 		className: "mx-auto flex w-full max-w-md flex-col justify-center py-4 sm:py-6",
 		children: [/* @__PURE__ */ import_jsx_runtime.jsxs("section", {
@@ -60986,7 +61110,7 @@ var RegistrationPaymentScreen = ({ user, initialName, onPaid, onSignOut }) => {
 							className: "space-y-1.5 text-xs leading-relaxed text-[var(--tsp-text)]",
 							children: [
 								/* @__PURE__ */ import_jsx_runtime.jsx("div", {
-									className: "font-bold text-sm",
+									className: "text-sm font-bold",
 									children: "Habka Lacag-Bixinta"
 								}),
 								/* @__PURE__ */ import_jsx_runtime.jsxs("p", { children: [
@@ -61002,11 +61126,13 @@ var RegistrationPaymentScreen = ({ user, initialName, onPaid, onSignOut }) => {
 									/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "Send" }),
 									" taabo, kadib ",
 									/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "PIN-kaaga (Binka)" }),
-									" geli, kadib sidaas ku soo dir lacagta."
+									" geli, kadib sidaas ku soo dir lacagta (",
+									/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "4,000 SLSH" }),
+									")."
 								] }),
 								/* @__PURE__ */ import_jsx_runtime.jsx("p", {
 									className: "text-[var(--tsp-text-muted)]",
-									children: "App-ku wuxuu si toos ah u fiirinayaa fariinta SMS-ka si uu u hubiyo in lacagtu baxday ama in aan hadhaagu kugu filnayn — isla marka la xaqiijiyo gudaha app-ka ayaad soo gelaysaa."
+									children: "Marka lacagtu baxdo ee SMS-ku yimaaddo, app-ku si toos ah ayuu akoonkaaga ugu kaydinayaa Database-ka una furayaa dashboard-ka."
 								})
 							]
 						})]
@@ -61027,7 +61153,7 @@ var RegistrationPaymentScreen = ({ user, initialName, onPaid, onSignOut }) => {
 							onChange: (e) => setPayerName(e.target.value),
 							placeholder: "Geli magacaaga oo buuxa",
 							className: "tsp-input",
-							disabled: status === "saving"
+							disabled: status === "saving" || paymentVerifiedAwaitingSave
 						})] }),
 						/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 							className: "mb-1.5 flex items-center justify-between",
@@ -61065,7 +61191,7 @@ var RegistrationPaymentScreen = ({ user, initialName, onPaid, onSignOut }) => {
 							"aria-readonly": "true",
 							className: "tsp-input cursor-not-allowed font-mono font-bold tabular-nums opacity-90"
 						})] }),
-						androidNative && /* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+						androidNative && !paymentVerifiedAwaitingSave && /* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
 							className: "mb-1.5 block text-sm font-bold",
 							children: "SIM Card"
 						}), /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
@@ -61086,6 +61212,10 @@ var RegistrationPaymentScreen = ({ user, initialName, onPaid, onSignOut }) => {
 								children: "Beddel"
 							})]
 						})] }),
+						paymentVerifiedAwaitingSave && status === "error" && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "flex items-start gap-2.5 rounded-xl border border-[#12A150]/40 bg-[#12A150]/10 px-3.5 py-3 text-xs font-medium text-[#12A150]",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx(CircleCheck, { className: "mt-0.5 h-4 w-4 shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Lacag-bixintaada 4,000 SLSH waa la xaqiijiyey! Kaliya taabo badhanka hoose marka internet-ku diyaar yahay si akoonka loo kaydiyo." })]
+						}),
 						feedbackError && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 							className: "flex items-start gap-2.5 rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3.5 py-3 text-sm text-[#E53935]",
 							children: [/* @__PURE__ */ import_jsx_runtime.jsx(CircleAlert, { className: "mt-0.5 h-4 w-4 shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: feedbackError })]
@@ -61104,11 +61234,11 @@ var RegistrationPaymentScreen = ({ user, initialName, onPaid, onSignOut }) => {
 							type: "submit",
 							disabled: status === "saving",
 							className: "tsp-btn-primary flex w-full items-center justify-center gap-2 px-5 text-sm uppercase",
-							children: [status === "saving" ? /* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, { className: "h-4 w-4 animate-spin" }) : /* @__PURE__ */ import_jsx_runtime.jsx(PhoneCall, { className: "h-4 w-4" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: status === "saving" ? "WAA LA XAQIJINAYAA..." : "SEND MONEY" })]
+							children: [status === "saving" ? /* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, { className: "h-4 w-4 animate-spin" }) : paymentVerifiedAwaitingSave ? /* @__PURE__ */ import_jsx_runtime.jsx(RefreshCw, { className: "h-4 w-4" }) : /* @__PURE__ */ import_jsx_runtime.jsx(PhoneCall, { className: "h-4 w-4" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: status === "saving" ? "AKOONKA WAA LA KAYDINAYAA..." : paymentVerifiedAwaitingSave ? "DHAMEYSTIR KAYDINTA AKOONKA" : "SEND MONEY" })]
 						})
 					]
 				}),
-				dialedCode && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+				dialedCode && !paymentVerifiedAwaitingSave && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 					className: "mt-5 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-4",
 					children: [
 						/* @__PURE__ */ import_jsx_runtime.jsx("div", {
@@ -61122,10 +61252,6 @@ var RegistrationPaymentScreen = ({ user, initialName, onPaid, onSignOut }) => {
 						status === "watching" && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
 							className: "mt-3 flex items-center gap-2 rounded-xl border border-[#063CA4]/25 bg-[var(--tsp-card)] px-3 py-2.5 text-xs font-medium text-[#063CA4] dark:border-[#12C9F3]/30 dark:text-[#12C9F3]",
 							children: smsSupported ? /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, { className: "h-4 w-4 shrink-0 animate-spin" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Marka aad PIN-ka geliso, app-ku si toos ah ayuu u fiirinayaa SMS-ka si uu u hubiyo lacag-bixinta..." })] }) : /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ import_jsx_runtime.jsx(Info, { className: "h-4 w-4 shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Web browser-ku ma akhriyi karo SMS-ka. Fadlan ka fur TSP Android APK-ga si uu si toos ah u hubiyo fariinta lacag-bixinta." })] })
-						}),
-						status === "saving" && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-							className: "mt-3 flex items-center gap-2 rounded-xl border border-[#12A150]/30 bg-[#12A150]/10 px-3 py-2.5 text-xs font-semibold text-[#12A150]",
-							children: [/* @__PURE__ */ import_jsx_runtime.jsx(CircleCheck, { className: "h-4 w-4 shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Lacag-bixinta waa la xaqiijiyey! App-ka ayaa la furayaa..." })]
 						}),
 						/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 							className: "mt-3 flex flex-col gap-2 sm:flex-row",
@@ -61147,15 +61273,20 @@ var RegistrationPaymentScreen = ({ user, initialName, onPaid, onSignOut }) => {
 				}),
 				/* @__PURE__ */ import_jsx_runtime.jsx("div", {
 					className: "mt-5 border-t border-[var(--tsp-border)] pt-4 text-center",
-					children: /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+					children: /* @__PURE__ */ import_jsx_runtime.jsx("button", {
 						type: "button",
-						onClick: () => void onSignOut(),
-						className: "inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--tsp-text-muted)] hover:text-[#E53935]",
-						children: [/* @__PURE__ */ import_jsx_runtime.jsx(LogOut, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ import_jsx_runtime.jsxs("span", { children: [
-							"Ka bax ama beddel akoonka (",
-							user.email,
+						disabled: status === "saving",
+						onClick: () => void onBackOrSignOut(),
+						className: "inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--tsp-text-muted)] hover:text-[#E53935] disabled:opacity-50",
+						children: pendingSignup ? /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ import_jsx_runtime.jsx(ArrowLeft, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ import_jsx_runtime.jsxs("span", { children: [
+							"Ku noqo foomka diiwaangelinta (",
+							displayEmail,
 							")"
-						] })]
+						] })] }) : /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ import_jsx_runtime.jsx(LogOut, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ import_jsx_runtime.jsxs("span", { children: [
+							"Ka bax ama beddel akoonka (",
+							displayEmail,
+							")"
+						] })] })
 					})
 				})
 			]
@@ -61262,6 +61393,8 @@ var RootLayout = () => {
 	const [scannerSignal, setScannerSignal] = import_react$1.useState(0);
 	const [user, setUser] = import_react$1.useState(null);
 	const [userProfile, setUserProfile] = import_react$1.useState(null);
+	const [pendingSignup, setPendingSignup] = import_react$1.useState(null);
+	const [returnedDraft, setReturnedDraft] = import_react$1.useState(null);
 	const [profileLoading, setProfileLoading] = import_react$1.useState(false);
 	const [firebaseSettled, setFirebaseSettled] = import_react$1.useState(false);
 	const [splashMinElapsed, setSplashMinElapsed] = import_react$1.useState(false);
@@ -61283,7 +61416,7 @@ var RootLayout = () => {
 			if (!nextUser) {
 				setUserProfile(null);
 				setProfileLoading(false);
-			} else setProfileLoading(true);
+			}
 			setFirebaseSettled(true);
 		});
 		return () => {
@@ -61293,6 +61426,10 @@ var RootLayout = () => {
 	}, []);
 	import_react$1.useEffect(() => {
 		if (!user) return;
+		if (userProfile?.uid === user.uid && userProfile.registration_paid) {
+			setProfileLoading(false);
+			return;
+		}
 		let cancelled = false;
 		setProfileLoading(true);
 		fetchUserProfile(user).then((profile) => {
@@ -61310,15 +61447,21 @@ var RootLayout = () => {
 		return () => {
 			cancelled = true;
 		};
-	}, [user]);
+	}, [
+		user,
+		userProfile?.registration_paid,
+		userProfile?.uid
+	]);
 	const authReady = firebaseSettled && splashMinElapsed && (!user || !profileLoading);
-	const registrationPaid = Boolean(userProfile?.registration_paid);
+	const registrationPaid = Boolean(user && userProfile?.registration_paid);
 	const openScanner = () => {
 		setScannerSignal((n) => n + 1);
 	};
 	const handleSignOut = async () => {
 		await signOutUser();
 		setUserProfile(null);
+		setPendingSignup(null);
+		setReturnedDraft(null);
 		queryClient.clear();
 	};
 	if (!authReady) return /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ import_jsx_runtime.jsx(LoadingSplashScreen, {}), /* @__PURE__ */ import_jsx_runtime.jsx(ToastHost, {})] });
@@ -61381,23 +61524,35 @@ var RootLayout = () => {
 				}),
 				/* @__PURE__ */ import_jsx_runtime.jsx("main", {
 					className: "mx-auto w-full max-w-3xl flex-1 px-4 pt-3 pb-6 sm:px-6",
-					children: /* @__PURE__ */ import_jsx_runtime.jsx(ErrorBoundary, { children: !user ? /* @__PURE__ */ import_jsx_runtime.jsx(AuthScreen, {}) : !registrationPaid ? /* @__PURE__ */ import_jsx_runtime.jsx(RegistrationPaymentScreen, {
-						user,
-						initialName: userProfile?.name || user.displayName || "",
-						onPaid: (payerName) => {
-							setUserProfile((prev) => prev ? {
-								...prev,
-								registration_paid: true,
-								registration_payer_name: payerName
-							} : {
-								uid: user.uid,
-								name: payerName,
-								email: user.email || "",
-								registration_paid: true,
-								registration_payer_name: payerName
-							});
+					children: /* @__PURE__ */ import_jsx_runtime.jsx(ErrorBoundary, { children: !user && !pendingSignup ? /* @__PURE__ */ import_jsx_runtime.jsx(AuthScreen, {
+						initialDraft: returnedDraft,
+						onStartSignupPayment: (draft) => {
+							setReturnedDraft(null);
+							setPendingSignup(draft);
+						}
+					}) : !user && pendingSignup ? /* @__PURE__ */ import_jsx_runtime.jsx(RegistrationPaymentScreen, {
+						pendingSignup,
+						initialName: pendingSignup.name,
+						onCompleted: (profile, signedInUser) => {
+							setPendingSignup(null);
+							setReturnedDraft(null);
+							setUser(signedInUser);
+							setUserProfile(profile);
+							setProfileLoading(false);
 						},
-						onSignOut: handleSignOut
+						onBackOrSignOut: () => {
+							setReturnedDraft(pendingSignup);
+							setPendingSignup(null);
+						}
+					}) : user && !registrationPaid ? /* @__PURE__ */ import_jsx_runtime.jsx(RegistrationPaymentScreen, {
+						existingUser: user,
+						initialName: userProfile?.name || user.displayName || "",
+						onCompleted: (profile, signedInUser) => {
+							setUser(signedInUser);
+							setUserProfile(profile);
+							setProfileLoading(false);
+						},
+						onBackOrSignOut: handleSignOut
 					}) : /* @__PURE__ */ import_jsx_runtime.jsx(Outlet, {}) })
 				}),
 				/* @__PURE__ */ import_jsx_runtime.jsx("footer", {

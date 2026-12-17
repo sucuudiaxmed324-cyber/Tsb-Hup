@@ -8,7 +8,13 @@ import { ErrorBoundary } from '../components/ErrorBoundary';
 import { RegistrationPaymentScreen } from '../components/RegistrationPaymentScreen';
 import { ToastHost } from '../components/ToastHost';
 import { TspLogo } from '../components/TspLogo';
-import { auth, fetchUserProfile, signOutUser, type UserProfileData } from '../lib/firebase';
+import {
+  auth,
+  fetchUserProfile,
+  signOutUser,
+  type PendingSignupDraft,
+  type UserProfileData,
+} from '../lib/firebase';
 import { initializeTspNotifications } from '../lib/tsp-notifications';
 
 interface RootShellContextValue {
@@ -59,6 +65,8 @@ export const RootLayout: React.FC = () => {
   const [scannerSignal, setScannerSignal] = useState(0);
   const [user, setUser] = useState<User | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfileData | null>(null);
+  const [pendingSignup, setPendingSignup] = useState<PendingSignupDraft | null>(null);
+  const [returnedDraft, setReturnedDraft] = useState<PendingSignupDraft | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
   const [firebaseSettled, setFirebaseSettled] = useState(false);
   const [splashMinElapsed, setSplashMinElapsed] = useState(false);
@@ -87,8 +95,6 @@ export const RootLayout: React.FC = () => {
       if (!nextUser) {
         setUserProfile(null);
         setProfileLoading(false);
-      } else {
-        setProfileLoading(true);
       }
       setFirebaseSettled(true);
     });
@@ -100,6 +106,12 @@ export const RootLayout: React.FC = () => {
 
   useEffect(() => {
     if (!user) return;
+    // Skip redundant loading spinner if already resolved by completeSignupWithVerifiedPayment
+    if (userProfile?.uid === user.uid && userProfile.registration_paid) {
+      setProfileLoading(false);
+      return;
+    }
+
     let cancelled = false;
     setProfileLoading(true);
     void fetchUserProfile(user)
@@ -110,7 +122,6 @@ export const RootLayout: React.FC = () => {
       })
       .catch(() => {
         if (!cancelled) {
-          // Safe fallback if offline right after account creation
           setUserProfile({
             uid: user.uid,
             name: user.displayName || user.email?.split('@')[0] || 'TSP User',
@@ -128,10 +139,10 @@ export const RootLayout: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [user]);
+  }, [user, userProfile?.registration_paid, userProfile?.uid]);
 
   const authReady = firebaseSettled && splashMinElapsed && (!user || !profileLoading);
-  const registrationPaid = Boolean(userProfile?.registration_paid);
+  const registrationPaid = Boolean(user && userProfile?.registration_paid);
 
   const openScanner = () => {
     setScannerSignal((n) => n + 1);
@@ -140,6 +151,8 @@ export const RootLayout: React.FC = () => {
   const handleSignOut = async () => {
     await signOutUser();
     setUserProfile(null);
+    setPendingSignup(null);
+    setReturnedDraft(null);
     queryClient.clear();
   };
 
@@ -220,30 +233,40 @@ export const RootLayout: React.FC = () => {
 
         <main className="mx-auto w-full max-w-3xl flex-1 px-4 pt-3 pb-6 sm:px-6">
           <ErrorBoundary>
-            {!user ? (
-              <AuthScreen />
-            ) : !registrationPaid ? (
-              <RegistrationPaymentScreen
-                user={user}
-                initialName={userProfile?.name || user.displayName || ''}
-                onPaid={(payerName) => {
-                  setUserProfile((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          registration_paid: true,
-                          registration_payer_name: payerName,
-                        }
-                      : {
-                          uid: user.uid,
-                          name: payerName,
-                          email: user.email || '',
-                          registration_paid: true,
-                          registration_payer_name: payerName,
-                        },
-                  );
+            {!user && !pendingSignup ? (
+              <AuthScreen
+                initialDraft={returnedDraft}
+                onStartSignupPayment={(draft) => {
+                  setReturnedDraft(null);
+                  setPendingSignup(draft);
                 }}
-                onSignOut={handleSignOut}
+              />
+            ) : !user && pendingSignup ? (
+              <RegistrationPaymentScreen
+                pendingSignup={pendingSignup}
+                initialName={pendingSignup.name}
+                onCompleted={(profile, signedInUser) => {
+                  setPendingSignup(null);
+                  setReturnedDraft(null);
+                  setUser(signedInUser);
+                  setUserProfile(profile);
+                  setProfileLoading(false);
+                }}
+                onBackOrSignOut={() => {
+                  setReturnedDraft(pendingSignup);
+                  setPendingSignup(null);
+                }}
+              />
+            ) : user && !registrationPaid ? (
+              <RegistrationPaymentScreen
+                existingUser={user}
+                initialName={userProfile?.name || user.displayName || ''}
+                onCompleted={(profile, signedInUser) => {
+                  setUser(signedInUser);
+                  setUserProfile(profile);
+                  setProfileLoading(false);
+                }}
+                onBackOrSignOut={handleSignOut}
               />
             ) : (
               <Outlet />

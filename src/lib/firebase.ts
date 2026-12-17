@@ -27,7 +27,12 @@ const googleProvider = new GoogleAuthProvider();
 
 export const REGISTRATION_PAYMENT_RECIPIENT = '51134045';
 export const REGISTRATION_PAYMENT_AMOUNT = 4000;
-const pendingSignupNames = new Map<string, string>();
+
+export interface PendingSignupDraft {
+  name: string;
+  email: string;
+  password: string;
+}
 
 export interface UserProfileData {
   uid: string;
@@ -129,14 +134,20 @@ export function formatAuthError(err: unknown): string {
   if (code === 'auth/invalid-email') {
     return 'Fadlan geli cinwaan email ah oo sax ah.';
   }
-  if (code === 'auth/operation-not-allowed') {
-    return 'Email/Password weli lagama shidin Firebase Console (Authentication → Sign-in method → Email/Password → Enable). Waxaad si toos ah ugu gali kartaa "Ku gal Google".';
+  if (code === 'auth/operation-not-allowed' || msg.includes('PASSWORD_LOGIN_DISABLED')) {
+    return 'Adeegga Email/Password weli lagama shidin Firebase Console (Authentication → Sign-in method → Email/Password → Enable → Save). Tani waa hal badhan oo mar keliya laga daarayo Firebase si qof walba isku diiwaangeliyo (maaha in email-ka gacanta lagu geliyo).';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return 'Google Sign-In lagama oggola domain-kan/APK-ga. Fadlan isticmaal Email iyo Password.';
+  }
+  if (code === 'auth/too-many-requests') {
+    return 'Isku dayo badan ayaa la sameeyey. Fadlan sug daqiiqad kadib mar kale isku day.';
   }
   if (code === 'auth/popup-closed-by-user') {
     return 'Daaqadda Google Sign-In waa la xidhay ka hor intaan la dhammaystirin.';
   }
   if (code === 'auth/popup-blocked') {
-    return 'Browser-ku wuu xannibay daaqadda Google Sign-In. Fadlan oggolow popups ama isticmaal Email/Password.';
+    return 'Browser-ku wuu xannibay daaqadda Google Sign-In. Fadlan isticmaal Email iyo Password.';
   }
   if (code === 'auth/network-request-failed') {
     return 'Internet-ka ayaan jirin ama lama gaari karo adeegga gelitaanka.';
@@ -144,16 +155,51 @@ export function formatAuthError(err: unknown): string {
   return msg || 'Khalad ayaa ka dhacay gelitaanka.';
 }
 
+/**
+ * Preflight check so users are warned BEFORE paying 4000 SLSH if Email/Password
+ * provider hasn't been enabled yet in Firebase Console. Does not create any user.
+ */
+export async function checkEmailPasswordEnabled(): Promise<{ enabled: boolean; message?: string }> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return {
+      enabled: false,
+      message: 'Internet-ka ayaa maqan. Fadlan hubi khadka internet-ka ka hor diiwaangelinta.',
+    };
+  }
+  try {
+    const res = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(firebaseConfig.apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'provider-preflight@tsp.invalid',
+          password: 'PreflightCheckOnly_123',
+          returnSecureToken: false,
+        }),
+      },
+    );
+    const data = (await res.json()) as { error?: { message?: string } };
+    const errMsg = data?.error?.message || '';
+    if (errMsg.includes('PASSWORD_LOGIN_DISABLED') || errMsg.includes('OPERATION_NOT_ALLOWED')) {
+      return {
+        enabled: false,
+        message: formatAuthError({ code: 'auth/operation-not-allowed', message: errMsg }),
+      };
+    }
+    return { enabled: true };
+  } catch {
+    return { enabled: true };
+  }
+}
+
 export async function ensureUserProfileDoc(
   user: User,
   fallbackName?: string,
 ): Promise<UserProfileData> {
   const path = `users/${user.uid}`;
-  const emailKey = (user.email || '').trim().toLowerCase();
-  const pendingName = emailKey ? pendingSignupNames.get(emailKey) : undefined;
   const resolvedName = (
     fallbackName ||
-    pendingName ||
     user.displayName ||
     user.email?.split('@')[0] ||
     'TSP User'
@@ -182,16 +228,9 @@ export async function ensureUserProfileDoc(
     }
 
     const data = snap.data() as Record<string, unknown>;
-    let resolvedSavedName =
-      typeof data.name === 'string' && data.name.trim() ? data.name : resolvedName;
-    if (fallbackName && fallbackName.trim() && resolvedSavedName !== resolvedName) {
-      await updateDoc(ref, { name: resolvedName });
-      resolvedSavedName = resolvedName;
-    }
-
     return {
       uid: user.uid,
-      name: resolvedSavedName,
+      name: typeof data.name === 'string' && data.name.trim() ? data.name : resolvedName,
       email: typeof data.email === 'string' && data.email.trim() ? data.email : resolvedEmail,
       // Pre-existing legacy accounts without registration_paid field are treated as paid
       registration_paid:
@@ -232,34 +271,84 @@ export async function markRegistrationPaid(uid: string, payerName: string): Prom
   }
 }
 
+/**
+ * Called ONLY after the 4000 SLSH payment SMS has been verified.
+ * Creates the Firebase Auth user and saves the paid profile to Firestore atomically.
+ */
+export async function completeSignupWithVerifiedPayment(
+  draft: PendingSignupDraft,
+  payerName: string,
+): Promise<{ user: User; profile: UserProfileData }> {
+  const cleanName = (payerName || draft.name).trim().slice(0, 100) || 'TSP User';
+  const cleanEmail = draft.email.trim().slice(0, 160);
+
+  let user: User;
+  try {
+    const cred = await createUserWithEmailAndPassword(auth, cleanEmail, draft.password);
+    user = cred.user;
+  } catch (err) {
+    const code = (err as { code?: string })?.code || '';
+    if (code === 'auth/email-already-in-use') {
+      const cred = await signInWithEmailAndPassword(auth, cleanEmail, draft.password);
+      user = cred.user;
+    } else {
+      throw err;
+    }
+  }
+
+  try {
+    if (cleanName && user.displayName !== cleanName) {
+      await updateProfile(user, { displayName: cleanName });
+    }
+  } catch {
+    // Non-fatal if displayName update fails
+  }
+
+  const path = `users/${user.uid}`;
+  try {
+    const ref = doc(db, 'users', user.uid);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, {
+        uid: user.uid,
+        name: cleanName,
+        email: cleanEmail,
+        registration_paid: true,
+        registration_payer_name: cleanName,
+        registration_payment_amount: REGISTRATION_PAYMENT_AMOUNT,
+        registration_payment_recipient: REGISTRATION_PAYMENT_RECIPIENT,
+        registration_paid_at: serverTimestamp(),
+        created_at: serverTimestamp(),
+      });
+    } else {
+      const existingData = snap.data() as Record<string, unknown>;
+      if (!existingData.registration_paid) {
+        await markRegistrationPaid(user.uid, cleanName);
+      }
+    }
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      handleFirestoreError(error, OperationType.WRITE, path);
+    }
+    throw error;
+  }
+
+  return {
+    user,
+    profile: {
+      uid: user.uid,
+      name: cleanName,
+      email: cleanEmail,
+      registration_paid: true,
+      registration_payer_name: cleanName,
+    },
+  };
+}
+
 export async function signInWithEmail(email: string, password: string): Promise<User> {
   const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
   await ensureUserProfileDoc(cred.user);
   return cred.user;
-}
-
-export async function signUpWithEmail(
-  name: string,
-  email: string,
-  password: string,
-): Promise<User> {
-  const cleanName = name.trim();
-  const cleanEmail = email.trim();
-  if (cleanName && cleanEmail) {
-    pendingSignupNames.set(cleanEmail.toLowerCase(), cleanName);
-  }
-  try {
-    const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
-    if (cleanName) {
-      await updateProfile(cred.user, { displayName: cleanName });
-    }
-    await ensureUserProfileDoc(cred.user, cleanName);
-    return cred.user;
-  } finally {
-    if (cleanEmail) {
-      pendingSignupNames.delete(cleanEmail.toLowerCase());
-    }
-  }
 }
 
 export async function signInWithGoogle(): Promise<User> {
