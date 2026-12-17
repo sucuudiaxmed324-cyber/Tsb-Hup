@@ -1,0 +1,100 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidMoneyChanger(data) {
+      return data.keys().hasAll(['changer_id', 'name', 'created_at']) &&
+        data.keys().hasOnly(['changer_id', 'name', 'created_at']) &&
+        data.changer_id is string &&
+        data.changer_id.size() >= 1 &&
+        data.changer_id.size() <= 24 &&
+        data.changer_id.matches('^[0-9]{1,24}$') &&
+        data.name is string &&
+        data.name.size() >= 1 &&
+        data.name.size() <= 100 &&
+        data.created_at is timestamp;
+    }
+
+    function isValidExchangeAmount(data) {
+      return data.keys().hasAll(['amount', 'created_at']) &&
+        data.keys().hasOnly(['amount', 'created_at']) &&
+        data.amount is number &&
+        data.amount > 0 &&
+        data.amount <= 1000000000 &&
+        data.created_at is timestamp;
+    }
+
+    function isValidCurrency(data) {
+      return data.keys().hasAll(['code', 'name', 'created_at']) &&
+        data.keys().hasOnly(['code', 'name', 'created_at']) &&
+        data.code is string &&
+        data.code.size() >= 2 &&
+        data.code.size() <= 12 &&
+        data.code.matches('^[A-Z0-9]{2,12}$') &&
+        data.name is string &&
+        data.name.size() >= 1 &&
+        data.name.size() <= 80 &&
+        data.created_at is timestamp;
+    }
+
+    function isValidSendMoneyAmount(data) {
+      return data.keys().hasAll(['currency', 'amount', 'created_at']) &&
+        data.keys().hasOnly(['currency', 'amount', 'created_at']) &&
+        data.currency is string &&
+        data.currency in ['USD', 'SLSH'] &&
+        data.amount is number &&
+        data.amount > 0 &&
+        data.amount <= 1000000000 &&
+        data.created_at is timestamp;
+    }
+
+    match /money_changers/{changerDocId} {
+      allow list: if true;
+      allow get: if isValidId(changerDocId);
+      allow create: if isValidId(changerDocId) && isValidMoneyChanger(incoming()) && incoming().created_at == request.time;
+      allow update: if isValidId(changerDocId) && isValidMoneyChanger(incoming()) && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['changer_id', 'name']);
+      allow delete: if isValidId(changerDocId);
+    }
+
+    match /exchange_amounts/{amountId} {
+      allow list: if true;
+      allow get: if isValidId(amountId);
+      allow create: if isValidId(amountId) && isValidExchangeAmount(incoming()) && incoming().created_at == request.time;
+      allow update: if isValidId(amountId) && isValidExchangeAmount(incoming()) && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['amount']);
+      allow delete: if isValidId(amountId);
+    }
+
+    match /currencies/{currencyId} {
+      allow list: if true;
+      allow get: if isValidId(currencyId);
+      allow create: if isValidId(currencyId) && isValidCurrency(incoming()) && incoming().created_at == request.time;
+      allow update: if isValidId(currencyId) && isValidCurrency(incoming()) && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name']);
+      allow delete: if isValidId(currencyId);
+    }
+
+    match /send_money_amounts/{sendAmountId} {
+      allow list: if true;
+      allow get: if isValidId(sendAmountId);
+      allow create: if isValidId(sendAmountId) && isValidSendMoneyAmount(incoming()) && incoming().created_at == request.time;
+      allow update: if isValidId(sendAmountId) && isValidSendMoneyAmount(incoming()) && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['currency', 'amount']);
+      allow delete: if isValidId(sendAmountId);
+    }
+  }
+}

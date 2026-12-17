@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="so">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>TSP — Exchange System</title>
+    <meta name="description" content="TSP Exchange System — Caawiye sarrif iyo lacag-dirista USSD, doorashada SIM-ka, SMS Inbox, iyo scanner boodhka sarriflaha." />
+    <meta property="og:title" content="TSP — Exchange System" />
+    <meta property="og:description" content="TSP Exchange System — Caawiye sarrif iyo lacag-dirista USSD, doorashada SIM-ka, SMS Inbox, iyo scanner boodhka sarriflaha." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#06143D" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="TSP" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('tsp-theme');
+          if (saved === 'dark') {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

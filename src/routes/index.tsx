@@ -1,0 +1,1312 @@
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  MessageSquare,
+  PhoneCall,
+  RefreshCw,
+  Settings,
+  Smartphone,
+  Trash2,
+  Wallet,
+  WifiOff,
+  X,
+} from 'lucide-react';
+import { BalanceModal } from '../components/BalanceModal';
+import { ChangerScanner } from '../components/ChangerScanner';
+import { SettingsModal } from '../components/SettingsModal';
+import { SimPickerModal } from '../components/SimPickerModal';
+import { SmsInboxModal } from '../components/SmsInboxModal';
+import { TspLogo } from '../components/TspLogo';
+import { emitTspNotification } from '../lib/tsp-notification-events';
+import { notifyTspActivity } from '../lib/tsp-notifications';
+import {
+  deleteRow,
+  fetchTable,
+  flushQueue,
+  formatCurrencyAmount,
+  formatPlainNumber,
+  insertRow,
+  readPendingQueue,
+  stripPhoneForUssd,
+  stripToDigits,
+} from '../lib/tsp-offline';
+import type {
+  CurrencyItem,
+  DashboardTab,
+  ExchangeAmount,
+  MoneyChanger,
+  SendMoneyAmount,
+  SendMoneyCurrency,
+  SimAccount,
+} from '../lib/tsp-types';
+import {
+  dialUssdCode,
+  isAndroidNative,
+  listAndroidSims,
+  type ClassifiedNativeError,
+} from '../lib/ussd-native';
+import { prepareAndStartExchangeSmsWatch } from '../lib/ussd-sms-watch';
+import { RootShellContext } from './__root';
+
+const PHONE_HISTORY_KEY = 'tsp_send_phone_history_v1';
+const MAX_PHONE_HISTORY = 15;
+
+function readPhoneHistory(): string[] {
+  try {
+    const raw = localStorage.getItem(PHONE_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((x) => typeof x === 'string').slice(0, MAX_PHONE_HISTORY)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePhoneHistory(list: string[]): void {
+  try {
+    localStorage.setItem(PHONE_HISTORY_KEY, JSON.stringify(list.slice(0, MAX_PHONE_HISTORY)));
+  } catch {
+    // Ignore storage error
+  }
+}
+
+const TabExchangeIcon: React.FC<{ active: boolean }> = ({ active }) => (
+  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden="true">
+    <path
+      d="M7 7h10m0 0-3-3m3 3-3 3"
+      stroke={active ? '#22C55E' : '#16A34A'}
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M17 17H7m0 0 3 3m-3-3 3-3"
+      stroke={active ? '#38BDF8' : '#063CA4'}
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+const TabSendMoneyIcon: React.FC<{ active: boolean }> = ({ active }) => (
+  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden="true">
+    <path
+      d="M12 14V4m0 0-3.5 3.5M12 4l3.5 3.5"
+      stroke="#EF4444"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"
+      stroke={active ? '#FFFFFF' : '#64748B'}
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+const TabPartnersIcon: React.FC<{ active: boolean }> = ({ active }) => (
+  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden="true">
+    <circle cx="9.5" cy="8.5" r="3" fill={active ? '#FFFFFF' : '#475569'} />
+    <path
+      d="M3.5 18.5c0-2.8 2.7-4.5 6-4.5s6 1.7 6 4.5"
+      fill={active ? '#FFFFFF' : '#475569'}
+    />
+    <circle cx="16.5" cy="9.5" r="2.3" fill={active ? '#BAE6FD' : '#64748B'} />
+    <path
+      d="M16 14.5c2.4.2 4.5 1.5 4.5 4"
+      stroke={active ? '#BAE6FD' : '#64748B'}
+      strokeWidth="2"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+const TabCurrenciesIcon: React.FC<{ active: boolean }> = ({ active }) => (
+  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden="true">
+    <rect
+      x="3"
+      y="6"
+      width="18"
+      height="12"
+      rx="2.5"
+      fill={active ? '#86EFAC' : '#BBF7D0'}
+      stroke="#15803D"
+      strokeWidth="1.6"
+    />
+    <circle cx="12" cy="12" r="2.5" fill="#15803D" />
+    <path d="M6.5 9.5v5M17.5 9.5v5" stroke="#15803D" strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+);
+
+export const DashboardPage: React.FC = () => {
+  const queryClient = useQueryClient();
+  const { scannerSignal } = useContext(RootShellContext);
+
+  const [activeTab, setActiveTab] = useState<DashboardTab>('exchange');
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true,
+  );
+  const [pendingQueueCount, setPendingQueueCount] = useState<number>(() => readPendingQueue().length);
+  const [syncError, setSyncError] = useState<string | null>(null);
+
+  // Modal states
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [balanceOpen, setBalanceOpen] = useState(false);
+  const [smsInboxOpen, setSmsInboxOpen] = useState(false);
+  const [simPickerOpen, setSimPickerOpen] = useState(false);
+
+  // Exchange state
+  const [selectedChangerDocId, setSelectedChangerDocId] = useState('');
+  const [selectedExchangeCurrency, setSelectedExchangeCurrency] = useState('');
+  const [selectedExchangeAmountId, setSelectedExchangeAmountId] = useState('');
+  const [exchangeUssd, setExchangeUssd] = useState<string | null>(null);
+  const [exchangeError, setExchangeError] = useState<string | null>(null);
+
+  // Send Money state
+  const [sendCurrency, setSendCurrency] = useState<SendMoneyCurrency>('USD');
+  const [sendPhone, setSendPhone] = useState('');
+  const [sendAmountId, setSendAmountId] = useState('');
+  const [sendUssd, setSendUssd] = useState<string | null>(null);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [phoneHistory, setPhoneHistory] = useState<string[]>(() => readPhoneHistory());
+  const [phoneHistoryOpen, setPhoneHistoryOpen] = useState(false);
+  const phoneContainerRef = useRef<HTMLDivElement | null>(null);
+
+  // Android SIM picker state
+  const androidNative = isAndroidNative();
+  const [sims, setSims] = useState<SimAccount[]>([]);
+  const [simsLoading, setSimsLoading] = useState(false);
+  const [simsError, setSimsError] = useState<ClassifiedNativeError | null>(null);
+  const [selectedSimAccountId, setSelectedSimAccountId] = useState<string | null>(null);
+
+  // Partners & Currencies form state
+  const [newChangerId, setNewChangerId] = useState('');
+  const [newChangerName, setNewChangerName] = useState('');
+  const [newExchangeAmount, setNewExchangeAmount] = useState('');
+  const [newCurrencyCode, setNewCurrencyCode] = useState('');
+  const [newCurrencyName, setNewCurrencyName] = useState('');
+  const [manageError, setManageError] = useState<string | null>(null);
+  const [manageBusy, setManageBusy] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (scannerSignal > 0) {
+      setScannerOpen(true);
+    }
+  }, [scannerSignal]);
+
+  const changersQuery = useQuery({
+    queryKey: ['money_changers'],
+    queryFn: () => fetchTable<MoneyChanger>('money_changers'),
+  });
+
+  const exchangeAmountsQuery = useQuery({
+    queryKey: ['exchange_amounts'],
+    queryFn: () => fetchTable<ExchangeAmount>('exchange_amounts'),
+  });
+
+  const currenciesQuery = useQuery({
+    queryKey: ['currencies'],
+    queryFn: () => fetchTable<CurrencyItem>('currencies'),
+  });
+
+  const sendMoneyAmountsQuery = useQuery({
+    queryKey: ['send_money_amounts'],
+    queryFn: () => fetchTable<SendMoneyAmount>('send_money_amounts'),
+  });
+
+  const invalidateAllTables = useCallback(async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['money_changers'] }),
+      queryClient.invalidateQueries({ queryKey: ['exchange_amounts'] }),
+      queryClient.invalidateQueries({ queryKey: ['currencies'] }),
+      queryClient.invalidateQueries({ queryKey: ['send_money_amounts'] }),
+    ]);
+  }, [queryClient]);
+
+  const runQueueSync = useCallback(async () => {
+    const res = await flushQueue();
+    setPendingQueueCount(res.remainingCount);
+    if (res.lastError) {
+      setSyncError(res.lastError);
+    } else {
+      setSyncError(null);
+    }
+    if (res.syncedCount > 0) {
+      await invalidateAllTables();
+      void notifyTspActivity(
+        'Xogta waa la wadaagay',
+        `${res.syncedCount} isbeddel oo safka ku jiray ayaa server-ka gaaray.`,
+        'success',
+      );
+    }
+  }, [invalidateAllTables]);
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      void runQueueSync();
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [runQueueSync]);
+
+  const refreshSims = useCallback(async (): Promise<SimAccount[]> => {
+    if (!androidNative) return [];
+    setSimsLoading(true);
+    setSimsError(null);
+    const res = await listAndroidSims();
+    setSims(res.sims);
+    setSimsError(res.error ?? null);
+    setSimsLoading(false);
+
+    setSelectedSimAccountId((prev) => {
+      if (prev && !res.sims.some((s) => s.accountId === prev)) {
+        return null;
+      }
+      if (!prev && res.sims.length === 1) {
+        return res.sims[0].accountId;
+      }
+      return prev;
+    });
+
+    return res.sims;
+  }, [androidNative]);
+
+  useEffect(() => {
+    if (androidNative) {
+      void refreshSims();
+    }
+  }, [androidNative, refreshSims]);
+
+  useEffect(() => {
+    const onPointerDown = (e: MouseEvent) => {
+      if (
+        phoneContainerRef.current &&
+        !phoneContainerRef.current.contains(e.target as Node)
+      ) {
+        setPhoneHistoryOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, []);
+
+  const moneyChangers = changersQuery.data?.rows ?? [];
+  const exchangeAmounts = exchangeAmountsQuery.data?.rows ?? [];
+  const currencies = currenciesQuery.data?.rows ?? [];
+  const sendMoneyAmounts = sendMoneyAmountsQuery.data?.rows ?? [];
+
+  const filteredSendAmounts = useMemo(
+    () => sendMoneyAmounts.filter((item) => item.currency === sendCurrency),
+    [sendMoneyAmounts, sendCurrency],
+  );
+
+  const filteredPhoneHistory = useMemo(() => {
+    const q = sendPhone.trim().toLowerCase();
+    if (!q) return phoneHistory;
+    return phoneHistory.filter((num) => num.toLowerCase().includes(q));
+  }, [phoneHistory, sendPhone]);
+
+  const selectedSimLabel = useMemo(() => {
+    if (!selectedSimAccountId) return null;
+    return sims.find((s) => s.accountId === selectedSimAccountId)?.label ?? null;
+  }, [sims, selectedSimAccountId]);
+
+  const handleExchangeSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setExchangeError(null);
+
+    const changer = moneyChangers.find((c) => c.id === selectedChangerDocId);
+    const currency = currencies.find((c) => c.id === selectedExchangeCurrency);
+    const amountRow = exchangeAmounts.find((a) => a.id === selectedExchangeAmountId);
+
+    if (!changer || !currency || !amountRow) {
+      setExchangeError('Fadlan dooro Money Changer, Currency iyo Amount ka hor intaadan wicin.');
+      return;
+    }
+
+    const cleanDigits = stripToDigits(String(amountRow.amount));
+    if (!cleanDigits) {
+      setExchangeError('Qaddarka la doortay ma laha tirooyin sax ah.');
+      return;
+    }
+
+    const code = `*277*${changer.changer_id}*${cleanDigits}#`;
+    setExchangeUssd(code);
+
+    void notifyTspActivity(
+      'Sarrif Cusub',
+      `Sarrifka ${formatPlainNumber(amountRow.amount)} (${changer.name}) ayaa la diyaariyey; adeegga USSD ha laga xaqiijiyo.`,
+      'info',
+    );
+
+    if (androidNative) {
+      await prepareAndStartExchangeSmsWatch();
+    }
+
+    const dialRes = await dialUssdCode(code);
+    if (!dialRes.ok && dialRes.error) {
+      setExchangeError(dialRes.error.message);
+    }
+  };
+
+  const handleRetryExchangeUssd = async () => {
+    if (!exchangeUssd) return;
+    setExchangeError(null);
+    if (androidNative) {
+      await prepareAndStartExchangeSmsWatch();
+    }
+    const dialRes = await dialUssdCode(exchangeUssd);
+    if (!dialRes.ok && dialRes.error) {
+      setExchangeError(dialRes.error.message);
+    }
+  };
+
+  const handleSendSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSendError(null);
+
+    const cleanPhone = stripPhoneForUssd(sendPhone.trim());
+    const amountRow = filteredSendAmounts.find((a) => a.id === sendAmountId);
+
+    if (!sendCurrency || !cleanPhone || !amountRow) {
+      setSendError('Fadlan dooro Currency, geli Phone Number, oo dooro Amount.');
+      return;
+    }
+
+    const cleanAmountDigits = stripToDigits(String(amountRow.amount));
+    if (!cleanAmountDigits) {
+      setSendError('Qaddarka la doortay ma saxna.');
+      return;
+    }
+
+    let targetAccountId = selectedSimAccountId ?? undefined;
+    if (androidNative) {
+      let currentSims = sims;
+      if (simsLoading || currentSims.length === 0) {
+        currentSims = await refreshSims();
+      }
+      if (currentSims.length >= 2 && !targetAccountId) {
+        setSendError('Waxaa la helay laba SIM. Fadlan dooro SIM-ka aad lacagta ka dirayso.');
+        setSimPickerOpen(true);
+        return;
+      }
+      if (targetAccountId && !currentSims.some((s) => s.accountId === targetAccountId)) {
+        setSelectedSimAccountId(null);
+        setSendError('SIM-kii la doortay lama heli karo. Fadlan dib u dooro SIM sax ah.');
+        setSimPickerOpen(true);
+        return;
+      }
+      if (!targetAccountId && currentSims.length === 1) {
+        targetAccountId = currentSims[0].accountId;
+        setSelectedSimAccountId(targetAccountId);
+      }
+    }
+
+    const prefix = sendCurrency === 'USD' ? '*880' : '*220';
+    const code = `${prefix}*${cleanPhone}*${cleanAmountDigits}#`;
+    setSendUssd(code);
+
+    const nextHistory = [
+      cleanPhone,
+      ...phoneHistory.filter((item) => item !== cleanPhone),
+    ].slice(0, MAX_PHONE_HISTORY);
+    setPhoneHistory(nextHistory);
+    savePhoneHistory(nextHistory);
+    setPhoneHistoryOpen(false);
+
+    void notifyTspActivity(
+      'Lacag-Diris Cusub',
+      `Lacag-dirista ${formatCurrencyAmount(sendCurrency, amountRow.amount)} ee ${cleanPhone} waa la diyaariyey; adeegga USSD ha laga xaqiijiyo.`,
+      'info',
+    );
+
+    const dialRes = await dialUssdCode(code, targetAccountId);
+    if (!dialRes.ok && dialRes.error) {
+      setSendError(dialRes.error.message);
+    }
+  };
+
+  const handleRetrySendUssd = async () => {
+    if (!sendUssd) return;
+    setSendError(null);
+    if (androidNative) {
+      const currentSims = await refreshSims();
+      if (currentSims.length >= 2 && !selectedSimAccountId) {
+        setSendError('Fadlan dooro SIM-ka ka hor intaadan dib u wicin.');
+        setSimPickerOpen(true);
+        return;
+      }
+      if (
+        selectedSimAccountId &&
+        !currentSims.some((s) => s.accountId === selectedSimAccountId)
+      ) {
+        setSelectedSimAccountId(null);
+        setSendError('SIM-kii la doortay lama heli karo. Fadlan dib u dooro SIM sax ah.');
+        setSimPickerOpen(true);
+        return;
+      }
+    }
+    const dialRes = await dialUssdCode(sendUssd, selectedSimAccountId ?? undefined);
+    if (!dialRes.ok && dialRes.error) {
+      setSendError(dialRes.error.message);
+    }
+  };
+
+  const handleSmsChecking = async () => {
+    setSendError(null);
+    const dialRes = await dialUssdCode('*999#');
+    if (!dialRes.ok && dialRes.error) {
+      setSendError(dialRes.error.message);
+      emitTspNotification('SMS Checking', dialRes.error.message, 'error');
+    }
+  };
+
+  const mutateAndNotify = async (
+    actionLabel: string,
+    queryKey: string,
+    fn: () => Promise<{ status: 'saved' | 'queued' }>,
+  ) => {
+    const res = await fn();
+    setPendingQueueCount(readPendingQueue().length);
+    await queryClient.invalidateQueries({ queryKey: [queryKey] });
+    if (res.status === 'saved') {
+      void notifyTspActivity(actionLabel, 'Server-ka waa lagu kaydiyey (Saved).', 'success');
+    } else {
+      void notifyTspActivity(
+        actionLabel,
+        'Saf offline ah ayaa lagu daray (Queued) — marka internet-ku soo noqdo ayaa la dirayaa.',
+        'warning',
+      );
+    }
+  };
+
+  const handleAddMoneyChanger = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (manageBusy) return;
+    setManageError(null);
+
+    const cleanId = stripToDigits(newChangerId.trim());
+    const cleanName = newChangerName.trim();
+    if (!cleanId || !cleanName) {
+      setManageError('Fadlan buuxi Money Changer ID iyo Money Changer Name labadaba.');
+      return;
+    }
+
+    setManageBusy('add_changer');
+    try {
+      await mutateAndNotify('Money Changer', 'money_changers', () =>
+        insertRow('money_changers', { changer_id: cleanId, name: cleanName }),
+      );
+      setNewChangerId('');
+      setNewChangerName('');
+    } catch (err) {
+      setManageError(err instanceof Error ? err.message : 'Kaydinta sarriflaha way fashilantay.');
+    } finally {
+      setManageBusy(null);
+    }
+  };
+
+  const handleDeleteMoneyChanger = async (id: string) => {
+    if (manageBusy) return;
+    setManageError(null);
+    setManageBusy(`del_changer_${id}`);
+    try {
+      await mutateAndNotify('Money Changer Tirtiris', 'money_changers', () =>
+        deleteRow('money_changers', id),
+      );
+    } catch (err) {
+      setManageError(err instanceof Error ? err.message : 'Tirtirista sarriflaha way fashilantay.');
+    } finally {
+      setManageBusy(null);
+    }
+  };
+
+  const handleAddExchangeAmount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (manageBusy) return;
+    setManageError(null);
+
+    const cleanDigits = stripToDigits(newExchangeAmount.trim());
+    const amount = Number(cleanDigits);
+    if (!cleanDigits || !Number.isFinite(amount) || amount <= 0) {
+      setManageError('Fadlan geli qaddar tiro ah oo ka weyn 0.');
+      return;
+    }
+
+    setManageBusy('add_ex_amount');
+    try {
+      await mutateAndNotify('Exchange Amount', 'exchange_amounts', () =>
+        insertRow('exchange_amounts', { amount }),
+      );
+      setNewExchangeAmount('');
+    } catch (err) {
+      setManageError(err instanceof Error ? err.message : 'Kaydinta qaddarka way fashilantay.');
+    } finally {
+      setManageBusy(null);
+    }
+  };
+
+  const handleDeleteExchangeAmount = async (id: string) => {
+    if (manageBusy) return;
+    setManageError(null);
+    setManageBusy(`del_ex_${id}`);
+    try {
+      await mutateAndNotify('Exchange Amount Tirtiris', 'exchange_amounts', () =>
+        deleteRow('exchange_amounts', id),
+      );
+    } catch (err) {
+      setManageError(err instanceof Error ? err.message : 'Tirtirista qaddarka way fashilantay.');
+    } finally {
+      setManageBusy(null);
+    }
+  };
+
+  const handleAddCurrency = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (manageBusy) return;
+    setManageError(null);
+
+    const code = newCurrencyCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const name = newCurrencyName.trim();
+    if (!code || code.length < 2 || !name) {
+      setManageError('Fadlan geli Currency Code sax ah (ugu yaraan 2 xaraf) iyo Currency Name.');
+      return;
+    }
+
+    setManageBusy('add_currency');
+    try {
+      await mutateAndNotify('Currency', 'currencies', () =>
+        insertRow('currencies', { code, name }),
+      );
+      setNewCurrencyCode('');
+      setNewCurrencyName('');
+    } catch (err) {
+      setManageError(err instanceof Error ? err.message : 'Kaydinta lacagta way fashilantay.');
+    } finally {
+      setManageBusy(null);
+    }
+  };
+
+  const handleDeleteCurrency = async (id: string) => {
+    if (manageBusy) return;
+    setManageError(null);
+    setManageBusy(`del_cur_${id}`);
+    try {
+      await mutateAndNotify('Currency Tirtiris', 'currencies', () =>
+        deleteRow('currencies', id),
+      );
+    } catch (err) {
+      setManageError(err instanceof Error ? err.message : 'Tirtirista lacagta way fashilantay.');
+    } finally {
+      setManageBusy(null);
+    }
+  };
+
+  const handleAddSendMoneyAmount = async (currency: SendMoneyCurrency, amount: number) => {
+    await mutateAndNotify('Send Money Amount', 'send_money_amounts', () =>
+      insertRow('send_money_amounts', { currency, amount }),
+    );
+  };
+
+  const handleDeleteSendMoneyAmount = async (id: string) => {
+    await mutateAndNotify('Send Money Amount Tirtiris', 'send_money_amounts', () =>
+      deleteRow('send_money_amounts', id),
+    );
+  };
+
+  const anyCacheNotice =
+    changersQuery.data?.errorMessage ||
+    exchangeAmountsQuery.data?.errorMessage ||
+    currenciesQuery.data?.errorMessage ||
+    sendMoneyAmountsQuery.data?.errorMessage;
+
+  return (
+    <div className="space-y-5">
+      {/* Top 4-tab bar matching screenshot: single horizontal row, icon stacked over label */}
+      <nav
+        aria-label="Qaybaha dashboard-ka"
+        className="grid grid-cols-4 gap-1 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-card)] p-1.5 shadow-sm"
+      >
+        {(
+          [
+            { id: 'exchange', label: 'Exchange' },
+            { id: 'send', label: 'Send Money' },
+            { id: 'partners', label: 'Partners' },
+            { id: 'currencies', label: 'Currencies' },
+          ] as const
+        ).map((tab) => {
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] sm:text-xs font-semibold transition whitespace-nowrap ${
+                active
+                  ? 'tsp-tab-active'
+                  : 'text-[var(--tsp-text-muted)] hover:bg-[var(--tsp-surface-subtle)] hover:text-[var(--tsp-text)]'
+              }`}
+            >
+              {tab.id === 'exchange' && <TabExchangeIcon active={active} />}
+              {tab.id === 'send' && <TabSendMoneyIcon active={active} />}
+              {tab.id === 'partners' && <TabPartnersIcon active={active} />}
+              {tab.id === 'currencies' && <TabCurrenciesIcon active={active} />}
+              <span className="truncate max-w-full">{tab.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Offline / Queue banner */}
+      {(!isOnline || pendingQueueCount > 0 || anyCacheNotice || syncError) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-4 py-3 text-xs">
+          <div className="flex items-center gap-2.5 text-[var(--tsp-text)]">
+            <WifiOff className="h-4 w-4 shrink-0 text-[#063CA4] dark:text-[#12C9F3]" />
+            <span>
+              {syncError ||
+                anyCacheNotice ||
+                `${pendingQueueCount} isbeddel ayaa safka (Queued) ku jira oo sugaya wadaagista server-ka.`}
+            </span>
+          </div>
+          {isOnline && pendingQueueCount > 0 && (
+            <button
+              type="button"
+              onClick={() => void runQueueSync()}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#063CA4] px-3 font-semibold text-white whitespace-nowrap"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Dir Safka ({pendingQueueCount})
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* TAB 1: EXCHANGE — centered logo, title, subtitle, 3 full-width selects, gradient EXCHANGE CTA */}
+      {activeTab === 'exchange' && (
+        <section className="tsp-card mx-auto w-full p-5 sm:p-7">
+          <div className="mb-6 flex flex-col items-center text-center">
+            <TspLogo size="xl" />
+            <h1 className="mt-4 text-2xl font-extrabold tracking-tight">Money Exchange</h1>
+            <p className="mt-1.5 max-w-xs text-sm text-[var(--tsp-text-muted)]">
+              Select the money changer, currency and registered amount.
+            </p>
+          </div>
+
+          <form onSubmit={(e) => void handleExchangeSubmit(e)} className="space-y-4">
+            <div>
+              <label htmlFor="ex-changer" className="mb-1.5 block text-sm font-bold">
+                Money Changer
+              </label>
+              <select
+                id="ex-changer"
+                value={selectedChangerDocId}
+                onChange={(e) => {
+                  setSelectedChangerDocId(e.target.value);
+                  setExchangeUssd(null);
+                  setExchangeError(null);
+                }}
+                className="tsp-select"
+              >
+                <option value="">
+                  {changersQuery.isLoading
+                    ? 'Loading Money Changers...'
+                    : 'Select Money Changer'}
+                </option>
+                {moneyChangers.map((mc) => (
+                  <option key={mc.id} value={mc.id}>
+                    {mc.name} ({mc.changer_id})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="ex-currency" className="mb-1.5 block text-sm font-bold">
+                Currency
+              </label>
+              <select
+                id="ex-currency"
+                value={selectedExchangeCurrency}
+                onChange={(e) => {
+                  setSelectedExchangeCurrency(e.target.value);
+                  setExchangeUssd(null);
+                  setExchangeError(null);
+                }}
+                className="tsp-select"
+              >
+                <option value="">
+                  {currenciesQuery.isLoading
+                    ? 'Loading Currencies...'
+                    : 'Select Currency'}
+                </option>
+                {currencies.map((cur) => (
+                  <option key={cur.id} value={cur.id}>
+                    {cur.code} — {cur.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="ex-amount" className="mb-1.5 block text-sm font-bold">
+                Amount
+              </label>
+              <select
+                id="ex-amount"
+                value={selectedExchangeAmountId}
+                onChange={(e) => {
+                  setSelectedExchangeAmountId(e.target.value);
+                  setExchangeUssd(null);
+                  setExchangeError(null);
+                }}
+                className="tsp-select tabular-nums"
+              >
+                <option value="">
+                  {exchangeAmountsQuery.isLoading
+                    ? 'Loading Amounts...'
+                    : 'Select Registered Amount'}
+                </option>
+                {exchangeAmounts.map((amt) => (
+                  <option key={amt.id} value={amt.id}>
+                    {formatPlainNumber(amt.amount)}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {exchangeError && (
+              <div className="rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3.5 py-2.5 text-sm text-[#E53935]">
+                {exchangeError}
+              </div>
+            )}
+
+            <button type="submit" className="tsp-btn-primary mt-2 w-full px-5 text-sm uppercase">
+              EXCHANGE
+            </button>
+          </form>
+
+          {exchangeUssd && (
+            <div className="mt-5 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-4">
+              <div className="text-xs text-[var(--tsp-text-muted)]">Generated USSD Code</div>
+              <div className="mt-1 font-mono text-lg font-bold tabular-nums break-all">
+                {exchangeUssd}
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleRetryExchangeUssd()}
+                className="mt-3 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#12A150] px-4 text-sm font-semibold text-white hover:opacity-95"
+              >
+                <PhoneCall className="h-4 w-4" />
+                CALL USSD
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* TAB 2: SEND MONEY */}
+      {activeTab === 'send' && (
+        <section className="tsp-card mx-auto w-full p-5 sm:p-7">
+          {/* Top 4 action buttons on Send Money card */}
+          <div className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-2.5 text-xs font-semibold hover:opacity-90 whitespace-nowrap"
+            >
+              <Settings className="h-4 w-4 shrink-0" />
+              <span>Settings</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSmsChecking()}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-2.5 text-xs font-semibold hover:opacity-90 whitespace-nowrap"
+            >
+              <PhoneCall className="h-4 w-4 shrink-0" />
+              <span>SMS Checking</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setBalanceOpen(true)}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-2.5 text-xs font-semibold hover:opacity-90 whitespace-nowrap"
+            >
+              <Wallet className="h-4 w-4 shrink-0" />
+              <span>Hadhaaga Eeg</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSmsInboxOpen(true)}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-2.5 text-xs font-semibold hover:opacity-90 whitespace-nowrap"
+            >
+              <MessageSquare className="h-4 w-4 shrink-0" />
+              <span>SMS-ka</span>
+            </button>
+          </div>
+
+          <div className="mb-6 flex flex-col items-center text-center">
+            <TspLogo size="xl" />
+            <h1 className="mt-4 text-2xl font-extrabold tracking-tight">Send Money</h1>
+            <p className="mt-1.5 max-w-xs text-sm text-[var(--tsp-text-muted)]">
+              Select currency, enter phone number and registered amount.
+            </p>
+          </div>
+
+          <form onSubmit={(e) => void handleSendSubmit(e)} className="space-y-4">
+            <div>
+              <label htmlFor="send-currency" className="mb-1.5 block text-sm font-bold">
+                Currency
+              </label>
+              <select
+                id="send-currency"
+                value={sendCurrency}
+                onChange={(e) => {
+                  const next = e.target.value === 'SLSH' ? 'SLSH' : 'USD';
+                  setSendCurrency(next);
+                  setSendAmountId('');
+                  setSendUssd(null);
+                  setSendError(null);
+                }}
+                className="tsp-select"
+              >
+                <option value="USD">USD</option>
+                <option value="SLSH">SLSH</option>
+              </select>
+            </div>
+
+            <div ref={phoneContainerRef} className="relative">
+              <label htmlFor="send-phone" className="mb-1.5 block text-sm font-bold">
+                Phone Number
+              </label>
+              <input
+                id="send-phone"
+                type="tel"
+                inputMode="tel"
+                value={sendPhone}
+                onFocus={() => setPhoneHistoryOpen(true)}
+                onChange={(e) => {
+                  setSendPhone(stripPhoneForUssd(e.target.value));
+                  setSendUssd(null);
+                  setSendError(null);
+                  setPhoneHistoryOpen(true);
+                }}
+                placeholder="0631234567"
+                className="tsp-input tabular-nums"
+              />
+
+              {phoneHistoryOpen && filteredPhoneHistory.length > 0 && (
+                <div className="absolute right-0 left-0 z-30 mt-1 max-h-56 overflow-y-auto rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-card)] p-1.5 shadow-xl">
+                  {filteredPhoneHistory.map((item) => (
+                    <div
+                      key={item}
+                      className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--tsp-surface-subtle)]"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSendPhone(item);
+                          setSendUssd(null);
+                          setPhoneHistoryOpen(false);
+                        }}
+                        className="flex-1 py-1 text-left font-mono text-sm tabular-nums"
+                      >
+                        {item}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Tirtir lambarka ${item}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const next = phoneHistory.filter((p) => p !== item);
+                          setPhoneHistory(next);
+                          savePhoneHistory(next);
+                        }}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--tsp-text-muted)] hover:text-[#E53935]"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="send-amount" className="mb-1.5 block text-sm font-bold">
+                Amount ({sendCurrency})
+              </label>
+              <select
+                id="send-amount"
+                value={sendAmountId}
+                onChange={(e) => {
+                  setSendAmountId(e.target.value);
+                  setSendUssd(null);
+                  setSendError(null);
+                }}
+                className="tsp-select tabular-nums"
+              >
+                <option value="">
+                  {sendMoneyAmountsQuery.isLoading
+                    ? 'Loading Amounts...'
+                    : `Select ${sendCurrency} Amount`}
+                </option>
+                {filteredSendAmounts.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {formatCurrencyAmount(row.currency, row.amount)}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {androidNative && (
+              <div>
+                <div className="mb-1.5 block text-sm font-bold">SIM Card</div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSimPickerOpen(true);
+                    void refreshSims();
+                  }}
+                  className="flex min-h-[52px] w-full items-center justify-between gap-3 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-4 text-sm font-medium hover:bg-[var(--tsp-surface-subtle)]"
+                >
+                  <span className="flex items-center gap-2 truncate">
+                    <Smartphone className="h-4 w-4 shrink-0 text-[#063CA4] dark:text-[#12C9F3]" />
+                    <span className="truncate">
+                      {simsLoading
+                        ? 'SIM-yada waa la akhrinayaa...'
+                        : selectedSimLabel || 'Dooro SIM-ka lacagta laga dirayo'}
+                    </span>
+                  </span>
+                  <span className="text-xs font-semibold text-[#063CA4] dark:text-[#12C9F3] whitespace-nowrap">
+                    Beddel
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {sendError && (
+              <div className="rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3.5 py-2.5 text-sm text-[#E53935]">
+                {sendError}
+              </div>
+            )}
+
+            <button type="submit" className="tsp-btn-primary mt-2 w-full px-5 text-sm uppercase">
+              SEND
+            </button>
+          </form>
+
+          {sendUssd && (
+            <div className="mt-5 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-4">
+              <div className="text-xs text-[var(--tsp-text-muted)]">Generated USSD Code</div>
+              <div className="mt-1 font-mono text-lg font-bold tabular-nums break-all">
+                {sendUssd}
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleRetrySendUssd()}
+                className="mt-3 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#12A150] px-4 text-sm font-semibold text-white hover:opacity-95"
+              >
+                <PhoneCall className="h-4 w-4" />
+                CALL USSD
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* TAB 3: PARTNERS */}
+      {activeTab === 'partners' && (
+        <section className="space-y-5">
+          {manageError && (
+            <div className="rounded-2xl border border-[#E53935]/40 bg-[#E53935]/10 px-4 py-3 text-sm text-[#E53935]">
+              {manageError}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+            <div className="tsp-card p-5">
+              <h2 className="mb-4 text-lg font-bold">Money Changers</h2>
+              <form onSubmit={(e) => void handleAddMoneyChanger(e)} className="space-y-3.5">
+                <div>
+                  <label htmlFor="mc-id" className="mb-1 block text-sm font-semibold">
+                    Money Changer ID
+                  </label>
+                  <input
+                    id="mc-id"
+                    type="text"
+                    inputMode="numeric"
+                    value={newChangerId}
+                    onChange={(e) => setNewChangerId(stripToDigits(e.target.value))}
+                    placeholder="Tusaale: 123456"
+                    className="tsp-input tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="mc-name" className="mb-1 block text-sm font-semibold">
+                    Money Changer Name
+                  </label>
+                  <input
+                    id="mc-name"
+                    type="text"
+                    value={newChangerName}
+                    onChange={(e) => setNewChangerName(e.target.value)}
+                    placeholder="Magaca sarriflaha"
+                    className="tsp-input"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={manageBusy !== null}
+                  className="tsp-btn-primary w-full px-4 text-sm"
+                >
+                  {manageBusy === 'add_changer' ? 'Waa la kaydinayaa...' : 'ADD MONEY CHANGER'}
+                </button>
+              </form>
+            </div>
+
+            <div className="tsp-card p-5">
+              <h2 className="mb-4 text-lg font-bold">Registered Money Changers</h2>
+              <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+                {changersQuery.isLoading ? (
+                  <p className="text-sm text-[var(--tsp-text-muted)]">Waa la soo akhrinayaa...</p>
+                ) : moneyChangers.length === 0 ? (
+                  <p className="text-sm text-[var(--tsp-text-muted)]">
+                    Weli sarrifle lama diiwaangelin.
+                  </p>
+                ) : (
+                  moneyChangers.map((mc) => (
+                    <div
+                      key={mc.id}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3.5 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate font-semibold text-sm">{mc.name}</div>
+                        <div className="font-mono text-xs text-[var(--tsp-text-muted)] tabular-nums">
+                          ID: {mc.changer_id}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={manageBusy !== null}
+                        onClick={() => void handleDeleteMoneyChanger(mc.id)}
+                        aria-label={`Tirtir ${mc.name}`}
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#E53935] hover:bg-[#E53935]/10 disabled:opacity-50"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div className="tsp-card p-5">
+              <h2 className="mb-4 text-lg font-bold">Exchange Amounts</h2>
+              <form onSubmit={(e) => void handleAddExchangeAmount(e)} className="space-y-3.5">
+                <div>
+                  <label htmlFor="ex-new-amount" className="mb-1 block text-sm font-semibold">
+                    Amount
+                  </label>
+                  <input
+                    id="ex-new-amount"
+                    type="text"
+                    inputMode="numeric"
+                    value={newExchangeAmount}
+                    onChange={(e) => setNewExchangeAmount(stripToDigits(e.target.value))}
+                    placeholder="Tusaale: 100"
+                    className="tsp-input tabular-nums"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={manageBusy !== null}
+                  className="tsp-btn-primary w-full px-4 text-sm"
+                >
+                  {manageBusy === 'add_ex_amount' ? 'Waa la kaydinayaa...' : 'ADD AMOUNT'}
+                </button>
+              </form>
+            </div>
+
+            <div className="tsp-card p-5">
+              <h2 className="mb-4 text-lg font-bold">Registered Amounts</h2>
+              <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+                {exchangeAmountsQuery.isLoading ? (
+                  <p className="text-sm text-[var(--tsp-text-muted)]">Waa la soo akhrinayaa...</p>
+                ) : exchangeAmounts.length === 0 ? (
+                  <p className="text-sm text-[var(--tsp-text-muted)]">
+                    Weli qaddar Exchange ah lama diiwaangelin.
+                  </p>
+                ) : (
+                  exchangeAmounts.map((amt) => (
+                    <div
+                      key={amt.id}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3.5 py-2.5"
+                    >
+                      <span className="font-semibold tabular-nums">
+                        {formatPlainNumber(amt.amount)}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={manageBusy !== null}
+                        onClick={() => void handleDeleteExchangeAmount(amt.id)}
+                        aria-label={`Tirtir ${amt.amount}`}
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#E53935] hover:bg-[#E53935]/10 disabled:opacity-50"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* TAB 4: CURRENCIES */}
+      {activeTab === 'currencies' && (
+        <section className="space-y-5">
+          {manageError && (
+            <div className="rounded-2xl border border-[#E53935]/40 bg-[#E53935]/10 px-4 py-3 text-sm text-[#E53935]">
+              {manageError}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+            <div className="tsp-card p-5">
+              <h2 className="mb-4 text-lg font-bold">Currencies</h2>
+              <form onSubmit={(e) => void handleAddCurrency(e)} className="space-y-3.5">
+                <div>
+                  <label htmlFor="cur-code" className="mb-1 block text-sm font-semibold">
+                    Currency Code
+                  </label>
+                  <input
+                    id="cur-code"
+                    type="text"
+                    value={newCurrencyCode}
+                    onChange={(e) =>
+                      setNewCurrencyCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+                    }
+                    placeholder="Tusaale: USD ama SLSH"
+                    className="tsp-input font-mono uppercase"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="cur-name" className="mb-1 block text-sm font-semibold">
+                    Currency Name
+                  </label>
+                  <input
+                    id="cur-name"
+                    type="text"
+                    value={newCurrencyName}
+                    onChange={(e) => setNewCurrencyName(e.target.value)}
+                    placeholder="Tusaale: US Dollar"
+                    className="tsp-input"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={manageBusy !== null}
+                  className="tsp-btn-primary w-full px-4 text-sm"
+                >
+                  {manageBusy === 'add_currency' ? 'Waa la kaydinayaa...' : 'ADD CURRENCY'}
+                </button>
+              </form>
+            </div>
+
+            <div className="tsp-card p-5">
+              <h2 className="mb-4 text-lg font-bold">Registered Currencies</h2>
+              <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+                {currenciesQuery.isLoading ? (
+                  <p className="text-sm text-[var(--tsp-text-muted)]">Waa la soo akhrinayaa...</p>
+                ) : currencies.length === 0 ? (
+                  <p className="text-sm text-[var(--tsp-text-muted)]">
+                    Weli lacag lama diiwaangelin.
+                  </p>
+                ) : (
+                  currencies.map((cur) => (
+                    <div
+                      key={cur.id}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3.5 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-mono text-sm font-bold">{cur.code}</div>
+                        <div className="truncate text-xs text-[var(--tsp-text-muted)]">
+                          {cur.name}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={manageBusy !== null}
+                        onClick={() => void handleDeleteCurrency(cur.id)}
+                        aria-label={`Tirtir ${cur.code}`}
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#E53935] hover:bg-[#E53935]/10 disabled:opacity-50"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Overlays / Modals */}
+      <ChangerScanner
+        open={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        moneyChangers={moneyChangers}
+        onSelectChanger={(changer) => {
+          setSelectedChangerDocId(changer.id);
+          setExchangeUssd(null);
+          setExchangeError(null);
+          setActiveTab('exchange');
+        }}
+      />
+
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        sendMoneyAmounts={sendMoneyAmounts}
+        onAddAmount={handleAddSendMoneyAmount}
+        onDeleteAmount={handleDeleteSendMoneyAmount}
+      />
+
+      <BalanceModal open={balanceOpen} onClose={() => setBalanceOpen(false)} />
+
+      <SmsInboxModal open={smsInboxOpen} onClose={() => setSmsInboxOpen(false)} />
+
+      <SimPickerModal
+        open={simPickerOpen}
+        onClose={() => setSimPickerOpen(false)}
+        sims={sims}
+        selectedAccountId={selectedSimAccountId}
+        loading={simsLoading}
+        error={simsError}
+        onRefresh={() => void refreshSims()}
+        onSelect={(sim) => {
+          setSelectedSimAccountId(sim.accountId);
+          setSendUssd(null);
+          setSendError(null);
+          setSimPickerOpen(false);
+        }}
+      />
+    </div>
+  );
+};

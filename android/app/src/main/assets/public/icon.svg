@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="tspBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#06143D" />
+      <stop offset="55%" stop-color="#063CA4" />
+      <stop offset="100%" stop-color="#12C9F3" />
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="url(#tspBg)" />
+  <text x="256" y="294" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif" font-size="168" font-weight="800" letter-spacing="-4">TSP</text>
+</svg>

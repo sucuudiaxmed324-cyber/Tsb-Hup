@@ -1,0 +1,6 @@
+{
+  "name": "TSP Exchange System",
+  "description": "TSP Exchange System — Caawiye sarrif iyo lacag-dirista USSD, SIM picker, SMS Inbox, scanner boodhka sarriflaha, iyo Android APK.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

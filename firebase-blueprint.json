@@ -1,0 +1,113 @@
+{
+  "entities": {
+    "MoneyChanger": {
+      "title": "MoneyChanger",
+      "description": "Registered money changer partner with USSD changer ID and display name.",
+      "type": "object",
+      "properties": {
+        "changer_id": {
+          "type": "string",
+          "description": "Numeric USSD identifier for the money changer (e.g. 6-digit ID).",
+          "minLength": 1,
+          "maxLength": 24,
+          "pattern": "^[0-9]{1,24}$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the money changer.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["changer_id", "name", "created_at"]
+    },
+    "ExchangeAmount": {
+      "title": "ExchangeAmount",
+      "description": "Configured preset amount for Exchange USSD transactions.",
+      "type": "object",
+      "properties": {
+        "amount": {
+          "type": "number",
+          "description": "Positive numeric amount for Exchange."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["amount", "created_at"]
+    },
+    "Currency": {
+      "title": "Currency",
+      "description": "Configured currency option for Exchange.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Uppercase currency code (e.g. USD, SLSH).",
+          "minLength": 2,
+          "maxLength": 12,
+          "pattern": "^[A-Z0-9]{2,12}$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Full display name of the currency.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["code", "name", "created_at"]
+    },
+    "SendMoneyAmount": {
+      "title": "SendMoneyAmount",
+      "description": "Configured preset amount for Send Money transactions scoped to USD or SLSH.",
+      "type": "object",
+      "properties": {
+        "currency": {
+          "type": "string",
+          "enum": ["USD", "SLSH"],
+          "description": "Target currency for Send Money."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Positive numeric amount for Send Money."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["currency", "amount", "created_at"]
+    }
+  },
+  "firestore": {
+    "/money_changers/{changerDocId}": {
+      "schema": { "$ref": "#/entities/MoneyChanger" },
+      "description": "Shared money changers catalog without login wall."
+    },
+    "/exchange_amounts/{amountId}": {
+      "schema": { "$ref": "#/entities/ExchangeAmount" },
+      "description": "Shared Exchange preset amounts without login wall."
+    },
+    "/currencies/{currencyId}": {
+      "schema": { "$ref": "#/entities/Currency" },
+      "description": "Shared Exchange currencies without login wall."
+    },
+    "/send_money_amounts/{sendAmountId}": {
+      "schema": { "$ref": "#/entities/SendMoneyAmount" },
+      "description": "Shared Send Money preset amounts without login wall."
+    }
+  }
+}
