@@ -1,19 +1,28 @@
 import React, { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Outlet } from '@tanstack/react-router';
-import { Sun } from 'lucide-react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import { LogOut, Sun } from 'lucide-react';
+import { AuthScreen, LoadingSplashScreen } from '../components/AuthScreen';
 import { ErrorBoundary } from '../components/ErrorBoundary';
+import { RegistrationPaymentScreen } from '../components/RegistrationPaymentScreen';
 import { ToastHost } from '../components/ToastHost';
 import { TspLogo } from '../components/TspLogo';
+import { auth, fetchUserProfile, signOutUser, type UserProfileData } from '../lib/firebase';
 import { initializeTspNotifications } from '../lib/tsp-notifications';
 
 interface RootShellContextValue {
   openScanner: () => void;
   scannerSignal: number;
+  user: User | null;
+  authReady: boolean;
 }
 
 export const RootShellContext = React.createContext<RootShellContextValue>({
   openScanner: () => undefined,
   scannerSignal: 0,
+  user: null,
+  authReady: false,
 });
 
 const ScannerFrameIcon: React.FC = () => (
@@ -39,6 +48,7 @@ const CrescentMoonIcon: React.FC = () => (
 );
 
 export const RootLayout: React.FC = () => {
+  const queryClient = useQueryClient();
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
       return localStorage.getItem('tsp-theme') === 'dark';
@@ -47,6 +57,11 @@ export const RootLayout: React.FC = () => {
     }
   });
   const [scannerSignal, setScannerSignal] = useState(0);
+  const [user, setUser] = useState<User | null>(null);
+  const [userProfile, setUserProfile] = useState<UserProfileData | null>(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [firebaseSettled, setFirebaseSettled] = useState(false);
+  const [splashMinElapsed, setSplashMinElapsed] = useState(false);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -64,14 +79,88 @@ export const RootLayout: React.FC = () => {
 
   useEffect(() => {
     void initializeTspNotifications();
+    const timer = window.setTimeout(() => {
+      setSplashMinElapsed(true);
+    }, 700);
+    const unsub = onAuthStateChanged(auth, (nextUser) => {
+      setUser(nextUser);
+      if (!nextUser) {
+        setUserProfile(null);
+        setProfileLoading(false);
+      } else {
+        setProfileLoading(true);
+      }
+      setFirebaseSettled(true);
+    });
+    return () => {
+      window.clearTimeout(timer);
+      unsub();
+    };
   }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    setProfileLoading(true);
+    void fetchUserProfile(user)
+      .then((profile) => {
+        if (!cancelled) {
+          setUserProfile(profile);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          // Safe fallback if offline right after account creation
+          setUserProfile({
+            uid: user.uid,
+            name: user.displayName || user.email?.split('@')[0] || 'TSP User',
+            email: user.email || '',
+            registration_paid: false,
+          });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setProfileLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  const authReady = firebaseSettled && splashMinElapsed && (!user || !profileLoading);
+  const registrationPaid = Boolean(userProfile?.registration_paid);
 
   const openScanner = () => {
     setScannerSignal((n) => n + 1);
   };
 
+  const handleSignOut = async () => {
+    await signOutUser();
+    setUserProfile(null);
+    queryClient.clear();
+  };
+
+  if (!authReady) {
+    return (
+      <>
+        <LoadingSplashScreen />
+        <ToastHost />
+      </>
+    );
+  }
+
   return (
-    <RootShellContext.Provider value={{ openScanner, scannerSignal }}>
+    <RootShellContext.Provider
+      value={{
+        openScanner,
+        scannerSignal,
+        user,
+        authReady: authReady && registrationPaid,
+      }}
+    >
       <div className="min-h-dvh flex flex-col bg-[var(--tsp-bg)] text-[var(--tsp-text)]">
         <header className="sticky top-0 z-40 border-b border-[var(--tsp-border)] bg-[var(--tsp-card)]/95 backdrop-blur-md">
           <div className="mx-auto flex max-w-3xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
@@ -87,16 +176,18 @@ export const RootLayout: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5 shrink-0">
-              <button
-                type="button"
-                onClick={openScanner}
-                aria-label="Scan Sarriflaha"
-                title="Scan Sarriflaha"
-                className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--tsp-border)] bg-[var(--tsp-card)] text-[var(--tsp-text)] shadow-xs hover:bg-[var(--tsp-surface-subtle)] active:scale-95 transition"
-              >
-                <ScannerFrameIcon />
-              </button>
+            <div className="flex items-center gap-2 shrink-0">
+              {user && registrationPaid && (
+                <button
+                  type="button"
+                  onClick={openScanner}
+                  aria-label="Scan Sarriflaha"
+                  title="Scan Sarriflaha"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--tsp-border)] bg-[var(--tsp-card)] text-[var(--tsp-text)] shadow-xs hover:bg-[var(--tsp-surface-subtle)] active:scale-95 transition"
+                >
+                  <ScannerFrameIcon />
+                </button>
+              )}
 
               <button
                 type="button"
@@ -111,13 +202,52 @@ export const RootLayout: React.FC = () => {
                   <CrescentMoonIcon />
                 )}
               </button>
+
+              {user && (
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  aria-label="Ka bax akoonka"
+                  title="Ka bax (Sign out)"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--tsp-border)] bg-[var(--tsp-card)] text-[var(--tsp-text)] shadow-xs hover:bg-[var(--tsp-surface-subtle)] active:scale-95 transition"
+                >
+                  <LogOut className="h-4 w-4 text-[#E53935]" />
+                </button>
+              )}
             </div>
           </div>
         </header>
 
         <main className="mx-auto w-full max-w-3xl flex-1 px-4 pt-3 pb-6 sm:px-6">
           <ErrorBoundary>
-            <Outlet />
+            {!user ? (
+              <AuthScreen />
+            ) : !registrationPaid ? (
+              <RegistrationPaymentScreen
+                user={user}
+                initialName={userProfile?.name || user.displayName || ''}
+                onPaid={(payerName) => {
+                  setUserProfile((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          registration_paid: true,
+                          registration_payer_name: payerName,
+                        }
+                      : {
+                          uid: user.uid,
+                          name: payerName,
+                          email: user.email || '',
+                          registration_paid: true,
+                          registration_payer_name: payerName,
+                        },
+                  );
+                }}
+                onSignOut={handleSignOut}
+              />
+            ) : (
+              <Outlet />
+            )}
           </ErrorBoundary>
         </main>
 

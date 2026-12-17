@@ -29,6 +29,7 @@ import {
   readPendingQueue,
   stripPhoneForUssd,
   stripToDigits,
+  subscribeTable,
 } from '../lib/tsp-offline';
 import type {
   CurrencyItem,
@@ -48,12 +49,16 @@ import {
 import { prepareAndStartExchangeSmsWatch } from '../lib/ussd-sms-watch';
 import { RootShellContext } from './__root';
 
-const PHONE_HISTORY_KEY = 'tsp_send_phone_history_v1';
+const PHONE_HISTORY_PREFIX = 'tsp_send_phone_history_v2_';
 const MAX_PHONE_HISTORY = 15;
 
-function readPhoneHistory(): string[] {
+function getPhoneHistoryKey(userId?: string): string {
+  return `${PHONE_HISTORY_PREFIX}${userId || 'guest'}`;
+}
+
+function readPhoneHistory(userId?: string): string[] {
   try {
-    const raw = localStorage.getItem(PHONE_HISTORY_KEY);
+    const raw = localStorage.getItem(getPhoneHistoryKey(userId));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed)
@@ -64,9 +69,9 @@ function readPhoneHistory(): string[] {
   }
 }
 
-function savePhoneHistory(list: string[]): void {
+function savePhoneHistory(list: string[], userId?: string): void {
   try {
-    localStorage.setItem(PHONE_HISTORY_KEY, JSON.stringify(list.slice(0, MAX_PHONE_HISTORY)));
+    localStorage.setItem(getPhoneHistoryKey(userId), JSON.stringify(list.slice(0, MAX_PHONE_HISTORY)));
   } catch {
     // Ignore storage error
   }
@@ -146,13 +151,16 @@ const TabCurrenciesIcon: React.FC<{ active: boolean }> = ({ active }) => (
 
 export const DashboardPage: React.FC = () => {
   const queryClient = useQueryClient();
-  const { scannerSignal } = useContext(RootShellContext);
+  const { scannerSignal, user, authReady } = useContext(RootShellContext);
 
   const [activeTab, setActiveTab] = useState<DashboardTab>('exchange');
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
-  const [pendingQueueCount, setPendingQueueCount] = useState<number>(() => readPendingQueue().length);
+  const userId = user?.uid;
+  const [pendingQueueCount, setPendingQueueCount] = useState<number>(() =>
+    readPendingQueue(userId).length,
+  );
   const [syncError, setSyncError] = useState<string | null>(null);
 
   // Modal states
@@ -175,7 +183,7 @@ export const DashboardPage: React.FC = () => {
   const [sendAmountId, setSendAmountId] = useState('');
   const [sendUssd, setSendUssd] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
-  const [phoneHistory, setPhoneHistory] = useState<string[]>(() => readPhoneHistory());
+  const [phoneHistory, setPhoneHistory] = useState<string[]>(() => readPhoneHistory(userId));
   const [phoneHistoryOpen, setPhoneHistoryOpen] = useState(false);
   const phoneContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -196,42 +204,77 @@ export const DashboardPage: React.FC = () => {
   const [manageBusy, setManageBusy] = useState<string | null>(null);
 
   useEffect(() => {
+    setPhoneHistory(readPhoneHistory(userId));
+    setPendingQueueCount(readPendingQueue(userId).length);
+  }, [userId]);
+
+  useEffect(() => {
     if (scannerSignal > 0) {
       setScannerOpen(true);
     }
   }, [scannerSignal]);
 
+  const queriesEnabled = authReady && Boolean(userId);
+
   const changersQuery = useQuery({
-    queryKey: ['money_changers'],
-    queryFn: () => fetchTable<MoneyChanger>('money_changers'),
+    queryKey: ['money_changers', userId],
+    queryFn: () => fetchTable<MoneyChanger>('money_changers', userId),
+    enabled: queriesEnabled,
   });
 
   const exchangeAmountsQuery = useQuery({
-    queryKey: ['exchange_amounts'],
-    queryFn: () => fetchTable<ExchangeAmount>('exchange_amounts'),
+    queryKey: ['exchange_amounts', userId],
+    queryFn: () => fetchTable<ExchangeAmount>('exchange_amounts', userId),
+    enabled: queriesEnabled,
   });
 
   const currenciesQuery = useQuery({
-    queryKey: ['currencies'],
-    queryFn: () => fetchTable<CurrencyItem>('currencies'),
+    queryKey: ['currencies', userId],
+    queryFn: () => fetchTable<CurrencyItem>('currencies', userId),
+    enabled: queriesEnabled,
   });
 
   const sendMoneyAmountsQuery = useQuery({
-    queryKey: ['send_money_amounts'],
-    queryFn: () => fetchTable<SendMoneyAmount>('send_money_amounts'),
+    queryKey: ['send_money_amounts', userId],
+    queryFn: () => fetchTable<SendMoneyAmount>('send_money_amounts', userId),
+    enabled: queriesEnabled,
   });
+
+  useEffect(() => {
+    if (!authReady || !userId || !isOnline) return;
+    const unsubs = [
+      subscribeTable<MoneyChanger>('money_changers', userId, (res) => {
+        queryClient.setQueryData(['money_changers', userId], res);
+      }),
+      subscribeTable<ExchangeAmount>('exchange_amounts', userId, (res) => {
+        queryClient.setQueryData(['exchange_amounts', userId], res);
+      }),
+      subscribeTable<CurrencyItem>('currencies', userId, (res) => {
+        queryClient.setQueryData(['currencies', userId], res);
+      }),
+      subscribeTable<SendMoneyAmount>('send_money_amounts', userId, (res) => {
+        queryClient.setQueryData(['send_money_amounts', userId], res);
+      }),
+    ];
+    return () => {
+      for (const unsub of unsubs) {
+        unsub();
+      }
+    };
+  }, [authReady, isOnline, queryClient, userId]);
 
   const invalidateAllTables = useCallback(async () => {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['money_changers'] }),
-      queryClient.invalidateQueries({ queryKey: ['exchange_amounts'] }),
-      queryClient.invalidateQueries({ queryKey: ['currencies'] }),
-      queryClient.invalidateQueries({ queryKey: ['send_money_amounts'] }),
+      queryClient.invalidateQueries({ queryKey: ['money_changers', userId] }),
+      queryClient.invalidateQueries({ queryKey: ['exchange_amounts', userId] }),
+      queryClient.invalidateQueries({ queryKey: ['currencies', userId] }),
+      queryClient.invalidateQueries({ queryKey: ['send_money_amounts', userId] }),
     ]);
-  }, [queryClient]);
+  }, [queryClient, userId]);
 
   const runQueueSync = useCallback(async () => {
-    const res = await flushQueue();
+    if (!userId) return;
+    const res = await flushQueue(userId);
     setPendingQueueCount(res.remainingCount);
     if (res.lastError) {
       setSyncError(res.lastError);
@@ -246,7 +289,13 @@ export const DashboardPage: React.FC = () => {
         'success',
       );
     }
-  }, [invalidateAllTables]);
+  }, [invalidateAllTables, userId]);
+
+  useEffect(() => {
+    if (authReady && userId && isOnline && pendingQueueCount > 0) {
+      void runQueueSync();
+    }
+  }, [authReady, userId, isOnline, pendingQueueCount, runQueueSync]);
 
   useEffect(() => {
     const handleOnline = () => {
@@ -426,7 +475,7 @@ export const DashboardPage: React.FC = () => {
       ...phoneHistory.filter((item) => item !== cleanPhone),
     ].slice(0, MAX_PHONE_HISTORY);
     setPhoneHistory(nextHistory);
-    savePhoneHistory(nextHistory);
+    savePhoneHistory(nextHistory, userId);
     setPhoneHistoryOpen(false);
 
     void notifyTspActivity(
@@ -482,8 +531,8 @@ export const DashboardPage: React.FC = () => {
     fn: () => Promise<{ status: 'saved' | 'queued' }>,
   ) => {
     const res = await fn();
-    setPendingQueueCount(readPendingQueue().length);
-    await queryClient.invalidateQueries({ queryKey: [queryKey] });
+    setPendingQueueCount(readPendingQueue(userId).length);
+    await queryClient.invalidateQueries({ queryKey: [queryKey, userId] });
     if (res.status === 'saved') {
       void notifyTspActivity(actionLabel, 'Server-ka waa lagu kaydiyey (Saved).', 'success');
     } else {
@@ -510,7 +559,7 @@ export const DashboardPage: React.FC = () => {
     setManageBusy('add_changer');
     try {
       await mutateAndNotify('Money Changer', 'money_changers', () =>
-        insertRow('money_changers', { changer_id: cleanId, name: cleanName }),
+        insertRow('money_changers', { changer_id: cleanId, name: cleanName }, userId),
       );
       setNewChangerId('');
       setNewChangerName('');
@@ -527,7 +576,7 @@ export const DashboardPage: React.FC = () => {
     setManageBusy(`del_changer_${id}`);
     try {
       await mutateAndNotify('Money Changer Tirtiris', 'money_changers', () =>
-        deleteRow('money_changers', id),
+        deleteRow('money_changers', id, userId),
       );
     } catch (err) {
       setManageError(err instanceof Error ? err.message : 'Tirtirista sarriflaha way fashilantay.');
@@ -551,7 +600,7 @@ export const DashboardPage: React.FC = () => {
     setManageBusy('add_ex_amount');
     try {
       await mutateAndNotify('Exchange Amount', 'exchange_amounts', () =>
-        insertRow('exchange_amounts', { amount }),
+        insertRow('exchange_amounts', { amount }, userId),
       );
       setNewExchangeAmount('');
     } catch (err) {
@@ -567,7 +616,7 @@ export const DashboardPage: React.FC = () => {
     setManageBusy(`del_ex_${id}`);
     try {
       await mutateAndNotify('Exchange Amount Tirtiris', 'exchange_amounts', () =>
-        deleteRow('exchange_amounts', id),
+        deleteRow('exchange_amounts', id, userId),
       );
     } catch (err) {
       setManageError(err instanceof Error ? err.message : 'Tirtirista qaddarka way fashilantay.');
@@ -591,7 +640,7 @@ export const DashboardPage: React.FC = () => {
     setManageBusy('add_currency');
     try {
       await mutateAndNotify('Currency', 'currencies', () =>
-        insertRow('currencies', { code, name }),
+        insertRow('currencies', { code, name }, userId),
       );
       setNewCurrencyCode('');
       setNewCurrencyName('');
@@ -608,7 +657,7 @@ export const DashboardPage: React.FC = () => {
     setManageBusy(`del_cur_${id}`);
     try {
       await mutateAndNotify('Currency Tirtiris', 'currencies', () =>
-        deleteRow('currencies', id),
+        deleteRow('currencies', id, userId),
       );
     } catch (err) {
       setManageError(err instanceof Error ? err.message : 'Tirtirista lacagta way fashilantay.');
@@ -619,13 +668,13 @@ export const DashboardPage: React.FC = () => {
 
   const handleAddSendMoneyAmount = async (currency: SendMoneyCurrency, amount: number) => {
     await mutateAndNotify('Send Money Amount', 'send_money_amounts', () =>
-      insertRow('send_money_amounts', { currency, amount }),
+      insertRow('send_money_amounts', { currency, amount }, userId),
     );
   };
 
   const handleDeleteSendMoneyAmount = async (id: string) => {
     await mutateAndNotify('Send Money Amount Tirtiris', 'send_money_amounts', () =>
-      deleteRow('send_money_amounts', id),
+      deleteRow('send_money_amounts', id, userId),
     );
   };
 
@@ -933,7 +982,7 @@ export const DashboardPage: React.FC = () => {
                           e.stopPropagation();
                           const next = phoneHistory.filter((p) => p !== item);
                           setPhoneHistory(next);
-                          savePhoneHistory(next);
+                          savePhoneHistory(next, userId);
                         }}
                         className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--tsp-text-muted)] hover:text-[#E53935]"
                       >

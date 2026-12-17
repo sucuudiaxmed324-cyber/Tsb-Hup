@@ -1,13 +1,75 @@
 {
   "entities": {
-    "MoneyChanger": {
-      "title": "MoneyChanger",
-      "description": "Registered money changer partner with USSD changer ID and display name.",
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account profile.",
       "type": "object",
       "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "registration_paid": {
+          "type": "boolean",
+          "description": "Whether the one-time 4000 SLSH registration fee has been confirmed."
+        },
+        "registration_payer_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Name entered by the user on the registration payment screen."
+        },
+        "registration_payment_amount": {
+          "type": "number",
+          "description": "Fixed registration fee amount (4000 SLSH)."
+        },
+        "registration_payment_recipient": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 8,
+          "pattern": "^51134045$",
+          "description": "Locked recipient number for registration payment."
+        },
+        "registration_paid_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when registration payment was confirmed."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "name", "email", "registration_paid", "created_at"]
+    },
+    "MoneyChanger": {
+      "title": "MoneyChanger",
+      "description": "Registered money changer partner owned by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "user_id": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
         "changer_id": {
           "type": "string",
-          "description": "Numeric USSD identifier for the money changer (e.g. 6-digit ID).",
+          "description": "Numeric USSD identifier for the money changer.",
           "minLength": 1,
           "maxLength": 24,
           "pattern": "^[0-9]{1,24}$"
@@ -24,13 +86,20 @@
           "description": "Server creation timestamp."
         }
       },
-      "required": ["changer_id", "name", "created_at"]
+      "required": ["user_id", "changer_id", "name", "created_at"]
     },
     "ExchangeAmount": {
       "title": "ExchangeAmount",
-      "description": "Configured preset amount for Exchange USSD transactions.",
+      "description": "Configured preset amount for Exchange USSD transactions owned by a user.",
       "type": "object",
       "properties": {
+        "user_id": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
         "amount": {
           "type": "number",
           "description": "Positive numeric amount for Exchange."
@@ -41,13 +110,20 @@
           "description": "Server creation timestamp."
         }
       },
-      "required": ["amount", "created_at"]
+      "required": ["user_id", "amount", "created_at"]
     },
     "Currency": {
       "title": "Currency",
-      "description": "Configured currency option for Exchange.",
+      "description": "Configured currency option for Exchange owned by a user.",
       "type": "object",
       "properties": {
+        "user_id": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
         "code": {
           "type": "string",
           "description": "Uppercase currency code (e.g. USD, SLSH).",
@@ -67,13 +143,20 @@
           "description": "Server creation timestamp."
         }
       },
-      "required": ["code", "name", "created_at"]
+      "required": ["user_id", "code", "name", "created_at"]
     },
     "SendMoneyAmount": {
       "title": "SendMoneyAmount",
-      "description": "Configured preset amount for Send Money transactions scoped to USD or SLSH.",
+      "description": "Configured preset amount for Send Money transactions scoped to USD or SLSH and owned by a user.",
       "type": "object",
       "properties": {
+        "user_id": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
         "currency": {
           "type": "string",
           "enum": ["USD", "SLSH"],
@@ -89,25 +172,29 @@
           "description": "Server creation timestamp."
         }
       },
-      "required": ["currency", "amount", "created_at"]
+      "required": ["user_id", "currency", "amount", "created_at"]
     }
   },
   "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profile isolated to its owner UID."
+    },
     "/money_changers/{changerDocId}": {
       "schema": { "$ref": "#/entities/MoneyChanger" },
-      "description": "Shared money changers catalog without login wall."
+      "description": "Per-user money changers catalog isolated by user_id."
     },
     "/exchange_amounts/{amountId}": {
       "schema": { "$ref": "#/entities/ExchangeAmount" },
-      "description": "Shared Exchange preset amounts without login wall."
+      "description": "Per-user Exchange preset amounts isolated by user_id."
     },
     "/currencies/{currencyId}": {
       "schema": { "$ref": "#/entities/Currency" },
-      "description": "Shared Exchange currencies without login wall."
+      "description": "Per-user Exchange currencies isolated by user_id."
     },
     "/send_money_amounts/{sendAmountId}": {
       "schema": { "$ref": "#/entities/SendMoneyAmount" },
-      "description": "Shared Send Money preset amounts without login wall."
+      "description": "Per-user Send Money preset amounts isolated by user_id."
     }
   }
 }

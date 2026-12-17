@@ -19,9 +19,49 @@ service cloud.firestore {
       return resource.data;
     }
 
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'registration_paid', 'created_at']) &&
+        data.keys().hasOnly([
+          'uid',
+          'name',
+          'email',
+          'registration_paid',
+          'registration_payer_name',
+          'registration_payment_amount',
+          'registration_payment_recipient',
+          'registration_paid_at',
+          'created_at'
+        ]) &&
+        data.uid is string &&
+        data.uid.size() >= 1 &&
+        data.uid.size() <= 128 &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        data.name is string &&
+        data.name.size() >= 1 &&
+        data.name.size() <= 100 &&
+        data.email is string &&
+        data.email.size() >= 3 &&
+        data.email.size() <= 160 &&
+        data.registration_paid is bool &&
+        (!('registration_payer_name' in data) || (data.registration_payer_name is string && data.registration_payer_name.size() >= 1 && data.registration_payer_name.size() <= 100)) &&
+        (!('registration_payment_amount' in data) || (data.registration_payment_amount is number && data.registration_payment_amount == 4000)) &&
+        (!('registration_payment_recipient' in data) || (data.registration_payment_recipient is string && data.registration_payment_recipient.size() == 8 && data.registration_payment_recipient.matches('^51134045$'))) &&
+        (!('registration_paid_at' in data) || data.registration_paid_at is timestamp) &&
+        data.created_at is timestamp;
+    }
+
     function isValidMoneyChanger(data) {
-      return data.keys().hasAll(['changer_id', 'name', 'created_at']) &&
-        data.keys().hasOnly(['changer_id', 'name', 'created_at']) &&
+      return data.keys().hasAll(['user_id', 'changer_id', 'name', 'created_at']) &&
+        data.keys().hasOnly(['user_id', 'changer_id', 'name', 'created_at']) &&
+        data.user_id is string &&
+        data.user_id.size() >= 1 &&
+        data.user_id.size() <= 128 &&
+        data.user_id == request.auth.uid &&
         data.changer_id is string &&
         data.changer_id.size() >= 1 &&
         data.changer_id.size() <= 24 &&
@@ -33,8 +73,12 @@ service cloud.firestore {
     }
 
     function isValidExchangeAmount(data) {
-      return data.keys().hasAll(['amount', 'created_at']) &&
-        data.keys().hasOnly(['amount', 'created_at']) &&
+      return data.keys().hasAll(['user_id', 'amount', 'created_at']) &&
+        data.keys().hasOnly(['user_id', 'amount', 'created_at']) &&
+        data.user_id is string &&
+        data.user_id.size() >= 1 &&
+        data.user_id.size() <= 128 &&
+        data.user_id == request.auth.uid &&
         data.amount is number &&
         data.amount > 0 &&
         data.amount <= 1000000000 &&
@@ -42,8 +86,12 @@ service cloud.firestore {
     }
 
     function isValidCurrency(data) {
-      return data.keys().hasAll(['code', 'name', 'created_at']) &&
-        data.keys().hasOnly(['code', 'name', 'created_at']) &&
+      return data.keys().hasAll(['user_id', 'code', 'name', 'created_at']) &&
+        data.keys().hasOnly(['user_id', 'code', 'name', 'created_at']) &&
+        data.user_id is string &&
+        data.user_id.size() >= 1 &&
+        data.user_id.size() <= 128 &&
+        data.user_id == request.auth.uid &&
         data.code is string &&
         data.code.size() >= 2 &&
         data.code.size() <= 12 &&
@@ -55,8 +103,12 @@ service cloud.firestore {
     }
 
     function isValidSendMoneyAmount(data) {
-      return data.keys().hasAll(['currency', 'amount', 'created_at']) &&
-        data.keys().hasOnly(['currency', 'amount', 'created_at']) &&
+      return data.keys().hasAll(['user_id', 'currency', 'amount', 'created_at']) &&
+        data.keys().hasOnly(['user_id', 'currency', 'amount', 'created_at']) &&
+        data.user_id is string &&
+        data.user_id.size() >= 1 &&
+        data.user_id.size() <= 128 &&
+        data.user_id == request.auth.uid &&
         data.currency is string &&
         data.currency in ['USD', 'SLSH'] &&
         data.amount is number &&
@@ -65,36 +117,79 @@ service cloud.firestore {
         data.created_at is timestamp;
     }
 
+    // Owner-isolated user profiles
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && existing().uid == request.auth.uid;
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().registration_paid == false &&
+        !('registration_paid_at' in incoming()) &&
+        incoming().created_at == request.time;
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().created_at == existing().created_at && (
+          (
+            'registration_paid' in existing() &&
+            incoming().registration_paid == existing().registration_paid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email'])
+          ) ||
+          (
+            (!('registration_paid' in existing()) || existing().registration_paid == false) &&
+            incoming().registration_paid == true &&
+            'registration_payer_name' in incoming() &&
+            incoming().registration_payment_amount == 4000 &&
+            incoming().registration_payment_recipient == '51134045' &&
+            'registration_paid_at' in incoming() &&
+            incoming().registration_paid_at == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'registration_paid',
+              'registration_payer_name',
+              'registration_payment_amount',
+              'registration_payment_recipient',
+              'registration_paid_at'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Per-user isolated TSP collections
     match /money_changers/{changerDocId} {
-      allow list: if true;
-      allow get: if isValidId(changerDocId);
-      allow create: if isValidId(changerDocId) && isValidMoneyChanger(incoming()) && incoming().created_at == request.time;
-      allow update: if isValidId(changerDocId) && isValidMoneyChanger(incoming()) && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['changer_id', 'name']);
-      allow delete: if isValidId(changerDocId);
+      allow list: if isSignedIn() && existing().user_id == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(changerDocId) && existing().user_id == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(changerDocId) && isValidMoneyChanger(incoming()) && incoming().created_at == request.time;
+      allow update: if isSignedIn() && isValidId(changerDocId) && isValidMoneyChanger(incoming()) && existing().user_id == request.auth.uid && incoming().user_id == existing().user_id && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['changer_id', 'name']);
+      allow delete: if isSignedIn() && isValidId(changerDocId) && existing().user_id == request.auth.uid;
     }
 
     match /exchange_amounts/{amountId} {
-      allow list: if true;
-      allow get: if isValidId(amountId);
-      allow create: if isValidId(amountId) && isValidExchangeAmount(incoming()) && incoming().created_at == request.time;
-      allow update: if isValidId(amountId) && isValidExchangeAmount(incoming()) && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['amount']);
-      allow delete: if isValidId(amountId);
+      allow list: if isSignedIn() && existing().user_id == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(amountId) && existing().user_id == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(amountId) && isValidExchangeAmount(incoming()) && incoming().created_at == request.time;
+      allow update: if isSignedIn() && isValidId(amountId) && isValidExchangeAmount(incoming()) && existing().user_id == request.auth.uid && incoming().user_id == existing().user_id && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['amount']);
+      allow delete: if isSignedIn() && isValidId(amountId) && existing().user_id == request.auth.uid;
     }
 
     match /currencies/{currencyId} {
-      allow list: if true;
-      allow get: if isValidId(currencyId);
-      allow create: if isValidId(currencyId) && isValidCurrency(incoming()) && incoming().created_at == request.time;
-      allow update: if isValidId(currencyId) && isValidCurrency(incoming()) && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name']);
-      allow delete: if isValidId(currencyId);
+      allow list: if isSignedIn() && existing().user_id == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(currencyId) && existing().user_id == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(currencyId) && isValidCurrency(incoming()) && incoming().created_at == request.time;
+      allow update: if isSignedIn() && isValidId(currencyId) && isValidCurrency(incoming()) && existing().user_id == request.auth.uid && incoming().user_id == existing().user_id && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name']);
+      allow delete: if isSignedIn() && isValidId(currencyId) && existing().user_id == request.auth.uid;
     }
 
     match /send_money_amounts/{sendAmountId} {
-      allow list: if true;
-      allow get: if isValidId(sendAmountId);
-      allow create: if isValidId(sendAmountId) && isValidSendMoneyAmount(incoming()) && incoming().created_at == request.time;
-      allow update: if isValidId(sendAmountId) && isValidSendMoneyAmount(incoming()) && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['currency', 'amount']);
-      allow delete: if isValidId(sendAmountId);
+      allow list: if isSignedIn() && existing().user_id == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(sendAmountId) && existing().user_id == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(sendAmountId) && isValidSendMoneyAmount(incoming()) && incoming().created_at == request.time;
+      allow update: if isSignedIn() && isValidId(sendAmountId) && isValidSendMoneyAmount(incoming()) && existing().user_id == request.auth.uid && incoming().user_id == existing().user_id && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['currency', 'amount']);
+      allow delete: if isSignedIn() && isValidId(sendAmountId) && existing().user_id == request.auth.uid;
     }
   }
 }

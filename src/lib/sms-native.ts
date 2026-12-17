@@ -31,6 +31,9 @@ interface SmsReaderPluginInterface {
     timeoutMs: number;
     failPattern: string;
     okPattern: string;
+    failTitle?: string;
+    okTitle?: string;
+    unknownTitle?: string;
   }): Promise<{ started: boolean }>;
   addListener(
     eventName: 'ussdReply',

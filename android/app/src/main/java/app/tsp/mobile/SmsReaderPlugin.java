@@ -41,6 +41,9 @@ public class SmsReaderPlugin extends Plugin {
     private long snapshotMaxId = 0L;
     private Pattern activeFailPattern = null;
     private Pattern activeOkPattern = null;
+    private String activeFailTitle = "Sarrifku waa fashilmay";
+    private String activeOkTitle = "Sarrifku waa guulaystay";
+    private String activeUnknownTitle = "Fariinta Sarrifka";
     private boolean watching = false;
 
     @PluginMethod
@@ -274,6 +277,9 @@ public class SmsReaderPlugin extends Plugin {
         int timeoutMs = Math.max(10000, Math.min(300000, call.getInt("timeoutMs", 180000)));
         String failSource = call.getString("failPattern", "");
         String okSource = call.getString("okPattern", "");
+        String failTitle = call.getString("failTitle", "Sarrifku waa fashilmay");
+        String okTitle = call.getString("okTitle", "Sarrifku waa guulaystay");
+        String unknownTitle = call.getString("unknownTitle", "Fariinta Sarrifka");
 
         activeFailPattern = (failSource != null && !failSource.isEmpty())
             ? Pattern.compile(failSource, Pattern.CASE_INSENSITIVE)
@@ -281,6 +287,9 @@ public class SmsReaderPlugin extends Plugin {
         activeOkPattern = (okSource != null && !okSource.isEmpty())
             ? Pattern.compile(okSource, Pattern.CASE_INSENSITIVE)
             : null;
+        activeFailTitle = (failTitle != null && !failTitle.isEmpty()) ? failTitle : "Sarrifku waa fashilmay";
+        activeOkTitle = (okTitle != null && !okTitle.isEmpty()) ? okTitle : "Sarrifku waa guulaystay";
+        activeUnknownTitle = (unknownTitle != null && !unknownTitle.isEmpty()) ? unknownTitle : "Fariinta Sarrifka";
 
         snapshotMaxId = queryLatestInboxId();
         watching = true;
@@ -366,14 +375,14 @@ public class SmsReaderPlugin extends Plugin {
                     long date = c.getLong(3);
 
                     String status = "unknown";
-                    String title = "Fariinta Sarrifka";
+                    String title = activeUnknownTitle;
                     // Always check FAIL pattern BEFORE OK pattern
                     if (activeFailPattern != null && activeFailPattern.matcher(trimmed).find()) {
                         status = "failed";
-                        title = "Sarrifku waa fashilmay";
+                        title = activeFailTitle;
                     } else if (activeOkPattern != null && activeOkPattern.matcher(trimmed).find()) {
                         status = "success";
-                        title = "Sarrifku waa guulaystay";
+                        title = activeOkTitle;
                     }
 
                     TspNotificationsPlugin.postNotification(

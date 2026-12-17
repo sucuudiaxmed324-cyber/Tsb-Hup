@@ -4,13 +4,15 @@ import {
   doc,
   getDocs,
   limit,
-  orderBy,
+  onSnapshot,
   query,
   serverTimestamp,
   setDoc,
   Timestamp,
+  where,
 } from 'firebase/firestore';
 import {
+  auth,
   db,
   handleFirestoreError,
   isNetworkOrOfflineError,
@@ -27,15 +29,32 @@ import type {
   TspTableName,
 } from './tsp-types';
 
-const CACHE_PREFIX = 'tsp_cache_v1_';
-const QUEUE_KEY = 'tsp_pending_queue_v1';
-const CACHE_META_KEY = 'tsp_cache_meta_v1';
+const CACHE_PREFIX = 'tsp_fb_cache_v1_';
+const QUEUE_PREFIX = 'tsp_fb_queue_v1_';
+const CACHE_META_PREFIX = 'tsp_fb_meta_v1_';
 
 export interface TableFetchResult<T> {
   rows: T[];
   source: 'server' | 'cache';
   hasDownloadedBefore: boolean;
   errorMessage?: string;
+}
+
+function resolveUserScope(userId?: string): string {
+  const uid = (userId ?? auth.currentUser?.uid ?? '').trim();
+  return uid.replace(/[^a-zA-Z0-9_-]/g, '_') || 'anon';
+}
+
+function getCacheKey(table: TspTableName, userId?: string): string {
+  return `${CACHE_PREFIX}${resolveUserScope(userId)}_${table}`;
+}
+
+function getQueueKey(userId?: string): string {
+  return `${QUEUE_PREFIX}${resolveUserScope(userId)}`;
+}
+
+function getCacheMetaKey(userId?: string): string {
+  return `${CACHE_META_PREFIX}${resolveUserScope(userId)}`;
 }
 
 function makeDocId(prefix: string): string {
@@ -58,9 +77,9 @@ function toIsoTimestamp(value: unknown): string {
   return new Date().toISOString();
 }
 
-export function readCache<T>(table: TspTableName): T[] {
+export function readCache<T>(table: TspTableName, userId?: string): T[] {
   try {
-    const raw = localStorage.getItem(`${CACHE_PREFIX}${table}`);
+    const raw = localStorage.getItem(getCacheKey(table, userId));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as T[]) : [];
@@ -69,34 +88,34 @@ export function readCache<T>(table: TspTableName): T[] {
   }
 }
 
-export function writeCache<T>(table: TspTableName, rows: T[]): void {
+export function writeCache<T>(table: TspTableName, rows: T[], userId?: string): void {
   try {
-    localStorage.setItem(`${CACHE_PREFIX}${table}`, JSON.stringify(rows));
-    const meta = readCacheMeta();
+    localStorage.setItem(getCacheKey(table, userId), JSON.stringify(rows));
+    const meta = readCacheMeta(userId);
     meta[table] = Date.now();
-    localStorage.setItem(CACHE_META_KEY, JSON.stringify(meta));
+    localStorage.setItem(getCacheMetaKey(userId), JSON.stringify(meta));
   } catch {
     // Ignore storage quota errors
   }
 }
 
-function readCacheMeta(): Record<string, number> {
+function readCacheMeta(userId?: string): Record<string, number> {
   try {
-    const raw = localStorage.getItem(CACHE_META_KEY);
+    const raw = localStorage.getItem(getCacheMetaKey(userId));
     return raw ? (JSON.parse(raw) as Record<string, number>) : {};
   } catch {
     return {};
   }
 }
 
-export function hasDownloadedTable(table: TspTableName): boolean {
-  const meta = readCacheMeta();
+export function hasDownloadedTable(table: TspTableName, userId?: string): boolean {
+  const meta = readCacheMeta(userId);
   return typeof meta[table] === 'number';
 }
 
-export function readPendingQueue(): QueuedOperation[] {
+export function readPendingQueue(userId?: string): QueuedOperation[] {
   try {
-    const raw = localStorage.getItem(QUEUE_KEY);
+    const raw = localStorage.getItem(getQueueKey(userId));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as QueuedOperation[]) : [];
@@ -105,9 +124,9 @@ export function readPendingQueue(): QueuedOperation[] {
   }
 }
 
-function writePendingQueue(ops: QueuedOperation[]): void {
+function writePendingQueue(ops: QueuedOperation[], userId?: string): void {
   try {
-    localStorage.setItem(QUEUE_KEY, JSON.stringify(ops));
+    localStorage.setItem(getQueueKey(userId), JSON.stringify(ops));
   } catch {
     // Ignore storage errors
   }
@@ -116,8 +135,9 @@ function writePendingQueue(ops: QueuedOperation[]): void {
 export function applyPending<T extends { id: string }>(
   table: TspTableName,
   baseRows: T[],
+  userId?: string,
 ): T[] {
-  const ops = readPendingQueue().filter((op) => op.table === table);
+  const ops = readPendingQueue(userId).filter((op) => op.table === table);
   let next = [...baseRows];
   for (const op of ops) {
     if (op.kind === 'insert' && op.row) {
@@ -132,7 +152,15 @@ export function applyPending<T extends { id: string }>(
   return next;
 }
 
-function mapDocToRow(table: TspTableName, id: string, data: Record<string, unknown>): Record<string, unknown> {
+function sortByCreatedAt<T extends { created_at?: string }>(rows: T[]): T[] {
+  return [...rows].sort((a, b) => (a.created_at ?? '').localeCompare(b.created_at ?? ''));
+}
+
+function mapDocToRow(
+  table: TspTableName,
+  id: string,
+  data: Record<string, unknown>,
+): Record<string, unknown> {
   const createdAt = toIsoTimestamp(data.created_at);
   switch (table) {
     case 'money_changers':
@@ -165,32 +193,83 @@ function mapDocToRow(table: TspTableName, id: string, data: Record<string, unkno
   }
 }
 
-export async function fetchTable<T extends { id: string }>(
+function sanitizePayload(
   table: TspTableName,
+  payload: Record<string, unknown>,
+  uid: string,
+): Record<string, unknown> {
+  switch (table) {
+    case 'money_changers': {
+      const changerId = String(payload.changer_id ?? '').replace(/[^0-9]/g, '').slice(0, 24);
+      const name = String(payload.name ?? '').trim().slice(0, 100);
+      if (!changerId || !name) {
+        throw new Error('Money Changer ID iyo Name waa khasab.');
+      }
+      return { user_id: uid, changer_id: changerId, name };
+    }
+    case 'exchange_amounts': {
+      const amount = Number(payload.amount);
+      if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000) {
+        throw new Error('Qaddarka Exchange waa inuu ka weyn yahay 0.');
+      }
+      return { user_id: uid, amount };
+    }
+    case 'currencies': {
+      const code = String(payload.code ?? '')
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, '')
+        .slice(0, 12);
+      const name = String(payload.name ?? '').trim().slice(0, 80);
+      if (code.length < 2 || !name) {
+        throw new Error('Currency Code (2–12 xaraf) iyo Name waa khasab.');
+      }
+      return { user_id: uid, code, name };
+    }
+    case 'send_money_amounts': {
+      const currency = payload.currency === 'SLSH' ? 'SLSH' : 'USD';
+      const amount = Number(payload.amount);
+      if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000) {
+        throw new Error('Qaddarka Send Money waa inuu ka weyn yahay 0.');
+      }
+      return { user_id: uid, currency, amount };
+    }
+  }
+}
+
+export async function fetchTable<T extends { id: string; created_at?: string }>(
+  table: TspTableName,
+  userId?: string,
 ): Promise<TableFetchResult<T>> {
-  const cachedBefore = hasDownloadedTable(table);
+  const uid = (userId ?? auth.currentUser?.uid ?? '').trim();
+  if (!uid) {
+    return { rows: [], source: 'cache', hasDownloadedBefore: false };
+  }
+  const cachedBefore = hasDownloadedTable(table, uid);
 
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    const cached = applyPending(table, readCache<T>(table));
+    const cached = applyPending(table, readCache<T>(table, uid), uid);
     return {
-      rows: cached,
+      rows: sortByCreatedAt(cached),
       source: 'cache',
       hasDownloadedBefore: cachedBefore,
       errorMessage: cachedBefore
         ? 'Internet-ku waa maqan yahay — waxaa la muujinayaa nuqulka telefoonka ku kaydsan.'
-        : 'Internet-ku waa maqan yahay, qalabkuna weli xog kama soo dejin server-ka.',
+        : 'Internet-ku waa maqan yahay, qalabkuna weli xog kama soo dejin Firebase.',
     };
   }
 
   try {
-    const q = query(collection(db, table), orderBy('created_at', 'asc'), limit(250));
+    const q = query(collection(db, table), where('user_id', '==', uid), limit(250));
     const snap = await getDocs(q);
-    const serverRows = snap.docs.map(
-      (d) => mapDocToRow(table, d.id, d.data() as Record<string, unknown>) as unknown as T,
+    const serverRows = sortByCreatedAt(
+      snap.docs.map(
+        (d) => mapDocToRow(table, d.id, d.data() as Record<string, unknown>) as unknown as T,
+      ),
     );
-    writeCache(table, serverRows);
+    writeCache(table, serverRows, uid);
     return {
-      rows: applyPending(table, serverRows),
+      rows: sortByCreatedAt(applyPending(table, serverRows, uid)),
       source: 'server',
       hasDownloadedBefore: true,
     };
@@ -198,24 +277,57 @@ export async function fetchTable<T extends { id: string }>(
     if (isPermissionDeniedError(error)) {
       handleFirestoreError(error, OperationType.LIST, table);
     }
-    const cached = applyPending(table, readCache<T>(table));
+    const cached = applyPending(table, readCache<T>(table, uid), uid);
     return {
-      rows: cached,
+      rows: sortByCreatedAt(cached),
       source: 'cache',
       hasDownloadedBefore: cachedBefore,
       errorMessage: isNetworkOrOfflineError(error)
         ? cachedBefore
-          ? 'Server-ka lama gaari karo — nuqulkii hore ayaa la muujinayaa.'
-          : 'Server-ka lama gaari karo, welina xog lama soo dejin.'
-        : 'Khalad ayaa ka dhacay akhrinta xogta server-ka.',
+          ? 'Firebase lama gaari karo — nuqulkii hore ayaa la muujinayaa.'
+          : 'Firebase lama gaari karo, welina xog lama soo dejin.'
+        : 'Khalad ayaa ka dhacay akhrinta xogta Firebase.',
     };
   }
 }
 
-function enqueueOp(op: QueuedOperation): void {
-  const queue = readPendingQueue();
+export function subscribeTable<T extends { id: string; created_at?: string }>(
+  table: TspTableName,
+  userId: string,
+  onData: (result: TableFetchResult<T>) => void,
+): () => void {
+  const q = query(collection(db, table), where('user_id', '==', userId), limit(250));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const serverRows = sortByCreatedAt(
+        snap.docs.map(
+          (d) => mapDocToRow(table, d.id, d.data() as Record<string, unknown>) as unknown as T,
+        ),
+      );
+      writeCache(table, serverRows, userId);
+      onData({
+        rows: sortByCreatedAt(applyPending(table, serverRows, userId)),
+        source: 'server',
+        hasDownloadedBefore: true,
+      });
+    },
+    (error) => {
+      if (isPermissionDeniedError(error)) {
+        try {
+          handleFirestoreError(error, OperationType.LIST, table);
+        } catch (err) {
+          console.error(err);
+        }
+      }
+    },
+  );
+}
+
+function enqueueOp(op: QueuedOperation, userId: string): void {
+  const queue = readPendingQueue(userId);
   queue.push(op);
-  writePendingQueue(queue);
+  writePendingQueue(queue, userId);
 }
 
 export interface MutationOutcome {
@@ -227,10 +339,12 @@ async function executeInsertOnServer(
   table: TspTableName,
   rowId: string,
   payload: Record<string, unknown>,
+  uid: string,
 ): Promise<void> {
+  const clean = sanitizePayload(table, payload, uid);
   try {
     await setDoc(doc(db, table, rowId), {
-      ...payload,
+      ...clean,
       created_at: serverTimestamp(),
     });
   } catch (error) {
@@ -255,7 +369,14 @@ async function executeDeleteOnServer(table: TspTableName, rowId: string): Promis
 export async function insertRow(
   table: TspTableName,
   payload: Record<string, unknown>,
+  userId?: string,
 ): Promise<MutationOutcome> {
+  const uid = (userId ?? auth.currentUser?.uid ?? '').trim();
+  if (!uid) {
+    throw new Error('Fadlan soo gal akoonkaaga ka hor intaadan wax kaydin.');
+  }
+
+  const clean = sanitizePayload(table, payload, uid);
   const prefixMap: Record<TspTableName, string> = {
     money_changers: 'mc',
     exchange_amounts: 'ea',
@@ -265,72 +386,94 @@ export async function insertRow(
   const rowId = makeDocId(prefixMap[table]);
   const optimisticRow = {
     id: rowId,
-    ...payload,
+    ...clean,
     created_at: new Date().toISOString(),
   };
 
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    enqueueOp({
-      opId: makeDocId('op'),
-      table,
-      kind: 'insert',
-      rowId,
-      row: optimisticRow,
-      createdAt: new Date().toISOString(),
-    });
-    return { status: 'queued', rowId };
-  }
-
-  try {
-    await executeInsertOnServer(table, rowId, payload);
-    const current = readCache<Record<string, unknown> & { id: string }>(table);
-    writeCache(table, [...current, optimisticRow]);
-    return { status: 'saved', rowId };
-  } catch (error) {
-    if (isNetworkOrOfflineError(error)) {
-      enqueueOp({
+    enqueueOp(
+      {
         opId: makeDocId('op'),
         table,
         kind: 'insert',
         rowId,
         row: optimisticRow,
         createdAt: new Date().toISOString(),
-      });
+      },
+      uid,
+    );
+    return { status: 'queued', rowId };
+  }
+
+  try {
+    await executeInsertOnServer(table, rowId, clean, uid);
+    const current = readCache<Record<string, unknown> & { id: string }>(table, uid);
+    writeCache(table, [...current, optimisticRow], uid);
+    return { status: 'saved', rowId };
+  } catch (error) {
+    if (isNetworkOrOfflineError(error)) {
+      enqueueOp(
+        {
+          opId: makeDocId('op'),
+          table,
+          kind: 'insert',
+          rowId,
+          row: optimisticRow,
+          createdAt: new Date().toISOString(),
+        },
+        uid,
+      );
       return { status: 'queued', rowId };
     }
     throw error;
   }
 }
 
-export async function deleteRow(table: TspTableName, rowId: string): Promise<MutationOutcome> {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    enqueueOp({
-      opId: makeDocId('op'),
-      table,
-      kind: 'delete',
-      rowId,
-      createdAt: new Date().toISOString(),
-    });
-    return { status: 'queued', rowId };
+export async function deleteRow(
+  table: TspTableName,
+  rowId: string,
+  userId?: string,
+): Promise<MutationOutcome> {
+  const uid = (userId ?? auth.currentUser?.uid ?? '').trim();
+  if (!uid) {
+    throw new Error('Fadlan soo gal akoonkaaga ka hor intaadan wax tirtirin.');
   }
 
-  try {
-    await executeDeleteOnServer(table, rowId);
-    const current = readCache<{ id: string }>(table);
-    writeCache(
-      table,
-      current.filter((item) => item.id !== rowId),
-    );
-    return { status: 'saved', rowId };
-  } catch (error) {
-    if (isNetworkOrOfflineError(error)) {
-      enqueueOp({
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    enqueueOp(
+      {
         opId: makeDocId('op'),
         table,
         kind: 'delete',
         rowId,
         createdAt: new Date().toISOString(),
-      });
+      },
+      uid,
+    );
+    return { status: 'queued', rowId };
+  }
+
+  try {
+    await executeDeleteOnServer(table, rowId);
+    const current = readCache<{ id: string }>(table, uid);
+    writeCache(
+      table,
+      current.filter((item) => item.id !== rowId),
+      uid,
+    );
+    return { status: 'saved', rowId };
+  } catch (error) {
+    if (isNetworkOrOfflineError(error)) {
+      enqueueOp(
+        {
+          opId: makeDocId('op'),
+          table,
+          kind: 'delete',
+          rowId,
+          createdAt: new Date().toISOString(),
+        },
+        uid,
+      );
       return { status: 'queued', rowId };
     }
     throw error;
@@ -345,8 +488,11 @@ export interface FlushResult {
 
 let flushing = false;
 
-export async function flushQueue(): Promise<FlushResult> {
-  const queue = readPendingQueue();
+export async function flushQueue(userId?: string): Promise<FlushResult> {
+  const uid = (userId ?? auth.currentUser?.uid ?? '').trim();
+  if (!uid) return { syncedCount: 0, remainingCount: 0 };
+
+  const queue = readPendingQueue(uid);
   if (queue.length === 0) {
     return { syncedCount: 0, remainingCount: 0 };
   }
@@ -365,7 +511,7 @@ export async function flushQueue(): Promise<FlushResult> {
       try {
         if (op.kind === 'insert' && op.row) {
           const { id: _ignoredId, created_at: _ignoredDate, ...cleanPayload } = op.row;
-          await executeInsertOnServer(op.table, op.rowId, cleanPayload);
+          await executeInsertOnServer(op.table, op.rowId, cleanPayload, uid);
         } else if (op.kind === 'delete') {
           await executeDeleteOnServer(op.table, op.rowId);
         }
@@ -373,17 +519,16 @@ export async function flushQueue(): Promise<FlushResult> {
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         lastError = isPermissionDeniedError(err)
-          ? 'Server-ku wuu diiday wax-ka-beddelka; xogta safka ku jirta lama lumin.'
+          ? 'Firebase wuu diiday wax-ka-beddelka; xogta safka ku jirta lama lumin.'
           : msg;
         remaining.push({ ...op, lastError });
-        // Keep remaining items in order without dropping them
         for (let j = i + 1; j < queue.length; j += 1) {
           remaining.push(queue[j]);
         }
         break;
       }
     }
-    writePendingQueue(remaining);
+    writePendingQueue(remaining, uid);
     return {
       syncedCount,
       remainingCount: remaining.length,
