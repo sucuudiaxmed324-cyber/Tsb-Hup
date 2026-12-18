@@ -3,6 +3,8 @@ import { Eye, EyeOff, Loader2, LogIn, UserPlus } from 'lucide-react';
 import {
   checkEmailPasswordEnabled,
   formatAuthError,
+  isAdminEmail,
+  registerUnpaidUser,
   signInWithEmail,
   signInWithGoogle,
   type PendingSignupDraft,
@@ -32,11 +34,13 @@ export const LoadingSplashScreen: React.FC = () => {
 interface AuthScreenProps {
   initialDraft?: PendingSignupDraft | null;
   onStartSignupPayment: (draft: PendingSignupDraft) => void;
+  onAdminSignedIn?: () => void;
 }
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({
   initialDraft,
   onStartSignupPayment,
+  onAdminSignedIn,
 }) => {
   const androidNative = isAndroidNative();
   const [mode, setMode] = useState<'login' | 'signup'>(initialDraft ? 'signup' : 'login');
@@ -84,18 +88,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
       setBusy(true);
       try {
-        // Verify Email/Password auth is enabled in Firebase BEFORE collecting registration payment
         const check = await checkEmailPasswordEnabled();
         if (!check.enabled) {
-          setErrorMsg(check.message || 'Email/Password weli lagama shidin Firebase.');
+          setErrorMsg(check.message || 'Adeegga Email/Password lama darin.');
           return;
         }
-        // Hold registration details in memory — do NOT save to DB until 4000 SLSH payment succeeds
-        onStartSignupPayment({
-          name: name.trim(),
-          email: cleanEmail,
-          password,
-        });
+        await registerUnpaidUser(name.trim(), cleanEmail, password);
+      } catch (err) {
+        setErrorMsg(formatAuthError(err));
       } finally {
         setBusy(false);
       }
@@ -105,6 +105,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     setBusy(true);
     try {
       await signInWithEmail(cleanEmail, password);
+      if (isAdminEmail(cleanEmail)) {
+        onAdminSignedIn?.();
+      }
     } catch (err) {
       setErrorMsg(formatAuthError(err));
     } finally {
@@ -117,7 +120,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     setErrorMsg(null);
     setBusy(true);
     try {
-      await signInWithGoogle();
+      const signedInUser = await signInWithGoogle();
+      if (isAdminEmail(signedInUser.email)) {
+        onAdminSignedIn?.();
+      }
     } catch (err) {
       setErrorMsg(formatAuthError(err));
     } finally {
@@ -136,11 +142,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           <p className="mt-1.5 max-w-xs text-sm text-[var(--tsp-text-muted)]">
             {mode === 'login'
               ? 'Geli email-kaaga iyo password-ka si aad u furto TSP Exchange System.'
-              : 'Buuxi xogta hoose kadibna bixi khidmada diiwaangelinta (4,000 SLSH) si akoonkaagu u kaydsamo.'}
+              : 'Buuxi xogta hoose si akoonkaagu u furmo, kadibna bixi khidmada diiwaangelinta.'}
           </p>
         </div>
 
-        {/* Popup Google Sign-In only works on Web browsers, not Capacitor https://localhost APK */}
+        {/* Popup Google Sign-In only works on Web browsers, not Capacitor APK */}
         {!androidNative && (
           <>
             <button
@@ -250,7 +256,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Ugu yaraan 6 xaraf"
+                placeholder={mode === 'signup' ? 'Ugu yaraan 6 xaraf' : 'Geli password-kaaga'}
                 className="tsp-input pr-12"
               />
               <button

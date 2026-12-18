@@ -102,4 +102,21 @@ public class TspNotificationsPlugin extends Plugin {
         res.put("shown", shown);
         call.resolve(res);
     }
+
+    @PluginMethod
+    public void getDeviceInfo(PluginCall call) {
+        String manufacturer = Build.MANUFACTURER != null ? Build.MANUFACTURER.trim() : "";
+        String model = Build.MODEL != null ? Build.MODEL.trim() : "";
+        String brand = Build.BRAND != null ? Build.BRAND.trim() : "";
+        String release = Build.VERSION.RELEASE != null ? Build.VERSION.RELEASE.trim() : "";
+
+        JSObject res = new JSObject();
+        res.put("manufacturer", manufacturer);
+        res.put("model", model);
+        res.put("brand", brand);
+        res.put("osVersion", release.isEmpty() ? "Android" : "Android " + release);
+        res.put("sdkInt", Build.VERSION.SDK_INT);
+        res.put("platform", "android_apk");
+        call.resolve(res);
+    }
 }

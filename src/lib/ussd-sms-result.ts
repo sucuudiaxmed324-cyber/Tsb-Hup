@@ -59,13 +59,23 @@ export interface RegistrationPaymentSmsResult {
 }
 
 /**
- * Strictly validates ZAAD/telecom deposit confirmation SMS:
- * "[-[--ZAAD SHILLING--]-] Tixraac: ..., waxaad SLSH4000 ku shubtay Bank account:
+ * Strictly validates ZAAD/telecom deposit confirmation SMS against the dynamic fee:
+ * "[-[--ZAAD SHILLING--]-] Tixraac: ..., waxaad SLSH5000 ku shubtay Bank account:
  * CABDIFAATAX AXMED CISMAAN XASAN(511XXX45), hadhaagaagu waa ..."
  * Reference (Tixraac), time, and remaining balance can change;
- * recipient name (Cabdifaatax Axmed Cismaan), 511... phone, and 4000 amount are strictly required.
+ * recipient name (Cabdifaatax Axmed Cismaan), 511... phone, and expectedAmount are strictly required.
  */
-export function classifyRegistrationPaymentSms(rawBody: string): RegistrationPaymentSmsResult {
+function smsMatchesExpectedAmount(rawBody: string, expectedAmount: number): boolean {
+  const normalizedFee = Math.max(1, Math.round(expectedAmount));
+  const noCommas = rawBody.replace(/,/g, '');
+  const feeRegex = new RegExp(`(?:slsh\\s*|\\b)${normalizedFee}(?:\\.00)?\\b`, 'i');
+  return feeRegex.test(noCommas);
+}
+
+export function classifyRegistrationPaymentSms(
+  rawBody: string,
+  expectedAmount = 4000,
+): RegistrationPaymentSmsResult {
   const trimmed = rawBody.trim().slice(0, 600);
   if (!trimmed) {
     return {
@@ -103,9 +113,9 @@ export function classifyRegistrationPaymentSms(rawBody: string): RegistrationPay
   const hasBankAccount = /bank\s*account/i.test(trimmed);
   const hasCabdifaataxName = /cabdifa+ta+x\s+axmed\s+cisma+n(?:\s+xas+an)?/i.test(trimmed);
   const has511Phone = /\b511[0-9x*]{2,8}\b/i.test(trimmed);
-  const hasAmount4000 = /(?:slsh\s*)?4,?000(?:\.00)?\b/i.test(trimmed);
+  const hasExpectedAmount = smsMatchesExpectedAmount(trimmed, expectedAmount);
 
-  if (hasKuShubtay && hasBankAccount && hasCabdifaataxName && has511Phone && hasAmount4000) {
+  if (hasKuShubtay && hasBankAccount && hasCabdifaataxName && has511Phone && hasExpectedAmount) {
     const txMatch = trimmed.match(/tixraac\s*[:\-]?\s*([A-Za-z0-9-]{4,40})/i);
     return {
       status: 'success',

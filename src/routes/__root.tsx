@@ -2,34 +2,118 @@ import React, { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Outlet } from '@tanstack/react-router';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { LogOut, Sun } from 'lucide-react';
+import { Ban, LogOut, RefreshCw, Sun, Wrench } from 'lucide-react';
 import { AuthScreen, LoadingSplashScreen } from '../components/AuthScreen';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { RegistrationPaymentScreen } from '../components/RegistrationPaymentScreen';
 import { ToastHost } from '../components/ToastHost';
 import { TspLogo } from '../components/TspLogo';
 import {
+  compareSemver,
+  getDefaultBaselineUpdate,
+  getEffectiveAppVersion,
+  NOTIFIED_UPDATE_VERSION_PREFIX,
+  setAppliedAppVersion,
+} from '../lib/app-version';
+import { clearDeviceTelemetryCache } from '../lib/device-info';
+import {
   auth,
+  DEFAULT_MAINTENANCE_MESSAGE,
   fetchUserProfile,
+  REGISTRATION_PAYMENT_AMOUNT,
+  reportDevicePresence,
   signOutUser,
+  subscribeAdminBroadcasts,
+  subscribeAppUpdates,
+  subscribeMyDirectMessages,
+  subscribeOwnUserProfile,
+  subscribeSystemConfig,
   type PendingSignupDraft,
   type UserProfileData,
 } from '../lib/firebase';
-import { initializeTspNotifications } from '../lib/tsp-notifications';
+import { initializeTspNotifications, notifyTspActivity } from '../lib/tsp-notifications';
+import type { AdminBroadcast, AppUpdateRelease, SystemAppConfig } from '../lib/tsp-types';
 
 interface RootShellContextValue {
   openScanner: () => void;
   scannerSignal: number;
   user: User | null;
   authReady: boolean;
+  isAdmin: boolean;
+  broadcasts: AdminBroadcast[];
+  systemConfig: SystemAppConfig;
+  appUpdates: AppUpdateRelease[];
+  releasesWithBaseline: AppUpdateRelease[];
+  latestRelease: AppUpdateRelease;
+  appliedVersion: string;
+  hasPendingUpdate: boolean;
+  applyAppUpdate: (targetVersion: string) => Promise<void>;
+  preferAdminLanding: boolean;
+  clearAdminLandingHint: () => void;
 }
+
+const DEFAULT_BASELINE_RELEASE = getDefaultBaselineUpdate();
 
 export const RootShellContext = React.createContext<RootShellContextValue>({
   openScanner: () => undefined,
   scannerSignal: 0,
   user: null,
   authReady: false,
+  isAdmin: false,
+  broadcasts: [],
+  systemConfig: {
+    maintenance_mode: false,
+    maintenance_message: DEFAULT_MAINTENANCE_MESSAGE,
+    registration_fee_slsh: REGISTRATION_PAYMENT_AMOUNT,
+  },
+  appUpdates: [],
+  releasesWithBaseline: [DEFAULT_BASELINE_RELEASE],
+  latestRelease: DEFAULT_BASELINE_RELEASE,
+  appliedVersion: getEffectiveAppVersion(),
+  hasPendingUpdate: false,
+  applyAppUpdate: async () => undefined,
+  preferAdminLanding: false,
+  clearAdminLandingHint: () => undefined,
 });
+
+const SEEN_BROADCASTS_PREFIX = 'tsp_seen_broadcasts_v1_';
+const BROADCAST_SINCE_PREFIX = 'tsp_broadcast_since_v1_';
+
+function readSeenBroadcastIds(uid: string): Set<string> {
+  try {
+    const raw = localStorage.getItem(`${SEEN_BROADCASTS_PREFIX}${uid}`);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? new Set(parsed.filter((x) => typeof x === 'string')) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function saveSeenBroadcastIds(uid: string, ids: Set<string>): void {
+  try {
+    const arr = Array.from(ids).slice(-120);
+    localStorage.setItem(`${SEEN_BROADCASTS_PREFIX}${uid}`, JSON.stringify(arr));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function getOrInitBroadcastSince(uid: string): number {
+  const key = `${BROADCAST_SINCE_PREFIX}${uid}`;
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) {
+      const n = Number(raw);
+      if (Number.isFinite(n) && n > 0) return n;
+    }
+    const initial = Date.now() - 15 * 60 * 1000;
+    localStorage.setItem(key, String(initial));
+    return initial;
+  } catch {
+    return Date.now() - 15 * 60 * 1000;
+  }
+}
 
 const ScannerFrameIcon: React.FC = () => (
   <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -70,6 +154,15 @@ export const RootLayout: React.FC = () => {
   const [profileLoading, setProfileLoading] = useState(false);
   const [firebaseSettled, setFirebaseSettled] = useState(false);
   const [splashMinElapsed, setSplashMinElapsed] = useState(false);
+  const [broadcasts, setBroadcasts] = useState<AdminBroadcast[]>([]);
+  const [appUpdates, setAppUpdates] = useState<AppUpdateRelease[]>([]);
+  const [appliedVersion, setAppliedVersion] = useState<string>(() => getEffectiveAppVersion());
+  const [systemConfig, setSystemConfig] = useState<SystemAppConfig>({
+    maintenance_mode: false,
+    maintenance_message: DEFAULT_MAINTENANCE_MESSAGE,
+    registration_fee_slsh: REGISTRATION_PAYMENT_AMOUNT,
+  });
+  const [preferAdminLanding, setPreferAdminLanding] = useState(false);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -95,6 +188,9 @@ export const RootLayout: React.FC = () => {
       if (!nextUser) {
         setUserProfile(null);
         setProfileLoading(false);
+        setBroadcasts([]);
+        setAppUpdates([]);
+        setPreferAdminLanding(false);
       }
       setFirebaseSettled(true);
     });
@@ -106,7 +202,6 @@ export const RootLayout: React.FC = () => {
 
   useEffect(() => {
     if (!user) return;
-    // Skip redundant loading spinner if already resolved by completeSignupWithVerifiedPayment
     if (userProfile?.uid === user.uid && userProfile.registration_paid) {
       setProfileLoading(false);
       return;
@@ -118,6 +213,9 @@ export const RootLayout: React.FC = () => {
       .then((profile) => {
         if (!cancelled) {
           setUserProfile(profile);
+          if (profile.is_admin) {
+            setPreferAdminLanding(true);
+          }
         }
       })
       .catch(() => {
@@ -126,7 +224,11 @@ export const RootLayout: React.FC = () => {
             uid: user.uid,
             name: user.displayName || user.email?.split('@')[0] || 'TSP User',
             email: user.email || '',
+            role: 'user',
+            is_admin: false,
+            email_verified: user.emailVerified,
             registration_paid: false,
+            is_blocked: false,
           });
         }
       })
@@ -141,8 +243,216 @@ export const RootLayout: React.FC = () => {
     };
   }, [user, userProfile?.registration_paid, userProfile?.uid]);
 
+  // Live listener on own profile for instant block/unblock or manual payment approval
+  useEffect(() => {
+    if (!user) return;
+    return subscribeOwnUserProfile(user, (patch) => {
+      setUserProfile((prev) => (prev ? { ...prev, ...patch } : prev));
+    });
+  }, [user]);
+
+  // Live listener on Maintenance Mode system config
+  useEffect(() => {
+    if (!user?.uid) return;
+    return subscribeSystemConfig((cfg) => {
+      setSystemConfig(cfg);
+    });
+  }, [user?.uid]);
+
   const authReady = firebaseSettled && splashMinElapsed && (!user || !profileLoading);
-  const registrationPaid = Boolean(user && userProfile?.registration_paid);
+  const isAdmin = Boolean(user && userProfile?.is_admin);
+  const isBlocked = Boolean(user && !isAdmin && userProfile?.is_blocked);
+  const inMaintenance = Boolean(user && !isAdmin && systemConfig.maintenance_mode);
+  const registrationPaid = Boolean(user && (userProfile?.registration_paid || isAdmin));
+
+  const releasesWithBaseline = React.useMemo(() => {
+    const hasBaseline = appUpdates.some(
+      (u) => compareSemver(u.version, DEFAULT_BASELINE_RELEASE.version) === 0,
+    );
+    const list = hasBaseline ? [...appUpdates] : [...appUpdates, DEFAULT_BASELINE_RELEASE];
+    list.sort((a, b) => {
+      const cmp = compareSemver(b.version, a.version);
+      if (cmp !== 0) return cmp;
+      return b.created_at.localeCompare(a.created_at);
+    });
+    return list;
+  }, [appUpdates]);
+
+  const latestRelease = releasesWithBaseline[0] ?? DEFAULT_BASELINE_RELEASE;
+  const hasPendingUpdate = compareSemver(latestRelease.version, appliedVersion) > 0;
+
+  // Device telemetry & live online presence heartbeat
+  useEffect(() => {
+    if (!authReady || !registrationPaid || isBlocked || !user?.uid) return;
+    const uid = user.uid;
+    let lastBeatAt = Date.now();
+    void reportDevicePresence(uid, true);
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        lastBeatAt = Date.now();
+        void reportDevicePresence(uid, true);
+      }
+    }, 90000);
+
+    const handleVisibility = () => {
+      const visible = document.visibilityState === 'visible';
+      if (visible && Date.now() - lastBeatAt < 5000) return;
+      lastBeatAt = Date.now();
+      void reportDevicePresence(uid, visible);
+    };
+
+    const handlePageHide = () => {
+      void reportDevicePresence(uid, false);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', handlePageHide);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [authReady, isBlocked, registrationPaid, user?.uid]);
+
+  // Global Admin broadcasts & Direct user messages -> real device notifications & toast
+  useEffect(() => {
+    if (!authReady || !registrationPaid || isBlocked || !user?.uid) return;
+    const uid = user.uid;
+    const seenIds = readSeenBroadcastIds(uid);
+    const sinceMs = getOrInitBroadcastSince(uid);
+    let initialBcDone = false;
+    let initialDmDone = false;
+
+    const unsubBroadcasts = subscribeAdminBroadcasts((rows) => {
+      setBroadcasts(rows);
+
+      let updated = false;
+      for (const bc of rows) {
+        if (seenIds.has(bc.id)) continue;
+        seenIds.add(bc.id);
+        updated = true;
+
+        const createdMs = new Date(bc.created_at).getTime();
+        const shouldNotify =
+          initialBcDone || (Number.isFinite(createdMs) && createdMs >= sinceMs);
+        const skipOwnFreshAdminEcho =
+          isAdmin && bc.sender_uid === uid && Number.isFinite(createdMs) && Date.now() - createdMs < 8000;
+
+        if (shouldNotify && !skipOwnFreshAdminEcho) {
+          void notifyTspActivity(bc.title, bc.body, 'info');
+        }
+      }
+
+      if (updated) {
+        saveSeenBroadcastIds(uid, seenIds);
+      }
+      initialBcDone = true;
+    });
+
+    const unsubDirect = subscribeMyDirectMessages(uid, (rows) => {
+      let updated = false;
+      for (const dm of rows) {
+        if (seenIds.has(dm.id)) continue;
+        seenIds.add(dm.id);
+        updated = true;
+
+        const createdMs = new Date(dm.created_at).getTime();
+        const shouldNotify =
+          initialDmDone || (Number.isFinite(createdMs) && createdMs >= sinceMs);
+
+        if (shouldNotify) {
+          void notifyTspActivity(dm.title, dm.body, 'info');
+        }
+      }
+
+      if (updated) {
+        saveSeenBroadcastIds(uid, seenIds);
+      }
+      initialDmDone = true;
+    });
+
+    return () => {
+      unsubBroadcasts();
+      unsubDirect();
+    };
+  }, [authReady, isAdmin, isBlocked, registrationPaid, user?.uid]);
+
+  // Automatic App Updates detection & device notification
+  useEffect(() => {
+    if (!authReady || !registrationPaid || isBlocked || !user?.uid) return;
+    const uid = user.uid;
+    return subscribeAppUpdates((rows) => {
+      setAppUpdates(rows);
+      const newest = rows[0];
+      if (!newest) return;
+
+      const currentApplied = getEffectiveAppVersion();
+      if (compareSemver(newest.version, currentApplied) > 0) {
+        const storageKey = `${NOTIFIED_UPDATE_VERSION_PREFIX}${uid}`;
+        let alreadyNotifiedVersion = '';
+        try {
+          alreadyNotifiedVersion = localStorage.getItem(storageKey) || '';
+        } catch {
+          alreadyNotifiedVersion = '';
+        }
+
+        if (compareSemver(newest.version, alreadyNotifiedVersion) > 0) {
+          try {
+            localStorage.setItem(storageKey, newest.version);
+          } catch {
+            // Ignore storage errors
+          }
+          const skipFreshOwnAdmin =
+            isAdmin &&
+            newest.created_by === uid &&
+            Date.now() - new Date(newest.created_at).getTime() < 8000;
+          if (!skipFreshOwnAdmin) {
+            void notifyTspActivity(
+              'App-ka Update Garee',
+              `Waxaa soo baxay nooc cusub (v${newest.version}) — ${newest.title}. Fur qaybta Updates si aad u cusboonaysiiso.`,
+              newest.is_mandatory ? 'warning' : 'info',
+            );
+          }
+        }
+      }
+    });
+  }, [authReady, isAdmin, isBlocked, registrationPaid, user?.uid]);
+
+  const applyAppUpdate = React.useCallback(
+    async (targetVersion: string) => {
+      const nextVer = setAppliedAppVersion(targetVersion);
+      setAppliedVersion(nextVer);
+      clearDeviceTelemetryCache();
+
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        try {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((reg) => reg.update()));
+        } catch {
+          // Best-effort service worker check
+        }
+      }
+
+      await queryClient.invalidateQueries();
+      if (user?.uid) {
+        try {
+          localStorage.setItem(`${NOTIFIED_UPDATE_VERSION_PREFIX}${user.uid}`, nextVer);
+        } catch {
+          // Ignore storage error
+        }
+        await reportDevicePresence(user.uid, true);
+      }
+
+      void notifyTspActivity(
+        'App-ka Waa La Cusboonaysiiyey',
+        `Xogta waa la kaydiyey. Noocaaga hadda waa v${nextVer}.`,
+        'success',
+      );
+    },
+    [queryClient, user?.uid],
+  );
 
   const openScanner = () => {
     setScannerSignal((n) => n + 1);
@@ -153,6 +463,9 @@ export const RootLayout: React.FC = () => {
     setUserProfile(null);
     setPendingSignup(null);
     setReturnedDraft(null);
+      setBroadcasts([]);
+    setAppUpdates([]);
+    setPreferAdminLanding(false);
     queryClient.clear();
   };
 
@@ -171,7 +484,18 @@ export const RootLayout: React.FC = () => {
         openScanner,
         scannerSignal,
         user,
-        authReady: authReady && registrationPaid,
+        authReady: authReady && registrationPaid && !isBlocked && !inMaintenance,
+        isAdmin,
+        broadcasts,
+        systemConfig,
+        appUpdates,
+        releasesWithBaseline,
+        latestRelease,
+        appliedVersion,
+        hasPendingUpdate,
+        applyAppUpdate,
+        preferAdminLanding,
+        clearAdminLandingHint: () => setPreferAdminLanding(false),
       }}
     >
       <div className="min-h-dvh flex flex-col bg-[var(--tsp-bg)] text-[var(--tsp-text)]">
@@ -190,7 +514,7 @@ export const RootLayout: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              {user && registrationPaid && (
+              {user && registrationPaid && !isBlocked && !inMaintenance && (
                 <button
                   type="button"
                   onClick={openScanner}
@@ -240,11 +564,13 @@ export const RootLayout: React.FC = () => {
                   setReturnedDraft(null);
                   setPendingSignup(draft);
                 }}
+                onAdminSignedIn={() => setPreferAdminLanding(true)}
               />
             ) : !user && pendingSignup ? (
               <RegistrationPaymentScreen
                 pendingSignup={pendingSignup}
                 initialName={pendingSignup.name}
+                registrationFeeSlsh={systemConfig.registration_fee_slsh}
                 onCompleted={(profile, signedInUser) => {
                   setPendingSignup(null);
                   setReturnedDraft(null);
@@ -257,10 +583,64 @@ export const RootLayout: React.FC = () => {
                   setPendingSignup(null);
                 }}
               />
+            ) : user && isBlocked ? (
+              <section className="tsp-card mx-auto mt-6 max-w-md p-6 text-center space-y-4">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#E53935]/10 text-[#E53935]">
+                  <Ban className="h-7 w-7" />
+                </div>
+                <h1 className="text-xl font-extrabold tracking-tight">
+                  Akoonkaaga Waa La Xidhay
+                </h1>
+                <p className="text-sm text-[var(--tsp-text-muted)]">
+                  Maamulka nidaamka ayaa hakiyey isticmaalka akoonkan. Fadlan la xidhiidh maamulka haddii aad u baahan tahay in dib loo furo.
+                </p>
+                {userProfile?.blocked_reason && (
+                  <div className="rounded-xl border border-[#E53935]/30 bg-[#E53935]/10 px-4 py-3 text-xs font-medium text-[#E53935]">
+                    Sababta: {userProfile.blocked_reason}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  className="tsp-btn-primary w-full px-5 text-sm uppercase"
+                >
+                  Ka Bax Akoonka
+                </button>
+              </section>
+            ) : user && inMaintenance ? (
+              <section className="tsp-card mx-auto mt-6 max-w-md p-6 text-center space-y-4">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                  <Wrench className="h-7 w-7" />
+                </div>
+                <h1 className="text-xl font-extrabold tracking-tight">
+                  Dayactir Ayaa Socda
+                </h1>
+                <p className="text-sm text-[var(--tsp-text)] whitespace-pre-wrap">
+                  {systemConfig.maintenance_message}
+                </p>
+                <div className="flex flex-col gap-2.5 sm:flex-row">
+                  <button
+                    type="button"
+                    onClick={() => window.location.reload()}
+                    className="tsp-btn-primary flex flex-1 items-center justify-center gap-2 px-4 text-sm"
+                  >
+                    <RefreshCw className="h-4 w-4" />
+                    <span>Dib u Hubi</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleSignOut()}
+                    className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-4 text-sm font-semibold"
+                  >
+                    Ka Bax
+                  </button>
+                </div>
+              </section>
             ) : user && !registrationPaid ? (
               <RegistrationPaymentScreen
                 existingUser={user}
                 initialName={userProfile?.name || user.displayName || ''}
+                registrationFeeSlsh={systemConfig.registration_fee_slsh}
                 onCompleted={(profile, signedInUser) => {
                   setUser(signedInUser);
                   setUserProfile(profile);

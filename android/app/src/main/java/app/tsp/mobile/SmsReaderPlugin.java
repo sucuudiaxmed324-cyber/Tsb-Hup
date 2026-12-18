@@ -373,6 +373,7 @@ public class SmsReaderPlugin extends Plugin {
                     }
                     String address = c.getString(1);
                     long date = c.getLong(3);
+                    long msgId = c.getLong(0);
 
                     String status = "unknown";
                     String title = activeUnknownTitle;
@@ -385,14 +386,8 @@ public class SmsReaderPlugin extends Plugin {
                         title = activeOkTitle;
                     }
 
-                    TspNotificationsPlugin.postNotification(
-                        getContext(),
-                        title,
-                        trimmed,
-                        (int) (System.currentTimeMillis() % 1000000)
-                    );
-
                     JSObject payload = new JSObject();
+                    payload.put("id", String.valueOf(msgId));
                     payload.put("body", trimmed);
                     payload.put("address", address != null ? address : "");
                     payload.put("date", date);

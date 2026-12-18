@@ -9,7 +9,9 @@ import {
   serverTimestamp,
   setDoc,
   Timestamp,
+  updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import {
   auth,
@@ -20,6 +22,7 @@ import {
   OperationType,
 } from './firebase';
 import type {
+  CatalogSource,
   CurrencyItem,
   ExchangeAmount,
   MoneyChanger,
@@ -30,8 +33,16 @@ import type {
 } from './tsp-types';
 
 const CACHE_PREFIX = 'tsp_fb_cache_v1_';
+const GLOBAL_CACHE_PREFIX = 'tsp_fb_global_v1_';
 const QUEUE_PREFIX = 'tsp_fb_queue_v1_';
 const CACHE_META_PREFIX = 'tsp_fb_meta_v1_';
+
+const GLOBAL_COLLECTION_MAP: Record<TspTableName, string> = {
+  money_changers: 'global_money_changers',
+  exchange_amounts: 'global_exchange_amounts',
+  currencies: 'global_currencies',
+  send_money_amounts: 'global_send_money_amounts',
+};
 
 export interface TableFetchResult<T> {
   rows: T[];
@@ -47,6 +58,10 @@ function resolveUserScope(userId?: string): string {
 
 function getCacheKey(table: TspTableName, userId?: string): string {
   return `${CACHE_PREFIX}${resolveUserScope(userId)}_${table}`;
+}
+
+function getGlobalCacheKey(table: TspTableName): string {
+  return `${GLOBAL_CACHE_PREFIX}${table}`;
 }
 
 function getQueueKey(userId?: string): string {
@@ -94,6 +109,25 @@ export function writeCache<T>(table: TspTableName, rows: T[], userId?: string): 
     const meta = readCacheMeta(userId);
     meta[table] = Date.now();
     localStorage.setItem(getCacheMetaKey(userId), JSON.stringify(meta));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function readGlobalCache<T>(table: TspTableName): T[] {
+  try {
+    const raw = localStorage.getItem(getGlobalCacheKey(table));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeGlobalCache<T>(table: TspTableName, rows: T[]): void {
+  try {
+    localStorage.setItem(getGlobalCacheKey(table), JSON.stringify(rows));
   } catch {
     // Ignore storage quota errors
   }
@@ -160,6 +194,7 @@ function mapDocToRow(
   table: TspTableName,
   id: string,
   data: Record<string, unknown>,
+  source: CatalogSource = 'personal',
 ): Record<string, unknown> {
   const createdAt = toIsoTimestamp(data.created_at);
   switch (table) {
@@ -169,12 +204,14 @@ function mapDocToRow(
         changer_id: String(data.changer_id ?? ''),
         name: String(data.name ?? ''),
         created_at: createdAt,
+        source,
       };
     case 'exchange_amounts':
       return {
         id,
         amount: Number(data.amount ?? 0),
         created_at: createdAt,
+        source,
       };
     case 'currencies':
       return {
@@ -182,6 +219,7 @@ function mapDocToRow(
         code: String(data.code ?? '').toUpperCase(),
         name: String(data.name ?? ''),
         created_at: createdAt,
+        source,
       };
     case 'send_money_amounts':
       return {
@@ -189,11 +227,12 @@ function mapDocToRow(
         currency: data.currency === 'SLSH' ? 'SLSH' : 'USD',
         amount: Number(data.amount ?? 0),
         created_at: createdAt,
+        source,
       };
   }
 }
 
-function sanitizePayload(
+function sanitizePersonalPayload(
   table: TspTableName,
   payload: Record<string, unknown>,
   uid: string,
@@ -237,6 +276,19 @@ function sanitizePayload(
   }
 }
 
+function sanitizeGlobalPayload(
+  table: TspTableName,
+  payload: Record<string, unknown>,
+  adminUid: string,
+): Record<string, unknown> {
+  const { user_id: _ignored, ...rest } = sanitizePersonalPayload(table, payload, adminUid);
+  return {
+    ...rest,
+    published_by_admin: true,
+    created_by: adminUid,
+  };
+}
+
 export async function fetchTable<T extends { id: string; created_at?: string }>(
   table: TspTableName,
   userId?: string,
@@ -254,8 +306,8 @@ export async function fetchTable<T extends { id: string; created_at?: string }>(
       source: 'cache',
       hasDownloadedBefore: cachedBefore,
       errorMessage: cachedBefore
-        ? 'Internet-ku waa maqan yahay — waxaa la muujinayaa nuqulka telefoonka ku kaydsan.'
-        : 'Internet-ku waa maqan yahay, qalabkuna weli xog kama soo dejin Firebase.',
+        ? 'Internet-ku waa maqan yahay — waxaa la muujinayaa xogtii hore u kaydsanayd.'
+        : 'Internet-ku waa maqan yahay, welina xog lama soo dejin.',
     };
   }
 
@@ -264,7 +316,7 @@ export async function fetchTable<T extends { id: string; created_at?: string }>(
     const snap = await getDocs(q);
     const serverRows = sortByCreatedAt(
       snap.docs.map(
-        (d) => mapDocToRow(table, d.id, d.data() as Record<string, unknown>) as unknown as T,
+        (d) => mapDocToRow(table, d.id, d.data() as Record<string, unknown>, 'personal') as unknown as T,
       ),
     );
     writeCache(table, serverRows, uid);
@@ -284,9 +336,9 @@ export async function fetchTable<T extends { id: string; created_at?: string }>(
       hasDownloadedBefore: cachedBefore,
       errorMessage: isNetworkOrOfflineError(error)
         ? cachedBefore
-          ? 'Firebase lama gaari karo — nuqulkii hore ayaa la muujinayaa.'
-          : 'Firebase lama gaari karo, welina xog lama soo dejin.'
-        : 'Khalad ayaa ka dhacay akhrinta xogta Firebase.',
+          ? 'Internet-ka lama gaari karo — xogtii hore ayaa la muujinayaa.'
+          : 'Internet-ka lama gaari karo, welina xog lama soo dejin.'
+        : 'Khalad ayaa ka dhacay akhrinta xogta.',
     };
   }
 }
@@ -302,7 +354,7 @@ export function subscribeTable<T extends { id: string; created_at?: string }>(
     (snap) => {
       const serverRows = sortByCreatedAt(
         snap.docs.map(
-          (d) => mapDocToRow(table, d.id, d.data() as Record<string, unknown>) as unknown as T,
+          (d) => mapDocToRow(table, d.id, d.data() as Record<string, unknown>, 'personal') as unknown as T,
         ),
       );
       writeCache(table, serverRows, userId);
@@ -324,6 +376,199 @@ export function subscribeTable<T extends { id: string; created_at?: string }>(
   );
 }
 
+export async function fetchGlobalTable<T extends { id: string; created_at?: string }>(
+  table: TspTableName,
+): Promise<T[]> {
+  const globalCol = GLOBAL_COLLECTION_MAP[table];
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return sortByCreatedAt(readGlobalCache<T>(table));
+  }
+  try {
+    const q = query(
+      collection(db, globalCol),
+      where('published_by_admin', '==', true),
+      limit(250),
+    );
+    const snap = await getDocs(q);
+    const rows = sortByCreatedAt(
+      snap.docs.map(
+        (d) => mapDocToRow(table, d.id, d.data() as Record<string, unknown>, 'global') as unknown as T,
+      ),
+    );
+    writeGlobalCache(table, rows);
+    return rows;
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      handleFirestoreError(error, OperationType.LIST, globalCol);
+    }
+    return sortByCreatedAt(readGlobalCache<T>(table));
+  }
+}
+
+export function subscribeGlobalTable<T extends { id: string; created_at?: string }>(
+  table: TspTableName,
+  onData: (rows: T[]) => void,
+): () => void {
+  const globalCol = GLOBAL_COLLECTION_MAP[table];
+  const q = query(
+    collection(db, globalCol),
+    where('published_by_admin', '==', true),
+    limit(250),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const rows = sortByCreatedAt(
+        snap.docs.map(
+          (d) => mapDocToRow(table, d.id, d.data() as Record<string, unknown>, 'global') as unknown as T,
+        ),
+      );
+      writeGlobalCache(table, rows);
+      onData(rows);
+    },
+    (error) => {
+      if (isPermissionDeniedError(error)) {
+        try {
+          handleFirestoreError(error, OperationType.LIST, globalCol);
+        } catch (err) {
+          console.error(err);
+        }
+      }
+    },
+  );
+}
+
+export async function insertGlobalRow(
+  table: TspTableName,
+  payload: Record<string, unknown>,
+  adminUid?: string,
+): Promise<string> {
+  const uid = (adminUid ?? auth.currentUser?.uid ?? '').trim();
+  if (!uid) {
+    throw new Error('Fadlan ku gal akoonka Admin-ka.');
+  }
+  const globalCol = GLOBAL_COLLECTION_MAP[table];
+  const clean = sanitizeGlobalPayload(table, payload, uid);
+  const rowId = makeDocId(`g_${table.slice(0, 3)}`);
+  try {
+    await setDoc(doc(db, globalCol, rowId), {
+      ...clean,
+      created_at: serverTimestamp(),
+    });
+    return rowId;
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      handleFirestoreError(error, OperationType.CREATE, `${globalCol}/${rowId}`);
+    }
+    throw error;
+  }
+}
+
+export async function updateGlobalRow(
+  table: TspTableName,
+  rowId: string,
+  payload: Record<string, unknown>,
+  adminUid?: string,
+): Promise<void> {
+  const uid = (adminUid ?? auth.currentUser?.uid ?? '').trim();
+  if (!uid) {
+    throw new Error('Fadlan ku gal akoonka Admin-ka.');
+  }
+  const globalCol = GLOBAL_COLLECTION_MAP[table];
+  const { user_id: _ignored, ...editableFields } = sanitizePersonalPayload(table, payload, uid);
+  try {
+    await updateDoc(doc(db, globalCol, rowId), editableFields);
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      handleFirestoreError(error, OperationType.UPDATE, `${globalCol}/${rowId}`);
+    }
+    throw error;
+  }
+}
+
+export async function batchInsertGlobalChangers(
+  items: Array<{ changer_id: string; name: string }>,
+  adminUid?: string,
+): Promise<{ inserted: number }> {
+  const uid = (adminUid ?? auth.currentUser?.uid ?? '').trim();
+  if (!uid) {
+    throw new Error('Fadlan ku gal akoonka Admin-ka.');
+  }
+
+  const sanitized: Array<{ changer_id: string; name: string }> = [];
+  for (const item of items) {
+    const cleanId = String(item.changer_id ?? '').replace(/[^0-9]/g, '').slice(0, 24);
+    const cleanName = String(item.name ?? '').trim().slice(0, 100);
+    if (cleanId && cleanName) {
+      sanitized.push({ changer_id: cleanId, name: cleanName });
+    }
+  }
+  if (sanitized.length === 0) {
+    throw new Error('Ma jiro sarrifle sax ah oo la kaydin karo.');
+  }
+
+  const CHUNK_SIZE = 400;
+  let inserted = 0;
+
+  try {
+    for (let i = 0; i < sanitized.length; i += CHUNK_SIZE) {
+      const chunk = sanitized.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (const item of chunk) {
+        const rowId = makeDocId('g_xls');
+        batch.set(doc(db, 'global_money_changers', rowId), {
+          changer_id: item.changer_id,
+          name: item.name,
+          published_by_admin: true,
+          created_by: uid,
+          created_at: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+      inserted += chunk.length;
+    }
+    return { inserted };
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      handleFirestoreError(error, OperationType.CREATE, 'global_money_changers');
+    }
+    throw error;
+  }
+}
+
+export async function deleteGlobalRow(table: TspTableName, rowId: string): Promise<void> {
+  const globalCol = GLOBAL_COLLECTION_MAP[table];
+  try {
+    await deleteDoc(doc(db, globalCol, rowId));
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      handleFirestoreError(error, OperationType.DELETE, `${globalCol}/${rowId}`);
+    }
+    throw error;
+  }
+}
+
+export function mergeCatalogRows<T extends { id: string }>(
+  globalRows: T[],
+  personalRows: T[],
+): T[] {
+  const seen = new Set<string>();
+  const combined: T[] = [];
+  for (const g of globalRows) {
+    if (!seen.has(g.id)) {
+      seen.add(g.id);
+      combined.push(g);
+    }
+  }
+  for (const p of personalRows) {
+    if (!seen.has(p.id)) {
+      seen.add(p.id);
+      combined.push(p);
+    }
+  }
+  return combined;
+}
+
 function enqueueOp(op: QueuedOperation, userId: string): void {
   const queue = readPendingQueue(userId);
   queue.push(op);
@@ -341,7 +586,7 @@ async function executeInsertOnServer(
   payload: Record<string, unknown>,
   uid: string,
 ): Promise<void> {
-  const clean = sanitizePayload(table, payload, uid);
+  const clean = sanitizePersonalPayload(table, payload, uid);
   try {
     await setDoc(doc(db, table, rowId), {
       ...clean,
@@ -376,7 +621,7 @@ export async function insertRow(
     throw new Error('Fadlan soo gal akoonkaaga ka hor intaadan wax kaydin.');
   }
 
-  const clean = sanitizePayload(table, payload, uid);
+  const clean = sanitizePersonalPayload(table, payload, uid);
   const prefixMap: Record<TspTableName, string> = {
     money_changers: 'mc',
     exchange_amounts: 'ea',
@@ -387,6 +632,7 @@ export async function insertRow(
   const optimisticRow = {
     id: rowId,
     ...clean,
+    source: 'personal' as CatalogSource,
     created_at: new Date().toISOString(),
   };
 
@@ -510,7 +756,12 @@ export async function flushQueue(userId?: string): Promise<FlushResult> {
       const op = queue[i];
       try {
         if (op.kind === 'insert' && op.row) {
-          const { id: _ignoredId, created_at: _ignoredDate, ...cleanPayload } = op.row;
+          const {
+            id: _ignoredId,
+            created_at: _ignoredDate,
+            source: _ignoredSource,
+            ...cleanPayload
+          } = op.row;
           await executeInsertOnServer(op.table, op.rowId, cleanPayload, uid);
         } else if (op.kind === 'delete') {
           await executeDeleteOnServer(op.table, op.rowId);
@@ -519,7 +770,7 @@ export async function flushQueue(userId?: string): Promise<FlushResult> {
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         lastError = isPermissionDeniedError(err)
-          ? 'Firebase wuu diiday wax-ka-beddelka; xogta safka ku jirta lama lumin.'
+          ? 'Kaydinta xogta waa la diiday; xogtii ku jirtay lama lumin.'
           : msg;
         remaining.push({ ...op, lastError });
         for (let j = i + 1; j < queue.length; j += 1) {

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import {
   completeSignupWithVerifiedPayment,
+  fetchUserProfile,
   formatAuthError,
   markRegistrationPaid,
   REGISTRATION_PAYMENT_AMOUNT,
@@ -28,7 +29,8 @@ import {
   requestReadSmsWithGuard,
   SmsReaderNative,
 } from '../lib/sms-native';
-import { notifyTspActivity } from '../lib/tsp-notifications';
+import { emitTspNotification } from '../lib/tsp-notification-events';
+import { formatPlainNumber } from '../lib/tsp-offline';
 import type { SimAccount } from '../lib/tsp-types';
 import {
   dialUssdCode,
@@ -44,13 +46,13 @@ import {
 import { SimPickerModal } from './SimPickerModal';
 import { TspLogo } from './TspLogo';
 
-const PAYMENT_USSD_CODE = `*229*${REGISTRATION_PAYMENT_RECIPIENT}*${REGISTRATION_PAYMENT_AMOUNT}#`;
 const WATCH_TIMEOUT_MS = 180_000;
 
 interface RegistrationPaymentScreenProps {
   pendingSignup?: PendingSignupDraft | null;
   existingUser?: User | null;
   initialName: string;
+  registrationFeeSlsh?: number;
   onCompleted: (profile: UserProfileData, signedInUser: User) => void;
   onBackOrSignOut: () => Promise<void> | void;
 }
@@ -61,11 +63,19 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
   pendingSignup,
   existingUser,
   initialName,
+  registrationFeeSlsh,
   onCompleted,
   onBackOrSignOut,
 }) => {
   const androidNative = isAndroidNative();
   const smsSupported = isSmsSupportedPlatform();
+  const activeFee =
+    typeof registrationFeeSlsh === 'number' &&
+    Number.isFinite(registrationFeeSlsh) &&
+    registrationFeeSlsh > 0
+      ? Math.round(registrationFeeSlsh)
+      : REGISTRATION_PAYMENT_AMOUNT;
+  const paymentUssdCode = `*229*${REGISTRATION_PAYMENT_RECIPIENT}*${activeFee}#`;
 
   const [payerName, setPayerName] = useState(
     () => pendingSignup?.name || initialName || existingUser?.displayName || '',
@@ -84,12 +94,13 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
   const [selectedSimAccountId, setSelectedSimAccountId] = useState<string | null>(null);
   const [simPickerOpen, setSimPickerOpen] = useState(false);
 
-  // Active SMS watcher refs
+  // Active SMS watcher refs (deduplicated by both ID and normalized body)
   const listenerRef = useRef<PluginListenerHandle | null>(null);
   const pollTimerRef = useRef<number | null>(null);
   const watchStartedAtRef = useRef<number>(0);
   const baselineIdRef = useRef<string | null>(null);
   const seenIdsRef = useRef<Set<string>>(new Set());
+  const seenBodiesRef = useRef<Set<string>>(new Set());
   const completingRef = useRef(false);
   const mountedRef = useRef(true);
 
@@ -166,10 +177,11 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
             pendingSignup,
             finalName,
             proofToSave,
+            activeFee,
           );
-          void notifyTspActivity(
+          emitTspNotification(
             'Lacag-bixinta waa la xaqiijiyey',
-            'Akoonkaaga waa la abuuray, fariinta Cabdifaatax Axmed Cismaan (4,000 SLSH) waa la kaydiyey.',
+            'Xogta waa la kaydiyey. Ku soo dhawoow TSP!',
             'success',
           );
           if (mountedRef.current) {
@@ -179,10 +191,10 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
         }
 
         if (existingUser) {
-          await markRegistrationPaid(existingUser.uid, finalName, proofToSave);
-          void notifyTspActivity(
+          await markRegistrationPaid(existingUser.uid, finalName, proofToSave, activeFee);
+          emitTspNotification(
             'Lacag-bixinta waa la xaqiijiyey',
-            'Fariinta lacag-bixinta Cabdifaatax Axmed Cismaan (4,000 SLSH) waa la kaydiyey.',
+            'Xogta waa la kaydiyey. Ku soo dhawoow TSP!',
             'success',
           );
           if (mountedRef.current) {
@@ -191,6 +203,9 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
                 uid: existingUser.uid,
                 name: finalName,
                 email: existingUser.email || '',
+                role: 'user',
+                is_admin: false,
+                email_verified: existingUser.emailVerified,
                 registration_paid: true,
                 registration_payer_name: finalName,
                 registration_payment_sms: proofToSave.smsBody,
@@ -208,7 +223,7 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
         }
       }
     },
-    [existingUser, initialName, onCompleted, payerName, pendingSignup],
+    [activeFee, existingUser, initialName, onCompleted, payerName, pendingSignup],
   );
 
   const completePaymentFromSms = useCallback(
@@ -224,13 +239,16 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
 
   const handleCandidateSms = useCallback(
     async (body: string, msgId?: string): Promise<'handled' | 'ignored'> => {
-      if (!body.trim() || completingRef.current || verifiedProof) return 'ignored';
-      if (msgId) {
-        if (seenIdsRef.current.has(msgId)) return 'ignored';
-        seenIdsRef.current.add(msgId);
-      }
+      const normalized = body.trim().replace(/\s+/g, ' ');
+      if (!normalized || completingRef.current || verifiedProof) return 'ignored';
 
-      const classified = classifyRegistrationPaymentSms(body);
+      if (msgId && seenIdsRef.current.has(msgId)) return 'ignored';
+      if (seenBodiesRef.current.has(normalized)) return 'ignored';
+
+      if (msgId) seenIdsRef.current.add(msgId);
+      seenBodiesRef.current.add(normalized);
+
+      const classified = classifyRegistrationPaymentSms(body, activeFee);
       if (classified.status === 'unrelated') {
         return 'ignored';
       }
@@ -252,20 +270,20 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
             'Lacag-bixintu ma fulin (waxaa dhici karta in hadhaagu kugu filnayn ama PIN-ku khaldanaa). Fadlan hubi kadib mar kale isku day.',
           );
         }
-        void notifyTspActivity(classified.title, classified.body, 'error');
+        emitTspNotification(classified.title, classified.body, 'error');
         return 'handled';
       }
 
-      // Received another financial SMS that is NOT a 4,000 SLSH deposit to Cabdifaatax Axmed Cismaan (511...)
+      // Another financial SMS that did not confirm the registration transfer
       if (mountedRef.current) {
         setLastSmsBody(classified.body);
         setFeedbackError(
-          'Fariintan lama aqbalin: waa in fariinta lacag-bixintu ay leedahay "ku shubtay Bank account: CABDIFAATAX AXMED CISMAAN" (511...) iyo SLSH4000.',
+          `Lacag-bixinta diiwaangelinta weli lama xaqiijin. Hubi inaad ${formatPlainNumber(activeFee)} SLSH si sax ah u dirtay adigoo raacaya tilmaanta sare.`,
         );
       }
       return 'ignored';
     },
-    [completePaymentFromSms, stopSmsWatchers, verifiedProof],
+    [activeFee, completePaymentFromSms, stopSmsWatchers, verifiedProof],
   );
 
   const scanRecentInbox = useCallback(async (): Promise<boolean> => {
@@ -320,12 +338,13 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
     stopSmsWatchers();
     completingRef.current = false;
     seenIdsRef.current.clear();
+    seenBodiesRef.current.clear();
 
     const granted = await requestReadSmsWithGuard(15_000);
     if (!granted) {
       if (mountedRef.current) {
         setFeedbackError(
-          'Oggolaanshaha SMS-ka (READ_SMS) ayaa loo baahan yahay si app-ku si toos ah u hubiyo fariinta lacag-bixinta.',
+          'Oggolaanshaha SMS-ka (READ_SMS) ayaa loo baahan yahay si app-ku u xaqiijiyo lacag-bixinta.',
         );
       }
       return;
@@ -343,7 +362,7 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
     try {
       listenerRef.current = await SmsReaderNative.addListener('ussdReply', (event) => {
         void (async () => {
-          const outcome = await handleCandidateSms(event.body || '');
+          const outcome = await handleCandidateSms(event.body || '', event.id);
           if (outcome === 'ignored' && !completingRef.current && mountedRef.current) {
             void startNativeWatchReply();
           }
@@ -383,13 +402,32 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
   }, [scanRecentInbox, smsSupported, status]);
 
   const handleManualInboxCheck = async () => {
-    if (!smsSupported || checkingInbox) return;
+    if (checkingInbox) return;
     setCheckingInbox(true);
     setFeedbackError(null);
-    const handled = await scanRecentInbox();
+    let handled = false;
+    if (smsSupported) {
+      handled = await scanRecentInbox();
+    }
+    if (!handled && existingUser) {
+      try {
+        const refreshed = await fetchUserProfile(existingUser);
+        if (refreshed.registration_paid && mountedRef.current) {
+          emitTspNotification(
+            'Akoonka waa la fasaxay',
+            'Xogta waa la kaydiyey. Ku soo dhawoow TSP!',
+            'success',
+          );
+          onCompleted(refreshed, existingUser);
+          return;
+        }
+      } catch {
+        // Ignore transient profile check failure
+      }
+    }
     if (!handled && mountedRef.current && !completingRef.current) {
       setFeedbackError(
-        'Weli lama helin fariinta ZAAD ee "ku shubtay Bank account: CABDIFAATAX AXMED CISMAAN" (511...) iyo SLSH4000. Haddii aad hadda dirtay, sug ilbiriqsiyo kadib mar kale taabo Hubi SMS-ka Hadda.',
+        'Weli lama helin xaqiijinta lacag-bixinta. Haddii aad lacagta dirtay oo fariintu soo daahday, la xidhiidh Maamulka si akoonkaaga toos loogu fasaxo.',
       );
     }
     if (mountedRef.current) {
@@ -435,14 +473,14 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
       }
     }
 
-    setDialedCode(PAYMENT_USSD_CODE);
+    setDialedCode(paymentUssdCode);
     setStatus('watching');
 
     if (smsSupported) {
       await prepareAndStartPaymentSmsWatch();
     }
 
-    const dialRes = await dialUssdCode(PAYMENT_USSD_CODE, targetAccountId);
+    const dialRes = await dialUssdCode(paymentUssdCode, targetAccountId);
     if (!dialRes.ok && dialRes.error) {
       setFeedbackError(dialRes.error.message);
       setStatus('error');
@@ -461,11 +499,11 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
             Lacag-Bixinta Diiwaangelinta
           </h1>
           <p className="mt-1.5 max-w-xs text-sm text-[var(--tsp-text-muted)]">
-            Hal mar keliya marka akoon cusub la samaynayo — 4,000 SLSH.
+            Hal mar keliya marka akoon cusub la samaynayo — {formatPlainNumber(activeFee)} SLSH.
           </p>
         </div>
 
-        {/* Info Box explaining exact payment steps */}
+        {/* Info Box: only how to send the money (never reveal internal SMS matching criteria) */}
         <div className="mb-5 rounded-2xl border border-[#063CA4]/25 bg-[#063CA4]/8 p-4 dark:border-[#12C9F3]/30 dark:bg-[#12C9F3]/10">
           <div className="flex items-start gap-2.5">
             <Info className="mt-0.5 h-5 w-5 shrink-0 text-[#063CA4] dark:text-[#12C9F3]" />
@@ -475,12 +513,10 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
                 Marka aad taabato <strong>Send Money</strong>, kadib faahfaahinta waxaad gelisaa{' '}
                 <strong className="rounded bg-[var(--tsp-card)] px-1.5 py-0.5 font-mono">0</strong>,
                 kadib <strong>Send</strong> taabo, kadib <strong>PIN-kaaga (Binka)</strong> geli,
-                kadib sidaas ku soo dir lacagta (<strong>4,000 SLSH</strong>).
+                kadib sidaas ku soo dir lacagta (<strong>{formatPlainNumber(activeFee)} SLSH</strong>).
               </p>
               <p className="text-[var(--tsp-text-muted)]">
-                App-ku wuxuu kaliya ku fasaxayaa marka fariinta ZAAD ee{' '}
-                <strong>CABDIFAATAX AXMED CISMAAN (511...) — SLSH4000</strong> ay soo dhacdo,
-                fariintaasna si toos ah ayaa loogu kaydinayaa Database-ka.
+                Marka lacagtu baxdo ee la xaqiijiyo, si toos ah ayaad gudaha app-ka u soo gelaysaa.
               </p>
             </div>
           </div>
@@ -535,7 +571,7 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
             <input
               id="pay-amount"
               type="text"
-              value={`${REGISTRATION_PAYMENT_AMOUNT} SLSH`}
+              value={`${formatPlainNumber(activeFee)} SLSH`}
               readOnly
               aria-readonly="true"
               className="tsp-input cursor-not-allowed font-mono font-bold tabular-nums opacity-90"
@@ -572,8 +608,8 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
             <div className="flex items-start gap-2.5 rounded-xl border border-[#12A150]/40 bg-[#12A150]/10 px-3.5 py-3 text-xs font-medium text-[#12A150]">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
-                Fariinta lacag-bixinta Cabdifaatax Axmed Cismaan (4,000 SLSH) waa la xaqiijiyey!
-                Taabo badhanka hoose marka internet-ku diyaar yahay si xogta loo kaydiyo.
+                Lacag-bixintaada waa la xaqiijiyey! Taabo badhanka hoose si aad u dhammaystirto
+                kaydinta akoonkaaga.
               </span>
             </div>
           )}
@@ -587,7 +623,7 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
 
           {lastSmsBody && status !== 'saving' && (
             <div className="rounded-xl border border-[#E53935]/30 bg-[var(--tsp-surface-subtle)] p-3 text-xs">
-              <div className="font-bold text-[#E53935]">Fariinta SMS-ka ee la arkay:</div>
+              <div className="font-bold text-[#E53935]">Fariinta soo noqotay:</div>
               <div className="mt-1 whitespace-pre-wrap text-[var(--tsp-text)]">{lastSmsBody}</div>
             </div>
           )}
@@ -626,17 +662,14 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
                 {smsSupported ? (
                   <>
                     <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-                    <span>
-                      Marka aad PIN-ka geliso, app-ku si toos ah ayuu u sugayaa fariinta
-                      CABDIFAATAX AXMED CISMAAN (511...) / SLSH4000...
-                    </span>
+                    <span>Fadlan sug inta lacag-bixinta la hubinayo...</span>
                   </>
                 ) : (
                   <>
                     <Info className="h-4 w-4 shrink-0" />
                     <span>
-                      Web browser-ku ma akhriyi karo SMS-ka. Fadlan ka fur TSP Android APK-ga si uu
-                      si toos ah u hubiyo fariinta lacag-bixinta.
+                      Web browser-ku ma xaqiijin karo fariinta lacag-bixinta. Fadlan ka fur TSP
+                      Android APK-ga.
                     </span>
                   </>
                 )}
@@ -662,12 +695,29 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
                   className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-3 text-xs font-semibold text-[var(--tsp-text)] hover:opacity-90 disabled:opacity-50"
                 >
                   <RefreshCw className={`h-4 w-4 ${checkingInbox ? 'animate-spin' : ''}`} />
-                  Hubi SMS-ka Hadda
+                  Hubi Lacag-Bixinta
                 </button>
               )}
             </div>
           </div>
         )}
+
+        <div className="mt-4 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-3 text-center space-y-2">
+          <p className="text-[11px] leading-relaxed text-[var(--tsp-text-muted)]">
+            Haddii aad lacagta dirtay balse fariinta SMS-ku soo dhici waydo, la xidhiidh Maamulka adigoo u sheegaya email-kaaga (<strong className="text-[var(--tsp-text)]">{displayEmail}</strong>) si toos loogu fasaxo.
+          </p>
+          {existingUser && !verifiedProof && (
+            <button
+              type="button"
+              disabled={checkingInbox || status === 'saving'}
+              onClick={() => void handleManualInboxCheck()}
+              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-3.5 text-xs font-semibold text-[var(--tsp-text)] hover:opacity-90 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${checkingInbox ? 'animate-spin' : ''}`} />
+              <span>Hubi Fasaxa Maamulka</span>
+            </button>
+          )}
+        </div>
 
         <div className="mt-5 border-t border-[var(--tsp-border)] pt-4 text-center">
           <button

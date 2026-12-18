@@ -1,8 +1,41 @@
 {
   "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Verified system administrator record recognized by Firestore security rules.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "name", "role", "created_at"]
+    },
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Authenticated user account profile.",
+      "description": "Authenticated user account profile including device telemetry, live presence, and registration payment proof.",
       "type": "object",
       "properties": {
         "uid": {
@@ -22,9 +55,14 @@
           "minLength": 3,
           "maxLength": 160
         },
+        "role": {
+          "type": "string",
+          "enum": ["user", "admin"],
+          "description": "Account role. Regular users are limited to 'user'; 'admin' requires admin verification."
+        },
         "registration_paid": {
           "type": "boolean",
-          "description": "Whether the one-time 4000 SLSH registration fee has been confirmed."
+          "description": "Whether the one-time registration fee has been confirmed."
         },
         "registration_payer_name": {
           "type": "string",
@@ -34,7 +72,7 @@
         },
         "registration_payment_amount": {
           "type": "number",
-          "description": "Fixed registration fee amount (4000 SLSH)."
+          "description": "Confirmed registration fee amount (SLSH) configured by Admin."
         },
         "registration_payment_recipient": {
           "type": "string",
@@ -53,12 +91,55 @@
           "type": "string",
           "minLength": 20,
           "maxLength": 600,
-          "description": "Verified ZAAD/telecom confirmation SMS proving 4000 SLSH transfer to Cabdifaatax Axmed Cismaan Xasan (511...)."
+          "description": "Verified ZAAD/telecom confirmation SMS proving registration transfer."
         },
         "registration_paid_at": {
           "type": "string",
           "format": "date-time",
           "description": "Server timestamp when registration payment was confirmed."
+        },
+        "device_model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Reported mobile device model or browser label."
+        },
+        "device_platform": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Platform identifier (android_apk, web_mobile, web_desktop)."
+        },
+        "device_os": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Operating system and version."
+        },
+        "app_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Installed application build version."
+        },
+        "is_online": {
+          "type": "boolean",
+          "description": "Live presence heartbeat flag."
+        },
+        "last_seen_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the user's most recent heartbeat."
+        },
+        "is_blocked": {
+          "type": "boolean",
+          "description": "Whether Admin has suspended/blocked this account."
+        },
+        "blocked_reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "Optional suspension reason provided by Admin."
         },
         "created_at": {
           "type": "string",
@@ -66,6 +147,282 @@
         }
       },
       "required": ["uid", "name", "email", "registration_paid", "created_at"]
+    },
+    "GlobalMoneyChanger": {
+      "title": "GlobalMoneyChanger",
+      "description": "Money changer published by Admin so every user can access it immediately.",
+      "type": "object",
+      "properties": {
+        "changer_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "pattern": "^[0-9]{1,24}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "published_by_admin": {
+          "type": "boolean"
+        },
+        "created_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["changer_id", "name", "published_by_admin", "created_by", "created_at"]
+    },
+    "GlobalExchangeAmount": {
+      "title": "GlobalExchangeAmount",
+      "description": "Exchange preset amount published by Admin for all users.",
+      "type": "object",
+      "properties": {
+        "amount": {
+          "type": "number"
+        },
+        "published_by_admin": {
+          "type": "boolean"
+        },
+        "created_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["amount", "published_by_admin", "created_by", "created_at"]
+    },
+    "GlobalCurrency": {
+      "title": "GlobalCurrency",
+      "description": "Currency option published by Admin for all users.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 12,
+          "pattern": "^[A-Z0-9]{2,12}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "published_by_admin": {
+          "type": "boolean"
+        },
+        "created_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["code", "name", "published_by_admin", "created_by", "created_at"]
+    },
+    "GlobalSendMoneyAmount": {
+      "title": "GlobalSendMoneyAmount",
+      "description": "Send Money preset amount (USD or SLSH) published by Admin for all users.",
+      "type": "object",
+      "properties": {
+        "currency": {
+          "type": "string",
+          "enum": ["USD", "SLSH"]
+        },
+        "amount": {
+          "type": "number"
+        },
+        "published_by_admin": {
+          "type": "boolean"
+        },
+        "created_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["currency", "amount", "published_by_admin", "created_by", "created_at"]
+    },
+    "AdminBroadcast": {
+      "title": "AdminBroadcast",
+      "description": "Announcement pushed by Admin to all users as a real-time notification.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "published_by_admin": {
+          "type": "boolean"
+        },
+        "sender_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sender_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["title", "body", "published_by_admin", "sender_uid", "sender_name", "created_at"]
+    },
+    "UserDirectMessage": {
+      "title": "UserDirectMessage",
+      "description": "Direct notification sent by Admin to a specific user.",
+      "type": "object",
+      "properties": {
+        "target_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "target_email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "sender_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sender_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["target_uid", "title", "body", "sender_uid", "sender_name", "created_at"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "System-wide application configuration (Maintenance Mode and registration fee) managed by Admin.",
+      "type": "object",
+      "properties": {
+        "config_key": {
+          "type": "string",
+          "enum": ["system"]
+        },
+        "maintenance_mode": {
+          "type": "boolean"
+        },
+        "maintenance_message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "registration_fee_slsh": {
+          "type": "number",
+          "description": "Admin-configurable one-time registration fee in SLSH (default 4000)."
+        },
+        "updated_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["config_key", "maintenance_mode", "maintenance_message", "updated_by", "updated_at"]
+    },
+    "AppUpdateRelease": {
+      "title": "AppUpdateRelease",
+      "description": "Published app update release with changelog notes and optional download URL.",
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500
+        },
+        "download_url": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500
+        },
+        "is_mandatory": {
+          "type": "boolean"
+        },
+        "published_by_admin": {
+          "type": "boolean"
+        },
+        "created_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["version", "title", "notes", "is_mandatory", "published_by_admin", "created_by", "created_at"]
     },
     "MoneyChanger": {
       "title": "MoneyChanger",
@@ -188,9 +545,45 @@
     }
   },
   "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted administrator records keyed by Firebase Auth UID."
+    },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Private user account profile isolated to its owner UID."
+      "description": "User account profile readable by its owner and system admin."
+    },
+    "/global_money_changers/{changerDocId}": {
+      "schema": { "$ref": "#/entities/GlobalMoneyChanger" },
+      "description": "Global money changers published by Admin and readable by all signed-in users."
+    },
+    "/global_exchange_amounts/{amountId}": {
+      "schema": { "$ref": "#/entities/GlobalExchangeAmount" },
+      "description": "Global exchange amounts published by Admin and readable by all signed-in users."
+    },
+    "/global_currencies/{currencyId}": {
+      "schema": { "$ref": "#/entities/GlobalCurrency" },
+      "description": "Global currencies published by Admin and readable by all signed-in users."
+    },
+    "/global_send_money_amounts/{sendAmountId}": {
+      "schema": { "$ref": "#/entities/GlobalSendMoneyAmount" },
+      "description": "Global Send Money amounts published by Admin and readable by all signed-in users."
+    },
+    "/admin_broadcasts/{broadcastId}": {
+      "schema": { "$ref": "#/entities/AdminBroadcast" },
+      "description": "Admin announcements pushed to all signed-in users."
+    },
+    "/user_direct_messages/{msgId}": {
+      "schema": { "$ref": "#/entities/UserDirectMessage" },
+      "description": "Direct notifications sent by Admin to a specific target_uid."
+    },
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "System configuration documents (e.g. /app_config/system for maintenance mode)."
+    },
+    "/app_updates/{updateId}": {
+      "schema": { "$ref": "#/entities/AppUpdateRelease" },
+      "description": "Published app update releases readable by signed-in users and managed by Admin."
     },
     "/money_changers/{changerDocId}": {
       "schema": { "$ref": "#/entities/MoneyChanger" },

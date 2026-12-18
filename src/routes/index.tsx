@@ -1,34 +1,44 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ArrowUpCircle,
   MessageSquare,
   PhoneCall,
   RefreshCw,
   Settings,
+  ShieldCheck,
   Smartphone,
   Trash2,
   Wallet,
   WifiOff,
   X,
 } from 'lucide-react';
+import { AdminPanel } from '../components/AdminPanel';
 import { BalanceModal } from '../components/BalanceModal';
 import { ChangerScanner } from '../components/ChangerScanner';
 import { SettingsModal } from '../components/SettingsModal';
 import { SimPickerModal } from '../components/SimPickerModal';
 import { SmsInboxModal } from '../components/SmsInboxModal';
 import { TspLogo } from '../components/TspLogo';
+import { UpdatesTab } from '../components/UpdatesTab';
+import { formatVersionBadge } from '../lib/app-version';
 import { emitTspNotification } from '../lib/tsp-notification-events';
 import { notifyTspActivity } from '../lib/tsp-notifications';
 import {
+  deleteGlobalRow,
   deleteRow,
+  fetchGlobalTable,
   fetchTable,
   flushQueue,
   formatCurrencyAmount,
   formatPlainNumber,
+  insertGlobalRow,
   insertRow,
+  mergeCatalogRows,
   readPendingQueue,
   stripPhoneForUssd,
   stripToDigits,
+  subscribeGlobalTable,
   subscribeTable,
 } from '../lib/tsp-offline';
 import type {
@@ -151,9 +161,26 @@ const TabCurrenciesIcon: React.FC<{ active: boolean }> = ({ active }) => (
 
 export const DashboardPage: React.FC = () => {
   const queryClient = useQueryClient();
-  const { scannerSignal, user, authReady } = useContext(RootShellContext);
+  const {
+    scannerSignal,
+    user,
+    authReady,
+    isAdmin,
+    broadcasts,
+    systemConfig,
+    appUpdates,
+    releasesWithBaseline,
+    latestRelease,
+    appliedVersion,
+    hasPendingUpdate,
+    applyAppUpdate,
+    preferAdminLanding,
+    clearAdminLandingHint,
+  } = useContext(RootShellContext);
 
-  const [activeTab, setActiveTab] = useState<DashboardTab>('exchange');
+  const [activeTab, setActiveTab] = useState<DashboardTab>(() =>
+    isAdmin ? 'admin' : 'exchange',
+  );
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
@@ -209,6 +236,15 @@ export const DashboardPage: React.FC = () => {
   }, [userId]);
 
   useEffect(() => {
+    if (isAdmin && preferAdminLanding) {
+      setActiveTab('admin');
+      clearAdminLandingHint();
+    } else if (!isAdmin && (activeTab === 'admin' || activeTab === 'currencies')) {
+      setActiveTab('exchange');
+    }
+  }, [activeTab, clearAdminLandingHint, isAdmin, preferAdminLanding]);
+
+  useEffect(() => {
     if (scannerSignal > 0) {
       setScannerOpen(true);
     }
@@ -216,6 +252,7 @@ export const DashboardPage: React.FC = () => {
 
   const queriesEnabled = authReady && Boolean(userId);
 
+  // Personal per-user queries
   const changersQuery = useQuery({
     queryKey: ['money_changers', userId],
     queryFn: () => fetchTable<MoneyChanger>('money_changers', userId),
@@ -240,6 +277,31 @@ export const DashboardPage: React.FC = () => {
     enabled: queriesEnabled,
   });
 
+  // Global Admin-published catalog queries
+  const globalChangersQuery = useQuery({
+    queryKey: ['global_money_changers'],
+    queryFn: () => fetchGlobalTable<MoneyChanger>('money_changers'),
+    enabled: queriesEnabled,
+  });
+
+  const globalExchangeAmountsQuery = useQuery({
+    queryKey: ['global_exchange_amounts'],
+    queryFn: () => fetchGlobalTable<ExchangeAmount>('exchange_amounts'),
+    enabled: queriesEnabled,
+  });
+
+  const globalCurrenciesQuery = useQuery({
+    queryKey: ['global_currencies'],
+    queryFn: () => fetchGlobalTable<CurrencyItem>('currencies'),
+    enabled: queriesEnabled,
+  });
+
+  const globalSendAmountsQuery = useQuery({
+    queryKey: ['global_send_money_amounts'],
+    queryFn: () => fetchGlobalTable<SendMoneyAmount>('send_money_amounts'),
+    enabled: queriesEnabled,
+  });
+
   useEffect(() => {
     if (!authReady || !userId || !isOnline) return;
     const unsubs = [
@@ -255,6 +317,18 @@ export const DashboardPage: React.FC = () => {
       subscribeTable<SendMoneyAmount>('send_money_amounts', userId, (res) => {
         queryClient.setQueryData(['send_money_amounts', userId], res);
       }),
+      subscribeGlobalTable<MoneyChanger>('money_changers', (rows) => {
+        queryClient.setQueryData(['global_money_changers'], rows);
+      }),
+      subscribeGlobalTable<ExchangeAmount>('exchange_amounts', (rows) => {
+        queryClient.setQueryData(['global_exchange_amounts'], rows);
+      }),
+      subscribeGlobalTable<CurrencyItem>('currencies', (rows) => {
+        queryClient.setQueryData(['global_currencies'], rows);
+      }),
+      subscribeGlobalTable<SendMoneyAmount>('send_money_amounts', (rows) => {
+        queryClient.setQueryData(['global_send_money_amounts'], rows);
+      }),
     ];
     return () => {
       for (const unsub of unsubs) {
@@ -269,6 +343,10 @@ export const DashboardPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['exchange_amounts', userId] }),
       queryClient.invalidateQueries({ queryKey: ['currencies', userId] }),
       queryClient.invalidateQueries({ queryKey: ['send_money_amounts', userId] }),
+      queryClient.invalidateQueries({ queryKey: ['global_money_changers'] }),
+      queryClient.invalidateQueries({ queryKey: ['global_exchange_amounts'] }),
+      queryClient.invalidateQueries({ queryKey: ['global_currencies'] }),
+      queryClient.invalidateQueries({ queryKey: ['global_send_money_amounts'] }),
     ]);
   }, [queryClient, userId]);
 
@@ -284,8 +362,8 @@ export const DashboardPage: React.FC = () => {
     if (res.syncedCount > 0) {
       await invalidateAllTables();
       void notifyTspActivity(
-        'Xogta waa la wadaagay',
-        `${res.syncedCount} isbeddel oo safka ku jiray ayaa server-ka gaaray.`,
+        'Xogta waa la kaydiyey',
+        'Isbeddelladii sugayey waa la kaydiyey.',
         'success',
       );
     }
@@ -354,10 +432,30 @@ export const DashboardPage: React.FC = () => {
     return () => document.removeEventListener('mousedown', onPointerDown);
   }, []);
 
-  const moneyChangers = changersQuery.data?.rows ?? [];
-  const exchangeAmounts = exchangeAmountsQuery.data?.rows ?? [];
-  const currencies = currenciesQuery.data?.rows ?? [];
-  const sendMoneyAmounts = sendMoneyAmountsQuery.data?.rows ?? [];
+  const globalChangers = globalChangersQuery.data ?? [];
+  const personalChangers = changersQuery.data?.rows ?? [];
+  const moneyChangers = useMemo(
+    () => mergeCatalogRows(globalChangers, personalChangers),
+    [globalChangers, personalChangers],
+  );
+
+  const globalExchangeAmounts = globalExchangeAmountsQuery.data ?? [];
+  const exchangeAmounts = useMemo(
+    () => mergeCatalogRows(globalExchangeAmounts, exchangeAmountsQuery.data?.rows ?? []),
+    [globalExchangeAmounts, exchangeAmountsQuery.data?.rows],
+  );
+
+  const globalCurrencies = globalCurrenciesQuery.data ?? [];
+  const currencies = useMemo(
+    () => mergeCatalogRows(globalCurrencies, currenciesQuery.data?.rows ?? []),
+    [globalCurrencies, currenciesQuery.data?.rows],
+  );
+
+  const globalSendAmounts = globalSendAmountsQuery.data ?? [];
+  const sendMoneyAmounts = useMemo(
+    () => mergeCatalogRows(globalSendAmounts, sendMoneyAmountsQuery.data?.rows ?? []),
+    [globalSendAmounts, sendMoneyAmountsQuery.data?.rows],
+  );
 
   const filteredSendAmounts = useMemo(
     () => sendMoneyAmounts.filter((item) => item.currency === sendCurrency),
@@ -534,11 +632,11 @@ export const DashboardPage: React.FC = () => {
     setPendingQueueCount(readPendingQueue(userId).length);
     await queryClient.invalidateQueries({ queryKey: [queryKey, userId] });
     if (res.status === 'saved') {
-      void notifyTspActivity(actionLabel, 'Server-ka waa lagu kaydiyey (Saved).', 'success');
+      void notifyTspActivity(actionLabel, 'Xogta waa la kaydiyey.', 'success');
     } else {
       void notifyTspActivity(
         actionLabel,
-        'Saf offline ah ayaa lagu daray (Queued) — marka internet-ku soo noqdo ayaa la dirayaa.',
+        'Xogta waa la kaydinayaa marka internet-ku soo noqdo.',
         'warning',
       );
     }
@@ -558,9 +656,15 @@ export const DashboardPage: React.FC = () => {
 
     setManageBusy('add_changer');
     try {
-      await mutateAndNotify('Money Changer', 'money_changers', () =>
-        insertRow('money_changers', { changer_id: cleanId, name: cleanName }, userId),
-      );
+      if (isAdmin) {
+        await insertGlobalRow('money_changers', { changer_id: cleanId, name: cleanName }, userId);
+        await queryClient.invalidateQueries({ queryKey: ['global_money_changers'] });
+        void notifyTspActivity('Money Changer', 'Xogta waa la kaydiyey.', 'success');
+      } else {
+        await mutateAndNotify('Money Changer', 'money_changers', () =>
+          insertRow('money_changers', { changer_id: cleanId, name: cleanName }, userId),
+        );
+      }
       setNewChangerId('');
       setNewChangerName('');
     } catch (err) {
@@ -570,14 +674,21 @@ export const DashboardPage: React.FC = () => {
     }
   };
 
-  const handleDeleteMoneyChanger = async (id: string) => {
+  const handleDeleteMoneyChanger = async (mc: MoneyChanger) => {
     if (manageBusy) return;
+    if (mc.source === 'global' && !isAdmin) return;
     setManageError(null);
-    setManageBusy(`del_changer_${id}`);
+    setManageBusy(`del_changer_${mc.id}`);
     try {
-      await mutateAndNotify('Money Changer Tirtiris', 'money_changers', () =>
-        deleteRow('money_changers', id, userId),
-      );
+      if (mc.source === 'global') {
+        await deleteGlobalRow('money_changers', mc.id);
+        await queryClient.invalidateQueries({ queryKey: ['global_money_changers'] });
+        void notifyTspActivity('Money Changer', 'Xogta waa la kaydiyey.', 'success');
+      } else {
+        await mutateAndNotify('Money Changer Tirtiris', 'money_changers', () =>
+          deleteRow('money_changers', mc.id, userId),
+        );
+      }
     } catch (err) {
       setManageError(err instanceof Error ? err.message : 'Tirtirista sarriflaha way fashilantay.');
     } finally {
@@ -587,7 +698,7 @@ export const DashboardPage: React.FC = () => {
 
   const handleAddExchangeAmount = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (manageBusy) return;
+    if (manageBusy || !isAdmin) return;
     setManageError(null);
 
     const cleanDigits = stripToDigits(newExchangeAmount.trim());
@@ -599,9 +710,9 @@ export const DashboardPage: React.FC = () => {
 
     setManageBusy('add_ex_amount');
     try {
-      await mutateAndNotify('Exchange Amount', 'exchange_amounts', () =>
-        insertRow('exchange_amounts', { amount }, userId),
-      );
+      await insertGlobalRow('exchange_amounts', { amount }, userId);
+      await queryClient.invalidateQueries({ queryKey: ['global_exchange_amounts'] });
+      void notifyTspActivity('Exchange Amount', 'Xogta waa la kaydiyey.', 'success');
       setNewExchangeAmount('');
     } catch (err) {
       setManageError(err instanceof Error ? err.message : 'Kaydinta qaddarka way fashilantay.');
@@ -610,14 +721,20 @@ export const DashboardPage: React.FC = () => {
     }
   };
 
-  const handleDeleteExchangeAmount = async (id: string) => {
-    if (manageBusy) return;
+  const handleDeleteExchangeAmount = async (amt: ExchangeAmount) => {
+    if (manageBusy || !isAdmin) return;
     setManageError(null);
-    setManageBusy(`del_ex_${id}`);
+    setManageBusy(`del_ex_${amt.id}`);
     try {
-      await mutateAndNotify('Exchange Amount Tirtiris', 'exchange_amounts', () =>
-        deleteRow('exchange_amounts', id, userId),
-      );
+      if (amt.source === 'global') {
+        await deleteGlobalRow('exchange_amounts', amt.id);
+        await queryClient.invalidateQueries({ queryKey: ['global_exchange_amounts'] });
+        void notifyTspActivity('Exchange Amount', 'Xogta waa la kaydiyey.', 'success');
+      } else {
+        await mutateAndNotify('Exchange Amount Tirtiris', 'exchange_amounts', () =>
+          deleteRow('exchange_amounts', amt.id, userId),
+        );
+      }
     } catch (err) {
       setManageError(err instanceof Error ? err.message : 'Tirtirista qaddarka way fashilantay.');
     } finally {
@@ -627,7 +744,7 @@ export const DashboardPage: React.FC = () => {
 
   const handleAddCurrency = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (manageBusy) return;
+    if (manageBusy || !isAdmin) return;
     setManageError(null);
 
     const code = newCurrencyCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -639,9 +756,9 @@ export const DashboardPage: React.FC = () => {
 
     setManageBusy('add_currency');
     try {
-      await mutateAndNotify('Currency', 'currencies', () =>
-        insertRow('currencies', { code, name }, userId),
-      );
+      await insertGlobalRow('currencies', { code, name }, userId);
+      await queryClient.invalidateQueries({ queryKey: ['global_currencies'] });
+      void notifyTspActivity('Currency', 'Xogta waa la kaydiyey.', 'success');
       setNewCurrencyCode('');
       setNewCurrencyName('');
     } catch (err) {
@@ -651,14 +768,20 @@ export const DashboardPage: React.FC = () => {
     }
   };
 
-  const handleDeleteCurrency = async (id: string) => {
-    if (manageBusy) return;
+  const handleDeleteCurrency = async (cur: CurrencyItem) => {
+    if (manageBusy || !isAdmin) return;
     setManageError(null);
-    setManageBusy(`del_cur_${id}`);
+    setManageBusy(`del_cur_${cur.id}`);
     try {
-      await mutateAndNotify('Currency Tirtiris', 'currencies', () =>
-        deleteRow('currencies', id, userId),
-      );
+      if (cur.source === 'global') {
+        await deleteGlobalRow('currencies', cur.id);
+        await queryClient.invalidateQueries({ queryKey: ['global_currencies'] });
+        void notifyTspActivity('Currency', 'Xogta waa la kaydiyey.', 'success');
+      } else {
+        await mutateAndNotify('Currency Tirtiris', 'currencies', () =>
+          deleteRow('currencies', cur.id, userId),
+        );
+      }
     } catch (err) {
       setManageError(err instanceof Error ? err.message : 'Tirtirista lacagta way fashilantay.');
     } finally {
@@ -667,15 +790,24 @@ export const DashboardPage: React.FC = () => {
   };
 
   const handleAddSendMoneyAmount = async (currency: SendMoneyCurrency, amount: number) => {
-    await mutateAndNotify('Send Money Amount', 'send_money_amounts', () =>
-      insertRow('send_money_amounts', { currency, amount }, userId),
-    );
+    if (!isAdmin) return;
+    await insertGlobalRow('send_money_amounts', { currency, amount }, userId);
+    await queryClient.invalidateQueries({ queryKey: ['global_send_money_amounts'] });
+    void notifyTspActivity('Send Money Amount', 'Xogta waa la kaydiyey.', 'success');
   };
 
   const handleDeleteSendMoneyAmount = async (id: string) => {
-    await mutateAndNotify('Send Money Amount Tirtiris', 'send_money_amounts', () =>
-      deleteRow('send_money_amounts', id, userId),
-    );
+    if (!isAdmin) return;
+    const target = sendMoneyAmounts.find((x) => x.id === id);
+    if (target?.source === 'personal') {
+      await mutateAndNotify('Send Money Amount Tirtiris', 'send_money_amounts', () =>
+        deleteRow('send_money_amounts', id, userId),
+      );
+      return;
+    }
+    await deleteGlobalRow('send_money_amounts', id);
+    await queryClient.invalidateQueries({ queryKey: ['global_send_money_amounts'] });
+    void notifyTspActivity('Send Money Amount', 'Xogta waa la kaydiyey.', 'success');
   };
 
   const anyCacheNotice =
@@ -684,42 +816,123 @@ export const DashboardPage: React.FC = () => {
     currenciesQuery.data?.errorMessage ||
     sendMoneyAmountsQuery.data?.errorMessage;
 
+  const visibleTabs = useMemo(() => {
+    if (isAdmin) {
+      return [
+        { id: 'admin' as const, label: 'Admin' },
+        { id: 'exchange' as const, label: 'Exchange' },
+        { id: 'send' as const, label: 'Send Money' },
+        { id: 'partners' as const, label: 'Partners' },
+        { id: 'updates' as const, label: 'Updates' },
+        { id: 'currencies' as const, label: 'Currencies' },
+      ];
+    }
+    return [
+      { id: 'exchange' as const, label: 'Exchange' },
+      { id: 'send' as const, label: 'Send Money' },
+      { id: 'partners' as const, label: 'Partners' },
+      { id: 'updates' as const, label: 'Updates' },
+    ];
+  }, [isAdmin]);
+
+  const handleCheckUpdatesManually = useCallback(async () => {
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      try {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((reg) => reg.update()));
+      } catch {
+        // Ignore service worker check errors
+      }
+    }
+    await invalidateAllTables();
+    if (!hasPendingUpdate) {
+      void notifyTspActivity(
+        'Hubinta Updates-ka',
+        `App-kaagu waa nooca ugu dambeeyey (${formatVersionBadge(appliedVersion)}).`,
+        'success',
+      );
+    }
+  }, [appliedVersion, hasPendingUpdate, invalidateAllTables]);
+
   return (
     <div className="space-y-5">
-      {/* Top 4-tab bar matching screenshot: single horizontal row, icon stacked over label */}
+      {/* Top navigation tabs scoped by role */}
       <nav
         aria-label="Qaybaha dashboard-ka"
-        className="grid grid-cols-4 gap-1 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-card)] p-1.5 shadow-sm"
+        className={`grid gap-1 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-card)] p-1.5 shadow-sm ${
+          visibleTabs.length === 6 ? 'grid-cols-3 sm:grid-cols-6' : 'grid-cols-4'
+        }`}
       >
-        {(
-          [
-            { id: 'exchange', label: 'Exchange' },
-            { id: 'send', label: 'Send Money' },
-            { id: 'partners', label: 'Partners' },
-            { id: 'currencies', label: 'Currencies' },
-          ] as const
-        ).map((tab) => {
+        {visibleTabs.map((tab) => {
           const active = activeTab === tab.id;
           return (
             <button
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] sm:text-xs font-semibold transition whitespace-nowrap ${
+              className={`relative flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] sm:text-xs font-semibold transition whitespace-nowrap ${
                 active
                   ? 'tsp-tab-active'
                   : 'text-[var(--tsp-text-muted)] hover:bg-[var(--tsp-surface-subtle)] hover:text-[var(--tsp-text)]'
               }`}
             >
+              {tab.id === 'admin' && (
+                <ShieldCheck
+                  className={`h-5 w-5 ${
+                    active ? 'text-white' : 'text-[#063CA4] dark:text-[#12C9F3]'
+                  }`}
+                />
+              )}
               {tab.id === 'exchange' && <TabExchangeIcon active={active} />}
               {tab.id === 'send' && <TabSendMoneyIcon active={active} />}
               {tab.id === 'partners' && <TabPartnersIcon active={active} />}
+              {tab.id === 'updates' && (
+                <span className="relative inline-flex">
+                  <ArrowUpCircle
+                    className={`h-5 w-5 ${
+                      active
+                        ? 'text-white'
+                        : hasPendingUpdate
+                          ? 'text-amber-500'
+                          : 'text-[#063CA4] dark:text-[#12C9F3]'
+                    }`}
+                  />
+                  {hasPendingUpdate && (
+                    <span className="absolute -top-0.5 -right-1 h-2.5 w-2.5 rounded-full bg-[#E53935] ring-2 ring-white dark:ring-slate-900" />
+                  )}
+                </span>
+              )}
               {tab.id === 'currencies' && <TabCurrenciesIcon active={active} />}
               <span className="truncate max-w-full">{tab.label}</span>
             </button>
           );
         })}
       </nav>
+
+      {/* Auto-detected Update Notification Banner */}
+      {hasPendingUpdate && activeTab !== 'updates' && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <ArrowUpCircle className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <div className="min-w-0">
+              <div className="font-extrabold text-[var(--tsp-text)]">
+                App-ka Update Garee ({formatVersionBadge(latestRelease.version)})
+              </div>
+              <div className="text-[var(--tsp-text-muted)] truncate">
+                {latestRelease.title}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab('updates')}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#063CA4] px-3.5 text-xs font-bold text-white hover:opacity-95 whitespace-nowrap"
+          >
+            <ArrowUpCircle className="h-3.5 w-3.5" />
+            <span>Update Garee</span>
+          </button>
+        </div>
+      )}
 
       {/* Offline / Queue banner */}
       {(!isOnline || pendingQueueCount > 0 || anyCacheNotice || syncError) && (
@@ -729,7 +942,7 @@ export const DashboardPage: React.FC = () => {
             <span>
               {syncError ||
                 anyCacheNotice ||
-                `${pendingQueueCount} isbeddel ayaa safka (Queued) ku jira oo sugaya wadaagista server-ka.`}
+                'Xogtaada qaar ayaa sugaysa in la kaydiyo marka internet-ku diyaar noqdo.'}
             </span>
           </div>
           {isOnline && pendingQueueCount > 0 && (
@@ -739,13 +952,28 @@ export const DashboardPage: React.FC = () => {
               className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#063CA4] px-3 font-semibold text-white whitespace-nowrap"
             >
               <RefreshCw className="h-3.5 w-3.5" />
-              Dir Safka ({pendingQueueCount})
+              Kaydi Hadda ({pendingQueueCount})
             </button>
           )}
         </div>
       )}
 
-      {/* TAB 1: EXCHANGE — centered logo, title, subtitle, 3 full-width selects, gradient EXCHANGE CTA */}
+      {/* ADMIN TAB */}
+      {activeTab === 'admin' && isAdmin && user && (
+        <AdminPanel
+          user={user}
+          globalChangers={globalChangers}
+          globalCurrencies={globalCurrencies}
+          globalExchangeAmounts={globalExchangeAmounts}
+          globalSendAmounts={globalSendAmounts}
+          broadcasts={broadcasts}
+          systemConfig={systemConfig}
+          appUpdates={appUpdates}
+          latestRelease={latestRelease}
+        />
+      )}
+
+      {/* TAB 1: EXCHANGE */}
       {activeTab === 'exchange' && (
         <section className="tsp-card mx-auto w-full p-5 sm:p-7">
           <div className="mb-6 flex flex-col items-center text-center">
@@ -772,7 +1000,7 @@ export const DashboardPage: React.FC = () => {
                 className="tsp-select"
               >
                 <option value="">
-                  {changersQuery.isLoading
+                  {changersQuery.isLoading && globalChangersQuery.isLoading
                     ? 'Loading Money Changers...'
                     : 'Select Money Changer'}
                 </option>
@@ -799,7 +1027,7 @@ export const DashboardPage: React.FC = () => {
                 className="tsp-select"
               >
                 <option value="">
-                  {currenciesQuery.isLoading
+                  {globalCurrenciesQuery.isLoading && currenciesQuery.isLoading
                     ? 'Loading Currencies...'
                     : 'Select Currency'}
                 </option>
@@ -826,7 +1054,7 @@ export const DashboardPage: React.FC = () => {
                 className="tsp-select tabular-nums"
               >
                 <option value="">
-                  {exchangeAmountsQuery.isLoading
+                  {globalExchangeAmountsQuery.isLoading && exchangeAmountsQuery.isLoading
                     ? 'Loading Amounts...'
                     : 'Select Registered Amount'}
                 </option>
@@ -871,16 +1099,22 @@ export const DashboardPage: React.FC = () => {
       {/* TAB 2: SEND MONEY */}
       {activeTab === 'send' && (
         <section className="tsp-card mx-auto w-full p-5 sm:p-7">
-          {/* Top 4 action buttons on Send Money card */}
-          <div className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-2.5 text-xs font-semibold hover:opacity-90 whitespace-nowrap"
-            >
-              <Settings className="h-4 w-4 shrink-0" />
-              <span>Settings</span>
-            </button>
+          {/* Action buttons on Send Money card: Settings restricted to Admin */}
+          <div
+            className={`mb-6 grid gap-2 ${
+              isAdmin ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'
+            }`}
+          >
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-2.5 text-xs font-semibold hover:opacity-90 whitespace-nowrap"
+              >
+                <Settings className="h-4 w-4 shrink-0" />
+                <span>Settings</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void handleSmsChecking()}
@@ -1009,7 +1243,7 @@ export const DashboardPage: React.FC = () => {
                 className="tsp-select tabular-nums"
               >
                 <option value="">
-                  {sendMoneyAmountsQuery.isLoading
+                  {globalSendAmountsQuery.isLoading && sendMoneyAmountsQuery.isLoading
                     ? 'Loading Amounts...'
                     : `Select ${sendCurrency} Amount`}
                 </option>
@@ -1077,7 +1311,7 @@ export const DashboardPage: React.FC = () => {
         </section>
       )}
 
-      {/* TAB 3: PARTNERS */}
+      {/* TAB 3: PARTNERS (Users can add personal Money Changers & view Admin global changers; Admin adds Global + Exchange Amounts) */}
       {activeTab === 'partners' && (
         <section className="space-y-5">
           {manageError && (
@@ -1130,104 +1364,126 @@ export const DashboardPage: React.FC = () => {
             <div className="tsp-card p-5">
               <h2 className="mb-4 text-lg font-bold">Registered Money Changers</h2>
               <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
-                {changersQuery.isLoading ? (
+                {changersQuery.isLoading && globalChangersQuery.isLoading ? (
                   <p className="text-sm text-[var(--tsp-text-muted)]">Waa la soo akhrinayaa...</p>
                 ) : moneyChangers.length === 0 ? (
                   <p className="text-sm text-[var(--tsp-text-muted)]">
                     Weli sarrifle lama diiwaangelin.
                   </p>
                 ) : (
-                  moneyChangers.map((mc) => (
-                    <div
-                      key={mc.id}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3.5 py-2.5"
-                    >
-                      <div className="min-w-0">
-                        <div className="truncate font-semibold text-sm">{mc.name}</div>
-                        <div className="font-mono text-xs text-[var(--tsp-text-muted)] tabular-nums">
-                          ID: {mc.changer_id}
+                  moneyChangers.map((mc) => {
+                    const canDelete = isAdmin || mc.source !== 'global';
+                    return (
+                      <div
+                        key={mc.id}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3.5 py-2.5"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate font-semibold text-sm">{mc.name}</div>
+                          <div className="font-mono text-xs text-[var(--tsp-text-muted)] tabular-nums">
+                            ID: {mc.changer_id}
+                            {mc.source === 'global' ? ' · Admin' : ''}
+                          </div>
                         </div>
+                        {canDelete && (
+                          <button
+                            type="button"
+                            disabled={manageBusy !== null}
+                            onClick={() => void handleDeleteMoneyChanger(mc)}
+                            aria-label={`Tirtir ${mc.name}`}
+                            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#E53935] hover:bg-[#E53935]/10 disabled:opacity-50"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
                       </div>
-                      <button
-                        type="button"
-                        disabled={manageBusy !== null}
-                        onClick={() => void handleDeleteMoneyChanger(mc.id)}
-                        aria-label={`Tirtir ${mc.name}`}
-                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#E53935] hover:bg-[#E53935]/10 disabled:opacity-50"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             </div>
 
-            <div className="tsp-card p-5">
-              <h2 className="mb-4 text-lg font-bold">Exchange Amounts</h2>
-              <form onSubmit={(e) => void handleAddExchangeAmount(e)} className="space-y-3.5">
-                <div>
-                  <label htmlFor="ex-new-amount" className="mb-1 block text-sm font-semibold">
-                    Amount
-                  </label>
-                  <input
-                    id="ex-new-amount"
-                    type="text"
-                    inputMode="numeric"
-                    value={newExchangeAmount}
-                    onChange={(e) => setNewExchangeAmount(stripToDigits(e.target.value))}
-                    placeholder="Tusaale: 100"
-                    className="tsp-input tabular-nums"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={manageBusy !== null}
-                  className="tsp-btn-primary w-full px-4 text-sm"
-                >
-                  {manageBusy === 'add_ex_amount' ? 'Waa la kaydinayaa...' : 'ADD AMOUNT'}
-                </button>
-              </form>
-            </div>
-
-            <div className="tsp-card p-5">
-              <h2 className="mb-4 text-lg font-bold">Registered Amounts</h2>
-              <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
-                {exchangeAmountsQuery.isLoading ? (
-                  <p className="text-sm text-[var(--tsp-text-muted)]">Waa la soo akhrinayaa...</p>
-                ) : exchangeAmounts.length === 0 ? (
-                  <p className="text-sm text-[var(--tsp-text-muted)]">
-                    Weli qaddar Exchange ah lama diiwaangelin.
-                  </p>
-                ) : (
-                  exchangeAmounts.map((amt) => (
-                    <div
-                      key={amt.id}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3.5 py-2.5"
+            {isAdmin && (
+              <>
+                <div className="tsp-card p-5">
+                  <h2 className="mb-4 text-lg font-bold">Exchange Amounts</h2>
+                  <form onSubmit={(e) => void handleAddExchangeAmount(e)} className="space-y-3.5">
+                    <div>
+                      <label htmlFor="ex-new-amount" className="mb-1 block text-sm font-semibold">
+                        Amount
+                      </label>
+                      <input
+                        id="ex-new-amount"
+                        type="text"
+                        inputMode="numeric"
+                        value={newExchangeAmount}
+                        onChange={(e) => setNewExchangeAmount(stripToDigits(e.target.value))}
+                        placeholder="Tusaale: 100"
+                        className="tsp-input tabular-nums"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={manageBusy !== null}
+                      className="tsp-btn-primary w-full px-4 text-sm"
                     >
-                      <span className="font-semibold tabular-nums">
-                        {formatPlainNumber(amt.amount)}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={manageBusy !== null}
-                        onClick={() => void handleDeleteExchangeAmount(amt.id)}
-                        aria-label={`Tirtir ${amt.amount}`}
-                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#E53935] hover:bg-[#E53935]/10 disabled:opacity-50"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
+                      {manageBusy === 'add_ex_amount' ? 'Waa la kaydinayaa...' : 'ADD AMOUNT'}
+                    </button>
+                  </form>
+                </div>
+
+                <div className="tsp-card p-5">
+                  <h2 className="mb-4 text-lg font-bold">Registered Amounts</h2>
+                  <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+                    {globalExchangeAmountsQuery.isLoading && exchangeAmountsQuery.isLoading ? (
+                      <p className="text-sm text-[var(--tsp-text-muted)]">Waa la soo akhrinayaa...</p>
+                    ) : exchangeAmounts.length === 0 ? (
+                      <p className="text-sm text-[var(--tsp-text-muted)]">
+                        Weli qaddar Exchange ah lama diiwaangelin.
+                      </p>
+                    ) : (
+                      exchangeAmounts.map((amt) => (
+                        <div
+                          key={amt.id}
+                          className="flex items-center justify-between gap-3 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3.5 py-2.5"
+                        >
+                          <span className="font-semibold tabular-nums">
+                            {formatPlainNumber(amt.amount)}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={manageBusy !== null}
+                            onClick={() => void handleDeleteExchangeAmount(amt)}
+                            aria-label={`Tirtir ${amt.amount}`}
+                            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#E53935] hover:bg-[#E53935]/10 disabled:opacity-50"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         </section>
       )}
 
-      {/* TAB 4: CURRENCIES */}
-      {activeTab === 'currencies' && (
+      {/* TAB 4: UPDATES */}
+      {activeTab === 'updates' && (
+        <UpdatesTab
+          appliedVersion={appliedVersion}
+          latestRelease={latestRelease}
+          releases={releasesWithBaseline}
+          hasPendingUpdate={hasPendingUpdate}
+          onApplyUpdate={applyAppUpdate}
+          onCheckUpdates={handleCheckUpdatesManually}
+        />
+      )}
+
+      {/* TAB 5: CURRENCIES (Admin only) */}
+      {activeTab === 'currencies' && isAdmin && (
         <section className="space-y-5">
           {manageError && (
             <div className="rounded-2xl border border-[#E53935]/40 bg-[#E53935]/10 px-4 py-3 text-sm text-[#E53935]">
@@ -1280,7 +1536,7 @@ export const DashboardPage: React.FC = () => {
             <div className="tsp-card p-5">
               <h2 className="mb-4 text-lg font-bold">Registered Currencies</h2>
               <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
-                {currenciesQuery.isLoading ? (
+                {globalCurrenciesQuery.isLoading && currenciesQuery.isLoading ? (
                   <p className="text-sm text-[var(--tsp-text-muted)]">Waa la soo akhrinayaa...</p>
                 ) : currencies.length === 0 ? (
                   <p className="text-sm text-[var(--tsp-text-muted)]">
@@ -1301,7 +1557,7 @@ export const DashboardPage: React.FC = () => {
                       <button
                         type="button"
                         disabled={manageBusy !== null}
-                        onClick={() => void handleDeleteCurrency(cur.id)}
+                        onClick={() => void handleDeleteCurrency(cur)}
                         aria-label={`Tirtir ${cur.code}`}
                         className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#E53935] hover:bg-[#E53935]/10 disabled:opacity-50"
                       >
@@ -1329,13 +1585,15 @@ export const DashboardPage: React.FC = () => {
         }}
       />
 
-      <SettingsModal
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        sendMoneyAmounts={sendMoneyAmounts}
-        onAddAmount={handleAddSendMoneyAmount}
-        onDeleteAmount={handleDeleteSendMoneyAmount}
-      />
+      {isAdmin && (
+        <SettingsModal
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          sendMoneyAmounts={sendMoneyAmounts}
+          onAddAmount={handleAddSendMoneyAmount}
+          onDeleteAmount={handleDeleteSendMoneyAmount}
+        />
+      )}
 
       <BalanceModal open={balanceOpen} onClose={() => setBalanceOpen(false)} />
 

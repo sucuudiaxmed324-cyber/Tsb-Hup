@@ -3,6 +3,7 @@ import type { SimAccount, SmsMessage } from './tsp-types';
 import { classifyNativeError, type ClassifiedNativeError } from './ussd-native';
 
 export interface SmsReplyEvent {
+  id?: string;
   body: string;
   address?: string;
   date?: number;
