@@ -7,8 +7,10 @@ import {
   Check,
   CheckCircle2,
   Coins,
+  Eye,
   FileSpreadsheet,
   Globe,
+  Headphones,
   Loader2,
   LockOpen,
   MailCheck,
@@ -55,6 +57,7 @@ import {
   setMaintenanceMode,
   setRegistrationFeeSlsh,
   subscribeAllDirectMessagesForAdmin,
+  subscribeAllSupportThreadsForAdmin,
   subscribeAllUsersForAdmin,
   updateAppUpdate,
 } from '../lib/firebase';
@@ -76,15 +79,32 @@ import type {
   DirectMessage,
   ExchangeAmount,
   MoneyChanger,
+  RegistrationVerificationMethod,
   SendMoneyAmount,
   SendMoneyCurrency,
+  SupportThread,
   SystemAppConfig,
 } from '../lib/tsp-types';
+import { SupportChatView } from './SupportChatView';
 
-type AdminSubTab = 'users' | 'catalog' | 'excel' | 'revenue' | 'broadcast' | 'updates' | 'system';
+type AdminSubTab =
+  | 'users'
+  | 'catalog'
+  | 'excel'
+  | 'revenue'
+  | 'broadcast'
+  | 'help'
+  | 'updates'
+  | 'system';
 type UserFilter = 'all' | 'online' | 'paid' | 'unpaid' | 'blocked';
 type RevenueFilter = 'all' | 'paid' | 'unpaid';
 type VersionListFilter = 'outdated' | 'updated' | 'all';
+
+function formatVerificationLabel(method?: RegistrationVerificationMethod): string {
+  if (method === 'screenshot') return 'Sawir Lagu Xaqiijiyey';
+  if (method === 'admin_manual') return 'Maamulka Fasaxay';
+  return 'SMS Toos ah';
+}
 
 const ONLINE_STALE_MS = 3 * 60 * 1000;
 
@@ -145,11 +165,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [userFilter, setUserFilter] = useState<UserFilter>('all');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  // User moderation (Block / Unblock / Approve Payment)
+  // User moderation (Block / Unblock / Approve Payment / Proof Screenshot)
   const [userActionBusy, setUserActionBusy] = useState<string | null>(null);
   const [userActionError, setUserActionError] = useState<string | null>(null);
   const [blockingTargetUid, setBlockingTargetUid] = useState<string | null>(null);
   const [blockReasonInput, setBlockReasonInput] = useState('');
+  const [proofPreviewUser, setProofPreviewUser] = useState<AdminUserRow | null>(null);
+
+  // Help & Support Inbox state
+  const [supportThreads, setSupportThreads] = useState<SupportThread[]>([]);
+  const [supportLoading, setSupportLoading] = useState(true);
+  const [supportError, setSupportError] = useState<string | null>(null);
+  const [selectedSupportUid, setSelectedSupportUid] = useState<string>('');
+  const supportNotifyMapRef = useRef<Map<string, string>>(new Map());
+  const supportInitialLoadedRef = useRef(false);
 
   // Revenue Ledger filters
   const [revenueFilter, setRevenueFilter] = useState<RevenueFilter>('all');
@@ -280,9 +309,50 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setDirectMessages(rows);
     });
 
+    const unsubSupport = subscribeAllSupportThreadsForAdmin(
+      (threads) => {
+        setSupportThreads(threads);
+        setSupportLoading(false);
+        setSupportError(null);
+
+        if (supportInitialLoadedRef.current) {
+          for (const t of threads) {
+            const prevUpdated = supportNotifyMapRef.current.get(t.id);
+            if (
+              t.unread_by_admin &&
+              t.last_sender_role === 'user' &&
+              t.updated_at !== prevUpdated
+            ) {
+              void notifyTspActivity(
+                `Cabasho Cusub (${t.user_name})`,
+                t.last_message,
+                'info',
+              );
+            }
+          }
+        }
+        const nextMap = new Map<string, string>();
+        for (const t of threads) {
+          nextMap.set(t.id, t.updated_at);
+        }
+        supportNotifyMapRef.current = nextMap;
+        supportInitialLoadedRef.current = true;
+
+        setSelectedSupportUid((prev) => {
+          if (prev) return prev;
+          return threads[0]?.user_uid || '';
+        });
+      },
+      (err) => {
+        setSupportLoading(false);
+        setSupportError(err.message);
+      },
+    );
+
     return () => {
       unsubUsers();
       unsubDirect();
+      unsubSupport();
     };
   }, []);
 
@@ -310,6 +380,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     () => regularUsers.filter((u) => u.is_blocked).length,
     [regularUsers],
   );
+
+  const unreadSupportCount = useMemo(
+    () => supportThreads.filter((t) => t.unread_by_admin).length,
+    [supportThreads],
+  );
+
+  const selectedSupportThread = useMemo(() => {
+    if (!selectedSupportUid) return null;
+    return supportThreads.find((t) => t.user_uid === selectedSupportUid) || null;
+  }, [selectedSupportUid, supportThreads]);
+
+  const selectedSupportUserFallback = useMemo(() => {
+    if (!selectedSupportUid) return null;
+    return regularUsers.find((u) => u.uid === selectedSupportUid) || null;
+  }, [regularUsers, selectedSupportUid]);
 
   const updatedUsers = useMemo(
     () =>
@@ -1124,8 +1209,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         </div>
       </section>
 
-      {/* 7 Clear Admin Sub-Tabs so every feature is immediately visible */}
-      <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-card)] p-1.5 sm:grid-cols-7">
+      {/* 8 Clear Admin Sub-Tabs so every feature is immediately visible */}
+      <div className="grid grid-cols-4 gap-1.5 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-card)] p-1.5 sm:grid-cols-8">
         <button
           type="button"
           onClick={() => setSubTab('users')}
@@ -1185,6 +1270,25 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         >
           <Bell className="h-4 w-4 shrink-0" />
           <span>Fariin Guud/Gaar</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('help')}
+          className={`relative flex min-h-[46px] flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 text-[11px] font-bold whitespace-nowrap transition ${
+            subTab === 'help'
+              ? 'tsp-tab-active'
+              : 'text-[var(--tsp-text-muted)] hover:bg-[var(--tsp-surface-subtle)]'
+          }`}
+        >
+          <span className="relative inline-flex">
+            <Headphones className="h-4 w-4 shrink-0" />
+            {unreadSupportCount > 0 && (
+              <span className="absolute -top-1.5 -right-2 inline-flex min-w-[16px] items-center justify-center rounded-full bg-[#E53935] px-1 text-[9px] font-extrabold text-white tabular-nums">
+                {unreadSupportCount}
+              </span>
+            )}
+          </span>
+          <span>Cabasho &amp; Chat</span>
         </button>
         <button
           type="button"
@@ -1345,7 +1449,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             }`}
                           />
                           <span>
-                            {row.registration_paid ? 'Diiwaangashan' : 'Sugaya Lacagta'}
+                            {row.registration_paid
+                              ? formatVerificationLabel(row.registration_verification_method)
+                              : 'Sugaya Lacagta'}
                             {row.registration_payment_tx_ref
                               ? ` · Tixraac: ${row.registration_payment_tx_ref}`
                               : ''}
@@ -1356,6 +1462,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                     {isRegularUser && (
                       <div className="flex flex-wrap items-center gap-2 pt-1">
+                        {row.registration_payment_screenshot && (
+                          <button
+                            type="button"
+                            onClick={() => setProofPreviewUser(row)}
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#063CA4]/35 bg-[#063CA4]/10 px-3 text-xs font-bold text-[#063CA4] dark:border-[#12C9F3]/35 dark:bg-[#12C9F3]/15 dark:text-[#12C9F3] hover:opacity-90 whitespace-nowrap"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            <span>Eeg Sawirka Lacagta</span>
+                          </button>
+                        )}
+
                         {!row.registration_paid && (
                           <button
                             type="button"
@@ -1411,7 +1528,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3 text-xs font-semibold hover:bg-[var(--tsp-surface-subtle)] whitespace-nowrap"
                         >
                           <Bell className="h-3.5 w-3.5" />
-                          <span>U Dir Fariin Gaar ah</span>
+                          <span>U Dir Fariin</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedSupportUid(row.uid);
+                            setSubTab('help');
+                          }}
+                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3 text-xs font-semibold hover:bg-[var(--tsp-surface-subtle)] whitespace-nowrap"
+                        >
+                          <Headphones className="h-3.5 w-3.5" />
+                          <span>Chat / Cod</span>
                         </button>
                       </div>
                     )}
@@ -2189,10 +2318,23 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       <div className="text-xs text-[var(--tsp-text-muted)] tabular-nums">
                         Tixraac: {row.registration_payment_tx_ref || '—'} ·{' '}
                         {formatShortDateTime(row.registration_paid_at || row.created_at)}
+                        {row.registration_paid
+                          ? ` · ${formatVerificationLabel(row.registration_verification_method)}`
+                          : ''}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0">
+                    <div className="flex flex-wrap items-center gap-3 shrink-0">
+                      {row.registration_payment_screenshot && (
+                        <button
+                          type="button"
+                          onClick={() => setProofPreviewUser(row)}
+                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#063CA4]/35 bg-[#063CA4]/10 px-3 text-xs font-bold text-[#063CA4] dark:border-[#12C9F3]/35 dark:bg-[#12C9F3]/15 dark:text-[#12C9F3] hover:opacity-90 whitespace-nowrap"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          <span>Eeg Sawirka</span>
+                        </button>
+                      )}
                       {row.registration_paid ? (
                         <div className="text-right">
                           <div className="text-sm font-extrabold text-[#12A150] tabular-nums">
@@ -2205,7 +2347,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             SLSH
                           </div>
                           <div className="text-[11px] font-semibold text-[#12A150]">
-                            La Xaqiijiyey
+                            {row.registration_verification_method === 'screenshot'
+                              ? 'Sawir Lagu Xaqiijiyey'
+                              : 'La Xaqiijiyey'}
                           </div>
                         </div>
                       ) : (
@@ -2429,7 +2573,159 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         </section>
       )}
 
-      {/* SUB-TAB 6: APP UPDATES ANALYTICS, PUBLISH & OUTDATED REMINDERS */}
+      {/* SUB-TAB 6: HELP & SUPPORT CHAT + VOICE REPLIES */}
+      {subTab === 'help' && (
+        <section className="space-y-4">
+          <div className="tsp-card p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#063CA4]/10 text-[#063CA4] dark:bg-[#12C9F3]/15 dark:text-[#12C9F3]">
+                  <Headphones className="h-6 w-6" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold">Cabashooyinka &amp; Wada-Hadalka Users-ka</h2>
+                  <p className="text-xs text-[var(--tsp-text-muted)]">
+                    Halkan ka arag cabashooyinka users-ka, dhegeyso fariimaha codka, toosna ugaga jawaab qoraal ama cod.
+                  </p>
+                </div>
+              </div>
+
+              {regularUsers.length > 0 && (
+                <select
+                  aria-label="Dooro user aad la hadasho"
+                  value={selectedSupportUid}
+                  onChange={(e) => setSelectedSupportUid(e.target.value)}
+                  className="tsp-select max-w-xs py-2 text-xs"
+                >
+                  <option value="">-- Dooro User aad la hadasho --</option>
+                  {regularUsers.map((u) => (
+                    <option key={u.uid} value={u.uid}>
+                      {u.name} ({u.email})
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            {supportError && (
+              <div className="rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3.5 py-2.5 text-sm text-[#E53935]">
+                {supportError}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-[260px_1fr]">
+              {/* Conversations sidebar */}
+              <div className="rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-2 space-y-1.5 max-h-[420px] overflow-y-auto">
+                <div className="px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-[var(--tsp-text-muted)]">
+                  Wada-hadallada ({supportThreads.length})
+                </div>
+
+                {supportLoading ? (
+                  <div className="flex items-center gap-2 px-2 py-4 text-xs text-[var(--tsp-text-muted)]">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>Waa la soo akhrinayaa...</span>
+                  </div>
+                ) : supportThreads.length === 0 ? (
+                  <p className="px-2 py-4 text-xs text-[var(--tsp-text-muted)]">
+                    Weli wax cabasho ah lama soo dirin. Kor ka dooro user haddii aad adigu bilaabayso wada-hadal.
+                  </p>
+                ) : (
+                  supportThreads.map((t) => {
+                    const active = selectedSupportUid === t.user_uid;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setSelectedSupportUid(t.user_uid)}
+                        className={`w-full rounded-xl p-2.5 text-left transition ${
+                          active
+                            ? 'bg-[#063CA4] text-white shadow-xs'
+                            : 'bg-[var(--tsp-card)] text-[var(--tsp-text)] hover:opacity-90'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-xs font-extrabold">{t.user_name}</span>
+                          {t.unread_by_admin && (
+                            <span
+                              className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                                active ? 'bg-amber-300' : 'bg-[#E53935]'
+                              }`}
+                            />
+                          )}
+                        </div>
+                        <div
+                          className={`mt-0.5 truncate text-[11px] ${
+                            active ? 'text-white/85' : 'text-[var(--tsp-text-muted)]'
+                          }`}
+                        >
+                          {t.last_message}
+                        </div>
+                        <div
+                          className={`mt-1 text-[10px] tabular-nums ${
+                            active ? 'text-white/70' : 'text-[var(--tsp-text-muted)]'
+                          }`}
+                        >
+                          {formatShortDateTime(t.updated_at)}
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Active conversation pane */}
+              <div className="min-w-0 space-y-2">
+                {selectedSupportUid ? (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3.5 py-2.5 text-xs">
+                      <div className="min-w-0">
+                        <div className="font-extrabold truncate">
+                          {selectedSupportThread?.user_name ||
+                            selectedSupportUserFallback?.name ||
+                            'TSP User'}
+                        </div>
+                        <div className="text-[var(--tsp-text-muted)] truncate">
+                          {selectedSupportThread?.user_email ||
+                            selectedSupportUserFallback?.email ||
+                            selectedSupportUid}
+                        </div>
+                      </div>
+                      <span className="rounded-lg bg-[#063CA4]/10 px-2.5 py-1 text-[11px] font-bold text-[#063CA4] dark:bg-[#12C9F3]/15 dark:text-[#12C9F3]">
+                        Qoraal &amp; Cod Toos ah
+                      </span>
+                    </div>
+
+                    <SupportChatView
+                      threadUid={selectedSupportUid}
+                      threadUserName={
+                        selectedSupportThread?.user_name ||
+                        selectedSupportUserFallback?.name ||
+                        'TSP User'
+                      }
+                      threadUserEmail={
+                        selectedSupportThread?.user_email ||
+                        selectedSupportUserFallback?.email ||
+                        'user@tsp.local'
+                      }
+                      currentUserUid={user.uid}
+                      currentUserName={user.displayName || 'TSP Admin'}
+                      senderRole="admin"
+                      emptyTitle="Wada-hadal cusub la bilow user-kan"
+                      emptyBody="Qor jawaabtaada ama duub cod adigoo taabanaya makarafoonka hoose."
+                    />
+                  </>
+                ) : (
+                  <div className="flex h-[320px] items-center justify-center rounded-2xl border border-dashed border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-6 text-center text-xs text-[var(--tsp-text-muted)]">
+                    Dooro wada-hadal dhinaca bidix ka muuqda ama kor ka xulo user si aad ugaga jawaabto.
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* SUB-TAB 7: APP UPDATES ANALYTICS, PUBLISH & OUTDATED REMINDERS */}
       {subTab === 'updates' && (
         <section className="space-y-5">
           {/* Update KPIs */}
@@ -2864,6 +3160,72 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               )}
             </div>
           </section>
+        </div>
+      )}
+      {/* Proof Screenshot Inspection Modal */}
+      {proofPreviewUser && proofPreviewUser.registration_payment_screenshot && (
+        <div
+          className="tsp-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Sawirka Caddeynta Lacag-Bixinta"
+          onClick={() => setProofPreviewUser(null)}
+        >
+          <div
+            className="tsp-modal-card max-w-lg p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-lg font-extrabold truncate">
+                  Caddeynta Lacag-Bixinta ({proofPreviewUser.name})
+                </h2>
+                <p className="text-xs text-[var(--tsp-text-muted)] truncate">
+                  {proofPreviewUser.email} ·{' '}
+                  {formatPlainNumber(
+                    proofPreviewUser.registration_payment_amount || REGISTRATION_PAYMENT_AMOUNT,
+                  )}{' '}
+                  SLSH
+                  {proofPreviewUser.registration_payment_tx_ref
+                    ? ` · Tixraac: ${proofPreviewUser.registration_payment_tx_ref}`
+                    : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setProofPreviewUser(null)}
+                aria-label="Xidh daaqadda sawirka"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--tsp-border)] hover:bg-[var(--tsp-surface-subtle)]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {proofPreviewUser.registration_payment_sms && (
+              <div className="rounded-xl border border-[#12A150]/35 bg-[#12A150]/10 p-3 text-xs">
+                <div className="font-bold text-[#12A150]">Fariinta Laga Helay Sawirka:</div>
+                <p className="mt-1 whitespace-pre-wrap break-words text-[var(--tsp-text)]">
+                  {proofPreviewUser.registration_payment_sms}
+                </p>
+              </div>
+            )}
+
+            <div className="overflow-hidden rounded-2xl border border-[var(--tsp-border)] bg-black/5">
+              <img
+                src={proofPreviewUser.registration_payment_screenshot}
+                alt={`Sawirka lacag-bixinta ee ${proofPreviewUser.name}`}
+                className="max-h-[60vh] w-full object-contain"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setProofPreviewUser(null)}
+              className="tsp-btn-primary w-full px-4 text-xs uppercase"
+            >
+              Xidh
+            </button>
+          </div>
         </div>
       )}
     </div>

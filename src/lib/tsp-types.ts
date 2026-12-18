@@ -1,8 +1,17 @@
-export type DashboardTab = 'exchange' | 'send' | 'partners' | 'updates' | 'currencies' | 'admin';
+export type DashboardTab =
+  | 'exchange'
+  | 'send'
+  | 'partners'
+  | 'updates'
+  | 'help'
+  | 'currencies'
+  | 'admin';
 
 export type SendMoneyCurrency = 'USD' | 'SLSH';
 
 export type CatalogSource = 'global' | 'personal';
+
+export type RegistrationVerificationMethod = 'sms' | 'screenshot' | 'admin_manual';
 
 export interface MoneyChanger {
   id: string;
@@ -105,6 +114,9 @@ export interface AdminUserRow {
   registration_payer_name?: string;
   registration_payment_amount?: number;
   registration_payment_tx_ref?: string;
+  registration_payment_sms?: string;
+  registration_verification_method?: RegistrationVerificationMethod;
+  registration_payment_screenshot?: string;
   registration_paid_at?: string;
   is_blocked: boolean;
   blocked_reason?: string;
@@ -125,5 +137,33 @@ export interface AppUpdateRelease {
   download_url?: string;
   is_mandatory: boolean;
   created_by: string;
+  created_at: string;
+}
+
+export type SupportSenderRole = 'user' | 'admin';
+export type SupportMessageKind = 'text' | 'audio';
+
+export interface SupportThread {
+  id: string;
+  user_uid: string;
+  user_name: string;
+  user_email: string;
+  last_message: string;
+  last_sender_role: SupportSenderRole;
+  unread_by_admin: boolean;
+  unread_by_user: boolean;
+  updated_at: string;
+  created_at: string;
+}
+
+export interface SupportMessage {
+  id: string;
+  sender_uid: string;
+  sender_name: string;
+  sender_role: SupportSenderRole;
+  kind: SupportMessageKind;
+  text?: string;
+  audio_data?: string;
+  audio_duration_sec?: number;
   created_at: string;
 }

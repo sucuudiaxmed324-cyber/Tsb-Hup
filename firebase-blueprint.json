@@ -93,6 +93,18 @@
           "maxLength": 600,
           "description": "Verified ZAAD/telecom confirmation SMS proving registration transfer."
         },
+        "registration_verification_method": {
+          "type": "string",
+          "enum": ["sms", "screenshot", "admin_manual"],
+          "description": "How registration payment was confirmed (automatic SMS, screenshot scan fallback, or admin manual approval)."
+        },
+        "registration_payment_screenshot": {
+          "type": "string",
+          "minLength": 50,
+          "maxLength": 350000,
+          "pattern": "^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$",
+          "description": "Compressed screenshot image uploaded by user when SMS did not arrive automatically."
+        },
         "registration_paid_at": {
           "type": "string",
           "format": "date-time",
@@ -542,6 +554,109 @@
         }
       },
       "required": ["user_id", "currency", "amount", "created_at"]
+    },
+    "SupportThread": {
+      "title": "SupportThread",
+      "description": "One-on-one help & complaint conversation thread between a user and Admin.",
+      "type": "object",
+      "properties": {
+        "user_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "user_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "user_email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "last_message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "last_sender_role": {
+          "type": "string",
+          "enum": ["user", "admin"]
+        },
+        "unread_by_admin": {
+          "type": "boolean"
+        },
+        "unread_by_user": {
+          "type": "boolean"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "user_uid",
+        "user_name",
+        "user_email",
+        "last_message",
+        "last_sender_role",
+        "unread_by_admin",
+        "unread_by_user",
+        "updated_at",
+        "created_at"
+      ]
+    },
+    "SupportMessage": {
+      "title": "SupportMessage",
+      "description": "Individual text or voice note message inside a user's SupportThread.",
+      "type": "object",
+      "properties": {
+        "sender_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sender_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "sender_role": {
+          "type": "string",
+          "enum": ["user", "admin"]
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["text", "audio"]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "audio_data": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 650000,
+          "pattern": "^data:audio/[a-zA-Z0-9.+-]+(?:;[a-zA-Z0-9=+.-]+)*;base64,[A-Za-z0-9+/=]+$"
+        },
+        "audio_duration_sec": {
+          "type": "number"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["sender_uid", "sender_name", "sender_role", "kind", "created_at"]
     }
   },
   "firestore": {
@@ -600,6 +715,14 @@
     "/send_money_amounts/{sendAmountId}": {
       "schema": { "$ref": "#/entities/SendMoneyAmount" },
       "description": "Per-user Send Money preset amounts isolated by user_id."
+    },
+    "/support_threads/{threadId}": {
+      "schema": { "$ref": "#/entities/SupportThread" },
+      "description": "Per-user help/complaint conversation thread metadata readable by thread owner and Admin."
+    },
+    "/support_threads/{threadId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SupportMessage" },
+      "description": "Text and voice messages inside a user's help thread with Admin."
     }
   }
 }

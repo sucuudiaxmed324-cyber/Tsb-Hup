@@ -5,12 +5,14 @@ import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
+  ImagePlus,
   Info,
   Loader2,
   Lock,
   LogOut,
   PhoneCall,
   RefreshCw,
+  ScanLine,
   Smartphone,
 } from 'lucide-react';
 import {
@@ -25,11 +27,16 @@ import {
   type UserProfileData,
 } from '../lib/firebase';
 import {
+  prepareScreenshotForScanAndProof,
+  scanPaymentScreenshot,
+} from '../lib/payment-screenshot-ocr';
+import {
   isSmsSupportedPlatform,
   requestReadSmsWithGuard,
   SmsReaderNative,
 } from '../lib/sms-native';
 import { emitTspNotification } from '../lib/tsp-notification-events';
+import { notifyTspActivity } from '../lib/tsp-notifications';
 import { formatPlainNumber } from '../lib/tsp-offline';
 import type { SimAccount } from '../lib/tsp-types';
 import {
@@ -86,6 +93,13 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
   const [lastSmsBody, setLastSmsBody] = useState<string | null>(null);
   const [verifiedProof, setVerifiedProof] = useState<RegistrationPaymentProof | null>(null);
   const [checkingInbox, setCheckingInbox] = useState(false);
+
+  // Screenshot fallback state (only surfaced when SMS confirmation was not found automatically)
+  const [showScreenshotFallback, setShowScreenshotFallback] = useState(false);
+  const [screenshotScanning, setScreenshotScanning] = useState(false);
+  const [screenshotPreviewUrl, setScreenshotPreviewUrl] = useState<string | null>(null);
+  const [screenshotError, setScreenshotError] = useState<string | null>(null);
+  const screenshotInputRef = useRef<HTMLInputElement | null>(null);
 
   // Android SIM picker state
   const [sims, setSims] = useState<SimAccount[]>([]);
@@ -179,7 +193,7 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
             proofToSave,
             activeFee,
           );
-          emitTspNotification(
+          void notifyTspActivity(
             'Lacag-bixinta waa la xaqiijiyey',
             'Xogta waa la kaydiyey. Ku soo dhawoow TSP!',
             'success',
@@ -192,7 +206,7 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
 
         if (existingUser) {
           await markRegistrationPaid(existingUser.uid, finalName, proofToSave, activeFee);
-          emitTspNotification(
+          void notifyTspActivity(
             'Lacag-bixinta waa la xaqiijiyey',
             'Xogta waa la kaydiyey. Ku soo dhawoow TSP!',
             'success',
@@ -210,6 +224,8 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
                 registration_payer_name: finalName,
                 registration_payment_sms: proofToSave.smsBody,
                 registration_payment_tx_ref: proofToSave.txRef,
+                registration_verification_method: proofToSave.verificationMethod ?? 'sms',
+                registration_payment_screenshot: proofToSave.screenshotDataUrl,
               },
               existingUser,
             );
@@ -401,6 +417,18 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
     };
   }, [scanRecentInbox, smsSupported, status]);
 
+    // Surface screenshot upload automatically if watching for SMS does not resolve in 10s
+  useEffect(() => {
+    if (status !== 'watching' || verifiedProof || showScreenshotFallback) return;
+    const delayMs = smsSupported ? 10_000 : 1_500;
+    const timer = window.setTimeout(() => {
+      if (mountedRef.current && !completingRef.current && !verifiedProof) {
+        setShowScreenshotFallback(true);
+      }
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [showScreenshotFallback, smsSupported, status, verifiedProof]);
+
   const handleManualInboxCheck = async () => {
     if (checkingInbox) return;
     setCheckingInbox(true);
@@ -413,7 +441,7 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
       try {
         const refreshed = await fetchUserProfile(existingUser);
         if (refreshed.registration_paid && mountedRef.current) {
-          emitTspNotification(
+          void notifyTspActivity(
             'Akoonka waa la fasaxay',
             'Xogta waa la kaydiyey. Ku soo dhawoow TSP!',
             'success',
@@ -426,12 +454,58 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
       }
     }
     if (!handled && mountedRef.current && !completingRef.current) {
+      setShowScreenshotFallback(true);
       setFeedbackError(
-        'Weli lama helin xaqiijinta lacag-bixinta. Haddii aad lacagta dirtay oo fariintu soo daahday, la xidhiidh Maamulka si akoonkaaga toos loogu fasaxo.',
+        'Fariinta SMS-ka toos looma helin. Haddii aad lacagta dirtay, fadlan hoos ka soo geli sawirka fariinta (Screenshot) si toos loogu baadho.',
       );
     }
     if (mountedRef.current) {
       setCheckingInbox(false);
+    }
+  };
+
+  const handleScreenshotSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || screenshotScanning || completingRef.current || verifiedProof) return;
+
+    setScreenshotError(null);
+    setFeedbackError(null);
+    setScreenshotScanning(true);
+
+    try {
+      const prepared = await prepareScreenshotForScanAndProof(file);
+      if (!mountedRef.current) return;
+      setScreenshotPreviewUrl(prepared.proofDataUrl);
+
+      const scanRes = await scanPaymentScreenshot(prepared, activeFee);
+      if (!mountedRef.current) return;
+
+      if (scanRes.matched && scanRes.smsBody) {
+        await completePaymentFromSms({
+          smsBody: scanRes.smsBody,
+          txRef: scanRes.txRef,
+          verificationMethod: 'screenshot',
+          screenshotDataUrl: prepared.proofDataUrl,
+        });
+        return;
+      }
+
+      setScreenshotError(
+        `Sawirkan lagama helin fariin xaqiijinaysa lacag-bixinta (${formatPlainNumber(activeFee)} SLSH). Hubi in fariinta lacag-diristu si cad uga muuqato sawirka kadib soo geli sawir kale.`,
+      );
+    } catch (err) {
+      if (mountedRef.current) {
+        setScreenshotError(
+          err instanceof Error
+            ? err.message
+            : 'Baadhista sawirku way fashilantay. Fadlan soo geli sawir cad oo muujinaya fariinta.',
+        );
+      }
+    } finally {
+      if (mountedRef.current) {
+        setScreenshotScanning(false);
+      }
     }
   };
 
@@ -484,6 +558,7 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
     if (!dialRes.ok && dialRes.error) {
       setFeedbackError(dialRes.error.message);
       setStatus('error');
+      setShowScreenshotFallback(true);
       stopSmsWatchers();
     }
   };
@@ -679,7 +754,7 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
             <div className="mt-3 flex flex-col gap-2 sm:flex-row">
               <button
                 type="button"
-                disabled={status === 'saving'}
+                disabled={status === 'saving' || screenshotScanning}
                 onClick={() => void triggerPaymentDial()}
                 className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#12A150] px-3 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-50"
               >
@@ -690,7 +765,7 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
               {smsSupported && (
                 <button
                   type="button"
-                  disabled={checkingInbox || status === 'saving'}
+                  disabled={checkingInbox || status === 'saving' || screenshotScanning}
                   onClick={() => void handleManualInboxCheck()}
                   className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-3 text-xs font-semibold text-[var(--tsp-text)] hover:opacity-90 disabled:opacity-50"
                 >
@@ -699,23 +774,119 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
                 </button>
               )}
             </div>
+
+            {!showScreenshotFallback && (
+              <button
+                type="button"
+                onClick={() => setShowScreenshotFallback(true)}
+                className="mt-2.5 w-full text-center text-xs font-bold text-[#063CA4] dark:text-[#12C9F3] hover:underline"
+              >
+                Fariinta lama helin miyaa? Soo geli sawirka lacag-bixinta
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Fallback Screenshot Upload & Auto-Scan Form (shown when confirmation SMS is missed/delayed) */}
+        {showScreenshotFallback && !verifiedProof && (
+          <div className="mt-4 rounded-2xl border border-[#063CA4]/30 bg-[#063CA4]/5 p-4 space-y-3 dark:border-[#12C9F3]/35 dark:bg-[#12C9F3]/10">
+            <div className="flex items-start gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#063CA4]/15 text-[#063CA4] dark:bg-[#12C9F3]/20 dark:text-[#12C9F3]">
+                <ScanLine className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-sm font-extrabold">
+                  Soo Geli Sawirka Lacagta Aad Dirtay
+                </h2>
+                <p className="mt-0.5 text-xs leading-relaxed text-[var(--tsp-text-muted)]">
+                  Haddii app-ku heli waayo fariinta, dooro sawirka fariinta lacag-dirista (Screenshot). Isla marka aad soo geliso ayuu app-ku si toos ah u baadhayaa oo akoonka u furayaa.
+                </p>
+              </div>
+            </div>
+
+            <input
+              ref={screenshotInputRef}
+              type="file"
+              accept="image/*"
+              onChange={(e) => void handleScreenshotSelected(e)}
+              className="hidden"
+            />
+
+            {screenshotPreviewUrl && (
+              <div className="overflow-hidden rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-card)]">
+                <img
+                  src={screenshotPreviewUrl}
+                  alt="Sawirka lacag-bixinta"
+                  className="max-h-52 w-full object-contain bg-black/5"
+                />
+              </div>
+            )}
+
+            {screenshotScanning && (
+              <div className="flex items-center justify-center gap-2 rounded-xl border border-[#063CA4]/30 bg-[var(--tsp-card)] px-3.5 py-3 text-xs font-bold text-[#063CA4] dark:border-[#12C9F3]/30 dark:text-[#12C9F3]">
+                <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                <span>Sawirka waa la baadhayaa si toos ah, fadlan sug...</span>
+              </div>
+            )}
+
+            {screenshotError && (
+              <div className="flex items-start gap-2 rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3 py-2.5 text-xs text-[#E53935]">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{screenshotError}</span>
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={screenshotScanning || status === 'saving'}
+              onClick={() => screenshotInputRef.current?.click()}
+              className="tsp-btn-primary flex w-full items-center justify-center gap-2 px-4 text-xs uppercase disabled:opacity-50"
+            >
+              {screenshotScanning ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <ImagePlus className="h-4 w-4" />
+              )}
+              <span>
+                {screenshotScanning
+                  ? 'Waa la baadhayaa...'
+                  : screenshotPreviewUrl
+                    ? 'SOO GELI SAWIR KALE'
+                    : 'SOO GELI SAWIRKA LACAG-BIXINTA'}
+              </span>
+            </button>
           </div>
         )}
 
         <div className="mt-4 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-3 text-center space-y-2">
           <p className="text-[11px] leading-relaxed text-[var(--tsp-text-muted)]">
-            Haddii aad lacagta dirtay balse fariinta SMS-ku soo dhici waydo, la xidhiidh Maamulka adigoo u sheegaya email-kaaga (<strong className="text-[var(--tsp-text)]">{displayEmail}</strong>) si toos loogu fasaxo.
+            Haddii aad lacagta horay u dirtay balse fariinta SMS-ku soo dhici waydo, la xidhiidh Maamulka adigoo u sheegaya email-kaaga (<strong className="text-[var(--tsp-text)]">{displayEmail}</strong>).
           </p>
-          {existingUser && !verifiedProof && (
-            <button
-              type="button"
-              disabled={checkingInbox || status === 'saving'}
-              onClick={() => void handleManualInboxCheck()}
-              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-3.5 text-xs font-semibold text-[var(--tsp-text)] hover:opacity-90 disabled:opacity-50"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${checkingInbox ? 'animate-spin' : ''}`} />
-              <span>Hubi Fasaxa Maamulka</span>
-            </button>
+          {(dialedCode || existingUser) && !verifiedProof && (
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {!showScreenshotFallback && (
+                <button
+                  type="button"
+                  disabled={status === 'saving' || screenshotScanning}
+                  onClick={() => setShowScreenshotFallback(true)}
+                  className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-[#063CA4]/30 bg-[#063CA4]/10 px-3.5 text-xs font-bold text-[#063CA4] dark:border-[#12C9F3]/30 dark:bg-[#12C9F3]/15 dark:text-[#12C9F3] hover:opacity-90 disabled:opacity-50"
+                >
+                  <ImagePlus className="h-3.5 w-3.5" />
+                  <span>Soo Geli Sawirka Lacagta</span>
+                </button>
+              )}
+              {existingUser && (
+                <button
+                  type="button"
+                  disabled={checkingInbox || status === 'saving'}
+                  onClick={() => void handleManualInboxCheck()}
+                  className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-3.5 text-xs font-semibold text-[var(--tsp-text)] hover:opacity-90 disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${checkingInbox ? 'animate-spin' : ''}`} />
+                  <span>Hubi Fasaxa Maamulka</span>
+                </button>
+              )}
+            </div>
           )}
         </div>
 

@@ -2,6 +2,7 @@ import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowUpCircle,
+  Headphones,
   MessageSquare,
   PhoneCall,
   RefreshCw,
@@ -16,12 +17,14 @@ import {
 import { AdminPanel } from '../components/AdminPanel';
 import { BalanceModal } from '../components/BalanceModal';
 import { ChangerScanner } from '../components/ChangerScanner';
+import { HelpChatTab } from '../components/HelpChatTab';
 import { SettingsModal } from '../components/SettingsModal';
 import { SimPickerModal } from '../components/SimPickerModal';
 import { SmsInboxModal } from '../components/SmsInboxModal';
 import { TspLogo } from '../components/TspLogo';
 import { UpdatesTab } from '../components/UpdatesTab';
 import { formatVersionBadge } from '../lib/app-version';
+import { subscribeMySupportThread } from '../lib/firebase';
 import { emitTspNotification } from '../lib/tsp-notification-events';
 import { notifyTspActivity } from '../lib/tsp-notifications';
 import {
@@ -49,6 +52,7 @@ import type {
   SendMoneyAmount,
   SendMoneyCurrency,
   SimAccount,
+  SupportThread,
 } from '../lib/tsp-types';
 import {
   dialUssdCode,
@@ -196,6 +200,10 @@ export const DashboardPage: React.FC = () => {
   const [balanceOpen, setBalanceOpen] = useState(false);
   const [smsInboxOpen, setSmsInboxOpen] = useState(false);
   const [simPickerOpen, setSimPickerOpen] = useState(false);
+  const [mySupportThread, setMySupportThread] = useState<SupportThread | null>(null);
+  const lastAdminReplyAtRef = useRef<string>('');
+  const activeTabRef = useRef<DashboardTab>(activeTab);
+  activeTabRef.current = activeTab;
 
   // Exchange state
   const [selectedChangerDocId, setSelectedChangerDocId] = useState('');
@@ -249,6 +257,29 @@ export const DashboardPage: React.FC = () => {
       setScannerOpen(true);
     }
   }, [scannerSignal]);
+
+  // Listen for real-time Admin support replies for regular users
+  useEffect(() => {
+    if (!authReady || !userId || isAdmin) {
+      setMySupportThread(null);
+      return;
+    }
+    return subscribeMySupportThread(userId, (thread) => {
+      setMySupportThread(thread);
+      if (
+        thread &&
+        thread.unread_by_user &&
+        thread.last_sender_role === 'admin' &&
+        thread.updated_at &&
+        thread.updated_at !== lastAdminReplyAtRef.current
+      ) {
+        lastAdminReplyAtRef.current = thread.updated_at;
+        if (activeTabRef.current !== 'help') {
+          void notifyTspActivity('Jawaab Caawimaad (Admin)', thread.last_message, 'info');
+        }
+      }
+    });
+  }, [authReady, isAdmin, userId]);
 
   const queriesEnabled = authReady && Boolean(userId);
 
@@ -832,6 +863,7 @@ export const DashboardPage: React.FC = () => {
       { id: 'send' as const, label: 'Send Money' },
       { id: 'partners' as const, label: 'Partners' },
       { id: 'updates' as const, label: 'Updates' },
+      { id: 'help' as const, label: 'Caawimaad' },
     ];
   }, [isAdmin]);
 
@@ -860,7 +892,7 @@ export const DashboardPage: React.FC = () => {
       <nav
         aria-label="Qaybaha dashboard-ka"
         className={`grid gap-1 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-card)] p-1.5 shadow-sm ${
-          visibleTabs.length === 6 ? 'grid-cols-3 sm:grid-cols-6' : 'grid-cols-4'
+          visibleTabs.length === 6 ? 'grid-cols-3 sm:grid-cols-6' : 'grid-cols-5'
         }`}
       >
         {visibleTabs.map((tab) => {
@@ -898,6 +930,18 @@ export const DashboardPage: React.FC = () => {
                     }`}
                   />
                   {hasPendingUpdate && (
+                    <span className="absolute -top-0.5 -right-1 h-2.5 w-2.5 rounded-full bg-[#E53935] ring-2 ring-white dark:ring-slate-900" />
+                  )}
+                </span>
+              )}
+              {tab.id === 'help' && (
+                <span className="relative inline-flex">
+                  <Headphones
+                    className={`h-5 w-5 ${
+                      active ? 'text-white' : 'text-[#063CA4] dark:text-[#12C9F3]'
+                    }`}
+                  />
+                  {mySupportThread?.unread_by_user && (
                     <span className="absolute -top-0.5 -right-1 h-2.5 w-2.5 rounded-full bg-[#E53935] ring-2 ring-white dark:ring-slate-900" />
                   )}
                 </span>
@@ -1482,7 +1526,10 @@ export const DashboardPage: React.FC = () => {
         />
       )}
 
-      {/* TAB 5: CURRENCIES (Admin only) */}
+      {/* TAB 5: HELP & SUPPORT CHAT */}
+      {activeTab === 'help' && user && <HelpChatTab user={user} />}
+
+      {/* TAB 6: CURRENCIES (Admin only) */}
       {activeTab === 'currencies' && isAdmin && (
         <section className="space-y-5">
           {manageError && (
