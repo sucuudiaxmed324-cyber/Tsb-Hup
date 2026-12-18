@@ -500,11 +500,14 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
         `Sawirkan lagama helin fariin xaqiijinaysa lacag-bixinta (${formatPlainNumber(activeFee)} SLSH). User aan sawirkiisa si toos ah loo xaqiijin lama soo deynayo. Fadlan soo geli sawir cad oo muujinaya fariinta lacag-dirista.`,
       );
     } catch (err) {
+      console.error('[TSP OCR] Screenshot verification error:', err);
       if (mountedRef.current) {
+        const isImageOpenError =
+          err instanceof Error && err.message === 'Sawirka lama furi karin.';
         setScreenshotError(
-          err instanceof Error
-            ? err.message
-            : 'Baadhista sawirku way fashilantay. Fadlan soo geli sawir cad oo muujinaya fariinta.',
+          isImageOpenError
+            ? 'Sawirka lama furi karin. Fadlan dooro sawir kale oo PNG ama JPG ah.'
+            : 'Qalabka baadhista sawirku si ku-meel-gaadh ah ayuu u fashilmay. Fadlan hubi internet-ka oo mar kale isku day.',
         );
       }
     } finally {

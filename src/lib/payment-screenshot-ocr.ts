@@ -1,20 +1,78 @@
 import { createWorker, PSM, type Worker } from 'tesseract.js';
 import { classifyRegistrationPaymentSms } from './ussd-sms-result';
 
+function getLocalOcrBaseUrl(): string {
+  if (typeof window === 'undefined' || !window.location?.origin) {
+    return '/ocr';
+  }
+  return `${window.location.origin.replace(/\/$/, '')}/ocr`;
+}
+
+function toErrorMessage(err: unknown): string {
+  if (err instanceof Error && err.message) return err.message;
+  if (typeof err === 'string' && err.trim()) return err.trim();
+  if (err && typeof err === 'object' && 'message' in err && typeof (err as { message?: unknown }).message === 'string') {
+    return (err as { message: string }).message;
+  }
+  return 'Unknown OCR error';
+}
+
+async function createConfiguredWorker(
+  options: Record<string, unknown>,
+): Promise<Worker> {
+  const worker = await createWorker('eng', 1, options);
+  try {
+    await worker.setParameters({
+      tessedit_pageseg_mode: PSM.AUTO,
+    });
+    return worker;
+  } catch (err) {
+    await worker.terminate().catch(() => {});
+    throw err;
+  }
+}
+
 let smsOcrWorkerPromise: Promise<Worker> | null = null;
 
 async function getSmsOcrWorker(): Promise<Worker> {
   if (!smsOcrWorkerPromise) {
     smsOcrWorkerPromise = (async () => {
-      const worker = await createWorker('eng', 1, {
-        workerPath: '/ocr/worker.min.js',
-        corePath: '/ocr',
-        langPath: '/ocr',
-      });
-      await worker.setParameters({
-        tessedit_pageseg_mode: PSM.AUTO,
-      });
-      return worker;
+      const ocrBase = getLocalOcrBaseUrl();
+      const attempts: Array<{ label: string; opts: Record<string, unknown> }> = [
+        {
+          label: 'local-direct',
+          opts: {
+            workerPath: `${ocrBase}/worker.min.js`,
+            corePath: ocrBase,
+            langPath: ocrBase,
+            workerBlobURL: false,
+          },
+        },
+        {
+          label: 'local-blob',
+          opts: {
+            workerPath: `${ocrBase}/worker.min.js`,
+            corePath: ocrBase,
+            langPath: ocrBase,
+            workerBlobURL: true,
+          },
+        },
+        {
+          label: 'cdn-fallback',
+          opts: {},
+        },
+      ];
+
+      let lastErr: unknown = null;
+      for (const attempt of attempts) {
+        try {
+          return await createConfiguredWorker(attempt.opts);
+        } catch (err) {
+          lastErr = err;
+          console.warn(`[TSP OCR] Worker init failed (${attempt.label}):`, toErrorMessage(err));
+        }
+      }
+      throw new Error(`OCR_INIT_FAILED: ${toErrorMessage(lastErr)}`);
     })().catch((err) => {
       smsOcrWorkerPromise = null;
       throw err;
@@ -149,6 +207,21 @@ export function splitOcrTextIntoSmsCandidates(rawText: string): string[] {
   return out;
 }
 
+function cropBottomRegionCanvas(
+  source: HTMLCanvasElement,
+  bottomFraction: number,
+): HTMLCanvasElement {
+  const cropH = Math.max(1, Math.round(source.height * bottomFraction));
+  const startY = Math.max(0, source.height - cropH);
+  const canvas = document.createElement('canvas');
+  canvas.width = source.width;
+  canvas.height = cropH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return source;
+  ctx.drawImage(source, 0, startY, source.width, cropH, 0, 0, source.width, cropH);
+  return canvas;
+}
+
 function buildHighContrastCanvas(
   source: HTMLCanvasElement,
   invert: boolean,
@@ -176,23 +249,47 @@ function buildHighContrastCanvas(
   return canvas;
 }
 
+function scorePaymentSmsCandidate(body: string, hasTxRef: boolean): number {
+  let score = 0;
+  if (hasTxRef) score += 20;
+  if (/^(?:<|\[|[-–—]{1,}|zaad|edahab|tixraac|waxaad)/i.test(body)) score += 15;
+  if (/slsh\s*[0-9,.]+\s+ku\s+shubtay/i.test(body)) score += 25;
+  if (/cabdifa+ta+x\s+axmed\s+cisma+n(?:\s+xas+an)?\s*\(\s*511[0-9x*]{2,8}\s*\)/i.test(body)) {
+    score += 25;
+  }
+  if (/hadhaagaagu|haraagaagu/i.test(body)) score += 5;
+  return score;
+}
+
 function pickBestPaymentSmsCandidate(
   candidates: string[],
   expectedFee: number,
 ): { matched: true; smsBody: string; txRef?: string } | null {
-  // Exact candidates sorted from shortest-valid to longest so tightest single SMS bubble wins
-  const sorted = [...candidates].sort((a, b) => a.length - b.length);
-  for (const candidate of sorted) {
+  let best: { score: number; length: number; smsBody: string; txRef?: string } | null = null;
+  for (const candidate of candidates) {
     const classified = classifyRegistrationPaymentSms(candidate, expectedFee);
     if (classified.status === 'success') {
-      return {
-        matched: true,
-        smsBody: classified.body,
-        txRef: classified.txRef,
-      };
+      const score = scorePaymentSmsCandidate(classified.body, Boolean(classified.txRef));
+      if (
+        !best ||
+        score > best.score ||
+        (score === best.score && classified.body.length < best.length)
+      ) {
+        best = {
+          score,
+          length: classified.body.length,
+          smsBody: classified.body,
+          txRef: classified.txRef,
+        };
+      }
     }
   }
-  return null;
+  if (!best) return null;
+  return {
+    matched: true,
+    smsBody: best.smsBody,
+    txRef: best.txRef,
+  };
 }
 
 async function tryApiScreenshotScan(
@@ -200,7 +297,10 @@ async function tryApiScreenshotScan(
   expectedFee: number,
 ): Promise<{ messages: string[]; rawText: string } | null> {
   if (typeof window === 'undefined') return null;
-  if (window.location.protocol === 'capacitor:' || window.location.hostname === 'localhost' && window.location.port === '') {
+  if (
+    window.location.protocol === 'capacitor:' ||
+    (window.location.hostname === 'localhost' && window.location.port === '')
+  ) {
     // Capacitor WebView offline shell has no Express /api server
     return null;
   }
@@ -237,8 +337,9 @@ export interface ScreenshotScanResult {
 }
 
 /**
- * Automatically scans an uploaded screenshot (with 1 or many SMS bubbles)
- * and extracts the matching ZAAD SLSH registration transfer confirmation.
+ * Automatically scans an uploaded screenshot (with 1 or many SMS bubbles or
+ * dark-mode bottom USSD confirmation popups) and extracts the matching ZAAD SLSH
+ * registration transfer confirmation.
  */
 export async function scanPaymentScreenshot(
   prepared: PreparedScreenshotImages,
@@ -257,9 +358,12 @@ export async function scanPaymentScreenshot(
     }
   }
 
-  // 2. Offline / native APK OCR pipeline using bundled Tesseract (supports light + dark mode SMS)
+  // 2. Offline / native APK OCR pipeline using bundled Tesseract (supports light + dark mode + bottom USSD dialogs)
   const worker = await getSmsOcrWorker();
+  const bottomCrop = cropBottomRegionCanvas(prepared.ocrCanvas, 0.48);
   const passes: HTMLCanvasElement[] = [
+    bottomCrop,
+    buildHighContrastCanvas(bottomCrop, true),
     prepared.ocrCanvas,
     buildHighContrastCanvas(prepared.ocrCanvas, true),
     buildHighContrastCanvas(prepared.ocrCanvas, false),
@@ -278,8 +382,8 @@ export async function scanPaymentScreenshot(
           return match;
         }
       }
-    } catch {
-      // Continue to next contrast pass
+    } catch (err) {
+      console.warn('[TSP OCR] Pass failed:', toErrorMessage(err));
     }
   }
 

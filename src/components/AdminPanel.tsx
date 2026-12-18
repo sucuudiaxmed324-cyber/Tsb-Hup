@@ -34,7 +34,9 @@ import {
   Wrench,
   X,
   XCircle,
+  ZoomIn,
 } from 'lucide-react';
+import { ImageZoomModal } from './ImageZoomModal';
 import {
   compareSemver,
   formatVersionBadge,
@@ -179,6 +181,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [blockingTargetUid, setBlockingTargetUid] = useState<string | null>(null);
   const [blockReasonInput, setBlockReasonInput] = useState('');
   const [proofPreviewUser, setProofPreviewUser] = useState<AdminUserRow | null>(null);
+  const [proofZoomOpen, setProofZoomOpen] = useState(false);
+
+  useEffect(() => {
+    setProofZoomOpen(false);
+  }, [proofPreviewUser?.uid]);
   const [reviewBucket, setReviewBucket] = useState<ReviewBucket>('unreviewed');
   const [reviewSearch, setReviewSearch] = useState('');
   const [rejectingReviewUid, setRejectingReviewUid] = useState<string | null>(null);
@@ -3763,13 +3770,22 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
             )}
 
-            <div className="overflow-hidden rounded-2xl border border-[var(--tsp-border)] bg-black/5">
+            <button
+              type="button"
+              onClick={() => setProofZoomOpen(true)}
+              aria-label="Taabo si aad sawirka ugu weyneyso"
+              className="group relative block w-full overflow-hidden rounded-2xl border border-[var(--tsp-border)] bg-black/5 cursor-zoom-in"
+            >
               <img
                 src={proofPreviewUser.registration_payment_screenshot}
                 alt={`Sawirka lacag-bixinta ee ${proofPreviewUser.name}`}
-                className="max-h-[60vh] w-full object-contain"
+                className="max-h-[60vh] w-full object-contain transition-transform duration-150 group-hover:scale-[1.02]"
               />
-            </div>
+              <span className="absolute right-2.5 bottom-2.5 inline-flex items-center gap-1.5 rounded-xl bg-black/75 px-3 py-1.5 text-xs font-bold text-white shadow-lg">
+                <ZoomIn className="h-4 w-4" />
+                <span>Dhex Gal / Weynee</span>
+              </span>
+            </button>
 
             <div className="flex flex-wrap items-center gap-2">
               {proofPreviewUser.role !== 'admin' &&
@@ -3809,6 +3825,25 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           </div>
         </div>
       )}
+
+      <ImageZoomModal
+        open={Boolean(proofZoomOpen && proofPreviewUser?.registration_payment_screenshot)}
+        src={proofPreviewUser?.registration_payment_screenshot ?? null}
+        alt={`Sawirka lacag-bixinta ee ${proofPreviewUser?.name ?? ''}`}
+        title={proofPreviewUser ? `Caddeynta: ${proofPreviewUser.name}` : undefined}
+        subtitle={
+          proofPreviewUser
+            ? `${proofPreviewUser.email} · ${formatPlainNumber(
+                proofPreviewUser.registration_payment_amount || REGISTRATION_PAYMENT_AMOUNT,
+              )} SLSH${
+                proofPreviewUser.registration_payment_tx_ref
+                  ? ` · Tixraac: ${proofPreviewUser.registration_payment_tx_ref}`
+                  : ''
+              }`
+            : undefined
+        }
+        onClose={() => setProofZoomOpen(false)}
+      />
     </div>
   );
 };
