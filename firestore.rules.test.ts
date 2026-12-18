@@ -112,10 +112,31 @@ export const DIRTY_DOZEN_TEST_CASES = [
       registration_payer_name: 'User',
       registration_payment_amount: 1,
       registration_payment_recipient: '99999999',
+      registration_payment_sms: 'Unrelated message',
+      registration_paid_at: 'SERVER_TIME',
+      created_at: 'SERVER_TIME',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '14. Creating paid user profile without valid Cabdifaatax 511 SMS proof must fail',
+    auth: { uid: 'user_1', email: 'user1@example.com' },
+    path: 'users/user_1',
+    op: 'create',
+    payload: {
+      uid: 'user_1',
+      name: 'User',
+      email: 'user1@example.com',
+      registration_paid: true,
+      registration_payer_name: 'User',
+      registration_payment_amount: 4000,
+      registration_payment_recipient: '51134045',
+      registration_payment_sms: 'Waxaad SLSH4000 ku shubtay qof kale (0630000000)',
       registration_paid_at: 'SERVER_TIME',
       created_at: 'SERVER_TIME',
     },
     expected: 'PERMISSION_DENIED',
   },
 ] as const;
+
 

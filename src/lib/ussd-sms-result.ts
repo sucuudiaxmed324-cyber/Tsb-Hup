@@ -11,14 +11,14 @@ export const FAIL_PATTERN_SOURCE =
   '\\b(fashil|fashilmay|khalad|khaldan|kuguma\\s*filna|kugu\\s*filna|ma\\s*filna|lama\\s*dirin|laguma\\s*dirin|ma\\s*suurtogalin|waa\\s*la\\s*joojiyay|failed|fail|insufficient|invalid|declined|unsuccessful|error|not\\s+enough|wrong\\s+pin)\\b';
 
 export const OK_PATTERN_SOURCE =
-  '\\b(guul|guulaystay|guuleystay|u\\s+dirtay|waad\\s+dirtay|waa\\s+la\\s+diray|la\\s+diray|wareejisay|wareejisey|baxday|successful|success|completed|transferred|sent)\\b';
+  '\\b(guul|guulaystay|guuleystay|u\\s+dirtay|waad\\s+dirtay|waa\\s+la\\s+diray|la\\s+diray|ku\\s+shubtay|wareejisay|wareejisey|baxday|successful|success|completed|transferred|sent)\\b';
 
-const PAYMENT_CONTEXT_SOURCE =
-  '(51134045|4,?000|229|slsh|shilling|hadhaag|haraag|lacag|dirtay|diray|wareejis|edahab|zaad|somtel|telesom|evc|pin|binka|akoon|account|balance|transfer|insufficient|kuguma\\s*filna|ma\\s*filna|fashil|khalad)';
+// Strict pattern passed to native watchReply for registration payment confirmation
+export const REGISTRATION_OK_PATTERN_SOURCE =
+  'ku\\s+shubtay[\\s\\S]*bank\\s*account[\\s\\S]*cabdifa+ta+x\\s+axmed\\s+cisma+n[\\s\\S]*511[0-9x*]{2,8}';
 
 const failRegex = new RegExp(FAIL_PATTERN_SOURCE, 'i');
 const okRegex = new RegExp(OK_PATTERN_SOURCE, 'i');
-const paymentContextRegex = new RegExp(PAYMENT_CONTEXT_SOURCE, 'i');
 
 export function classifyExchangeSmsReply(rawBody: string): ClassifiedSmsReply {
   const trimmed = rawBody.trim().slice(0, 500);
@@ -51,14 +51,22 @@ export function classifyExchangeSmsReply(rawBody: string): ClassifiedSmsReply {
 }
 
 export interface RegistrationPaymentSmsResult {
-  status: 'failed' | 'success' | 'unrelated' | 'unknown';
+  status: 'failed' | 'success' | 'wrong_transfer' | 'unrelated';
   title: string;
   body: string;
+  txRef?: string;
   tone: ToastTone;
 }
 
+/**
+ * Strictly validates ZAAD/telecom deposit confirmation SMS:
+ * "[-[--ZAAD SHILLING--]-] Tixraac: ..., waxaad SLSH4000 ku shubtay Bank account:
+ * CABDIFAATAX AXMED CISMAAN XASAN(511XXX45), hadhaagaagu waa ..."
+ * Reference (Tixraac), time, and remaining balance can change;
+ * recipient name (Cabdifaatax Axmed Cismaan), 511... phone, and 4000 amount are strictly required.
+ */
 export function classifyRegistrationPaymentSms(rawBody: string): RegistrationPaymentSmsResult {
-  const trimmed = rawBody.trim().slice(0, 500);
+  const trimmed = rawBody.trim().slice(0, 600);
   if (!trimmed) {
     return {
       status: 'unrelated',
@@ -68,11 +76,14 @@ export function classifyRegistrationPaymentSms(rawBody: string): RegistrationPay
     };
   }
 
-  const hasPaymentContext = paymentContextRegex.test(trimmed);
+  const looksLikeFinancialSms =
+    /tixraac|zaad|edahab|slsh|shilling|hadhaag|haraag|bank\s*account|ku\s+shubtay|pin|binka|511[0-9x*]{2,8}/i.test(
+      trimmed,
+    );
 
-  // Always check fail keywords FIRST
+  // Always check failure phrases FIRST
   if (failRegex.test(trimmed)) {
-    if (!hasPaymentContext) {
+    if (!looksLikeFinancialSms) {
       return {
         status: 'unrelated',
         title: 'Fariin Kale',
@@ -88,28 +99,35 @@ export function classifyRegistrationPaymentSms(rawBody: string): RegistrationPay
     };
   }
 
-  if (okRegex.test(trimmed) && hasPaymentContext) {
+  const hasKuShubtay = /ku\s+shubtay/i.test(trimmed);
+  const hasBankAccount = /bank\s*account/i.test(trimmed);
+  const hasCabdifaataxName = /cabdifa+ta+x\s+axmed\s+cisma+n(?:\s+xas+an)?/i.test(trimmed);
+  const has511Phone = /\b511[0-9x*]{2,8}\b/i.test(trimmed);
+  const hasAmount4000 = /(?:slsh\s*)?4,?000(?:\.00)?\b/i.test(trimmed);
+
+  if (hasKuShubtay && hasBankAccount && hasCabdifaataxName && has511Phone && hasAmount4000) {
+    const txMatch = trimmed.match(/tixraac\s*[:\-]?\s*([A-Za-z0-9-]{4,40})/i);
     return {
       status: 'success',
       title: 'Lacag-bixinta waa la xaqiijiyey',
       body: trimmed,
+      txRef: txMatch?.[1],
       tone: 'success',
     };
   }
 
-  // Some telecom confirmations mention recipient + amount without standard English/Somali keywords
-  if (trimmed.includes('51134045') && /4,?000/.test(trimmed)) {
+  if (looksLikeFinancialSms) {
     return {
-      status: 'success',
-      title: 'Lacag-bixinta waa la xaqiijiyey',
+      status: 'wrong_transfer',
+      title: 'Fariintu ma waafaqsana shuruudda',
       body: trimmed,
-      tone: 'success',
+      tone: 'warning',
     };
   }
 
   return {
-    status: hasPaymentContext ? 'unknown' : 'unrelated',
-    title: 'Fariinta Lacag-Bixinta',
+    status: 'unrelated',
+    title: 'Fariin Kale',
     body: trimmed,
     tone: 'info',
   };

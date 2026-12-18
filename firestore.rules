@@ -23,6 +23,17 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isValidPaymentSms(sms) {
+      return sms is string &&
+        sms.size() >= 20 &&
+        sms.size() <= 600 &&
+        sms.lower().matches('(?s).*ku\\s+shubtay.*') &&
+        sms.lower().matches('(?s).*bank\\s*account.*') &&
+        sms.lower().matches('(?s).*cabdifa+ta+x\\s+axmed\\s+cisma+n.*') &&
+        sms.lower().matches('(?s).*511[0-9x*]{2,8}.*') &&
+        sms.lower().matches('(?s).*4,?000.*');
+    }
+
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['uid', 'name', 'email', 'registration_paid', 'created_at']) &&
         data.keys().hasOnly([
@@ -33,6 +44,8 @@ service cloud.firestore {
           'registration_payer_name',
           'registration_payment_amount',
           'registration_payment_recipient',
+          'registration_payment_tx_ref',
+          'registration_payment_sms',
           'registration_paid_at',
           'created_at'
         ]) &&
@@ -51,6 +64,8 @@ service cloud.firestore {
         (!('registration_payer_name' in data) || (data.registration_payer_name is string && data.registration_payer_name.size() >= 1 && data.registration_payer_name.size() <= 100)) &&
         (!('registration_payment_amount' in data) || (data.registration_payment_amount is number && data.registration_payment_amount == 4000)) &&
         (!('registration_payment_recipient' in data) || (data.registration_payment_recipient is string && data.registration_payment_recipient.size() == 8 && data.registration_payment_recipient.matches('^51134045$'))) &&
+        (!('registration_payment_tx_ref' in data) || (data.registration_payment_tx_ref is string && data.registration_payment_tx_ref.size() >= 1 && data.registration_payment_tx_ref.size() <= 64)) &&
+        (!('registration_payment_sms' in data) || isValidPaymentSms(data.registration_payment_sms)) &&
         (!('registration_paid_at' in data) || data.registration_paid_at is timestamp) &&
         data.created_at is timestamp;
     }
@@ -128,13 +143,16 @@ service cloud.firestore {
         incoming().created_at == request.time && (
           (
             incoming().registration_paid == false &&
-            !('registration_paid_at' in incoming())
+            !('registration_paid_at' in incoming()) &&
+            !('registration_payment_sms' in incoming())
           ) ||
           (
             incoming().registration_paid == true &&
             'registration_payer_name' in incoming() &&
             incoming().registration_payment_amount == 4000 &&
             incoming().registration_payment_recipient == '51134045' &&
+            'registration_payment_sms' in incoming() &&
+            isValidPaymentSms(incoming().registration_payment_sms) &&
             'registration_paid_at' in incoming() &&
             incoming().registration_paid_at == request.time
           )
@@ -156,6 +174,8 @@ service cloud.firestore {
             'registration_payer_name' in incoming() &&
             incoming().registration_payment_amount == 4000 &&
             incoming().registration_payment_recipient == '51134045' &&
+            'registration_payment_sms' in incoming() &&
+            isValidPaymentSms(incoming().registration_payment_sms) &&
             'registration_paid_at' in incoming() &&
             incoming().registration_paid_at == request.time &&
             incoming().diff(existing()).affectedKeys().hasOnly([
@@ -163,6 +183,8 @@ service cloud.firestore {
               'registration_payer_name',
               'registration_payment_amount',
               'registration_payment_recipient',
+              'registration_payment_tx_ref',
+              'registration_payment_sms',
               'registration_paid_at'
             ])
           )

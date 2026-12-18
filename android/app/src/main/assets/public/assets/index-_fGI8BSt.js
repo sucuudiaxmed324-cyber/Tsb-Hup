@@ -59477,7 +59477,9 @@ async function ensureUserProfileDoc(user, fallbackName) {
 			name: typeof data.name === "string" && data.name.trim() ? data.name : resolvedName,
 			email: typeof data.email === "string" && data.email.trim() ? data.email : resolvedEmail,
 			registration_paid: data.registration_paid === void 0 ? true : Boolean(data.registration_paid),
-			registration_payer_name: typeof data.registration_payer_name === "string" ? data.registration_payer_name : void 0
+			registration_payer_name: typeof data.registration_payer_name === "string" ? data.registration_payer_name : void 0,
+			registration_payment_tx_ref: typeof data.registration_payment_tx_ref === "string" ? data.registration_payment_tx_ref : void 0,
+			registration_payment_sms: typeof data.registration_payment_sms === "string" ? data.registration_payment_sms : void 0
 		};
 	} catch (error) {
 		if (isPermissionDeniedError(error)) handleFirestoreError(error, "write", path);
@@ -59487,15 +59489,19 @@ async function ensureUserProfileDoc(user, fallbackName) {
 async function fetchUserProfile(user) {
 	return ensureUserProfileDoc(user);
 }
-async function markRegistrationPaid(uid, payerName) {
+async function markRegistrationPaid(uid, payerName, proof) {
 	const path = `users/${uid}`;
 	const cleanName = payerName.trim().slice(0, 100) || "TSP User";
+	const cleanSms = proof.smsBody.trim().slice(0, 600);
+	const cleanTxRef = proof.txRef?.trim().slice(0, 64);
 	try {
 		await updateDoc(Ye(db, "users", uid), {
 			registration_paid: true,
 			registration_payer_name: cleanName,
 			registration_payment_amount: REGISTRATION_PAYMENT_AMOUNT,
 			registration_payment_recipient: REGISTRATION_PAYMENT_RECIPIENT,
+			registration_payment_sms: cleanSms,
+			...cleanTxRef ? { registration_payment_tx_ref: cleanTxRef } : {},
 			registration_paid_at: serverTimestamp()
 		});
 	} catch (error) {
@@ -59504,12 +59510,14 @@ async function markRegistrationPaid(uid, payerName) {
 	}
 }
 /**
-* Called ONLY after the 4000 SLSH payment SMS has been verified.
-* Creates the Firebase Auth user and saves the paid profile to Firestore atomically.
+* Called ONLY after the 4000 SLSH Cabdifaatax Axmed Cismaan (511...) payment SMS has been verified.
+* Creates the Firebase Auth user and saves the paid profile + SMS proof to Firestore atomically.
 */
-async function completeSignupWithVerifiedPayment(draft, payerName) {
+async function completeSignupWithVerifiedPayment(draft, payerName, proof) {
 	const cleanName = (payerName || draft.name).trim().slice(0, 100) || "TSP User";
 	const cleanEmail = draft.email.trim().slice(0, 160);
+	const cleanSms = proof.smsBody.trim().slice(0, 600);
+	const cleanTxRef = proof.txRef?.trim().slice(0, 64);
 	let user;
 	try {
 		user = (await createUserWithEmailAndPassword(auth, cleanEmail, draft.password)).user;
@@ -59532,10 +59540,12 @@ async function completeSignupWithVerifiedPayment(draft, payerName) {
 			registration_payer_name: cleanName,
 			registration_payment_amount: REGISTRATION_PAYMENT_AMOUNT,
 			registration_payment_recipient: REGISTRATION_PAYMENT_RECIPIENT,
+			registration_payment_sms: cleanSms,
+			...cleanTxRef ? { registration_payment_tx_ref: cleanTxRef } : {},
 			registration_paid_at: serverTimestamp(),
 			created_at: serverTimestamp()
 		});
-		else if (!snap.data().registration_paid) await markRegistrationPaid(user.uid, cleanName);
+		else if (!snap.data().registration_paid) await markRegistrationPaid(user.uid, cleanName, proof);
 	} catch (error) {
 		if (isPermissionDeniedError(error)) handleFirestoreError(error, "write", path);
 		throw error;
@@ -59547,7 +59557,9 @@ async function completeSignupWithVerifiedPayment(draft, payerName) {
 			name: cleanName,
 			email: cleanEmail,
 			registration_paid: true,
-			registration_payer_name: cleanName
+			registration_payer_name: cleanName,
+			registration_payment_sms: cleanSms,
+			registration_payment_tx_ref: cleanTxRef
 		}
 	};
 }
@@ -60656,11 +60668,10 @@ async function notifyTspActivity(title, body, tone = "info") {
 }
 // src/lib/ussd-sms-result.ts
 var FAIL_PATTERN_SOURCE = "\\b(fashil|fashilmay|khalad|khaldan|kuguma\\s*filna|kugu\\s*filna|ma\\s*filna|lama\\s*dirin|laguma\\s*dirin|ma\\s*suurtogalin|waa\\s*la\\s*joojiyay|failed|fail|insufficient|invalid|declined|unsuccessful|error|not\\s+enough|wrong\\s+pin)\\b";
-var OK_PATTERN_SOURCE = "\\b(guul|guulaystay|guuleystay|u\\s+dirtay|waad\\s+dirtay|waa\\s+la\\s+diray|la\\s+diray|wareejisay|wareejisey|baxday|successful|success|completed|transferred|sent)\\b";
-var PAYMENT_CONTEXT_SOURCE = "(51134045|4,?000|229|slsh|shilling|hadhaag|haraag|lacag|dirtay|diray|wareejis|edahab|zaad|somtel|telesom|evc|pin|binka|akoon|account|balance|transfer|insufficient|kuguma\\s*filna|ma\\s*filna|fashil|khalad)";
+var OK_PATTERN_SOURCE = "\\b(guul|guulaystay|guuleystay|u\\s+dirtay|waad\\s+dirtay|waa\\s+la\\s+diray|la\\s+diray|ku\\s+shubtay|wareejisay|wareejisey|baxday|successful|success|completed|transferred|sent)\\b";
+var REGISTRATION_OK_PATTERN_SOURCE = "ku\\s+shubtay[\\s\\S]*bank\\s*account[\\s\\S]*cabdifa+ta+x\\s+axmed\\s+cisma+n[\\s\\S]*511[0-9x*]{2,8}";
 var failRegex = new RegExp(FAIL_PATTERN_SOURCE, "i");
 var okRegex = new RegExp(OK_PATTERN_SOURCE, "i");
-var paymentContextRegex = new RegExp(PAYMENT_CONTEXT_SOURCE, "i");
 function classifyExchangeSmsReply(rawBody) {
 	const trimmed = rawBody.trim().slice(0, 500);
 	if (failRegex.test(trimmed)) return {
@@ -60682,17 +60693,24 @@ function classifyExchangeSmsReply(rawBody) {
 		tone: "info"
 	};
 }
+/**
+* Strictly validates ZAAD/telecom deposit confirmation SMS:
+* "[-[--ZAAD SHILLING--]-] Tixraac: ..., waxaad SLSH4000 ku shubtay Bank account:
+* CABDIFAATAX AXMED CISMAAN XASAN(511XXX45), hadhaagaagu waa ..."
+* Reference (Tixraac), time, and remaining balance can change;
+* recipient name (Cabdifaatax Axmed Cismaan), 511... phone, and 4000 amount are strictly required.
+*/
 function classifyRegistrationPaymentSms(rawBody) {
-	const trimmed = rawBody.trim().slice(0, 500);
+	const trimmed = rawBody.trim().slice(0, 600);
 	if (!trimmed) return {
 		status: "unrelated",
 		title: "Fariin Madhan",
 		body: "",
 		tone: "info"
 	};
-	const hasPaymentContext = paymentContextRegex.test(trimmed);
+	const looksLikeFinancialSms = /tixraac|zaad|edahab|slsh|shilling|hadhaag|haraag|bank\s*account|ku\s+shubtay|pin|binka|511[0-9x*]{2,8}/i.test(trimmed);
 	if (failRegex.test(trimmed)) {
-		if (!hasPaymentContext) return {
+		if (!looksLikeFinancialSms) return {
 			status: "unrelated",
 			title: "Fariin Kale",
 			body: trimmed,
@@ -60705,21 +60723,27 @@ function classifyRegistrationPaymentSms(rawBody) {
 			tone: "error"
 		};
 	}
-	if (okRegex.test(trimmed) && hasPaymentContext) return {
+	const hasKuShubtay = /ku\s+shubtay/i.test(trimmed);
+	const hasBankAccount = /bank\s*account/i.test(trimmed);
+	const hasCabdifaataxName = /cabdifa+ta+x\s+axmed\s+cisma+n(?:\s+xas+an)?/i.test(trimmed);
+	const has511Phone = /\b511[0-9x*]{2,8}\b/i.test(trimmed);
+	const hasAmount4000 = /(?:slsh\s*)?4,?000(?:\.00)?\b/i.test(trimmed);
+	if (hasKuShubtay && hasBankAccount && hasCabdifaataxName && has511Phone && hasAmount4000) return {
 		status: "success",
 		title: "Lacag-bixinta waa la xaqiijiyey",
 		body: trimmed,
+		txRef: trimmed.match(/tixraac\s*[:\-]?\s*([A-Za-z0-9-]{4,40})/i)?.[1],
 		tone: "success"
 	};
-	if (trimmed.includes("51134045") && /4,?000/.test(trimmed)) return {
-		status: "success",
-		title: "Lacag-bixinta waa la xaqiijiyey",
+	if (looksLikeFinancialSms) return {
+		status: "wrong_transfer",
+		title: "Fariintu ma waafaqsana shuruudda",
 		body: trimmed,
-		tone: "success"
+		tone: "warning"
 	};
 	return {
-		status: hasPaymentContext ? "unknown" : "unrelated",
-		title: "Fariinta Lacag-Bixinta",
+		status: "unrelated",
+		title: "Fariin Kale",
 		body: trimmed,
 		tone: "info"
 	};
@@ -60812,7 +60836,7 @@ var RegistrationPaymentScreen = ({ pendingSignup, existingUser, initialName, onC
 	const [dialedCode, setDialedCode] = import_react$1.useState(null);
 	const [feedbackError, setFeedbackError] = import_react$1.useState(null);
 	const [lastSmsBody, setLastSmsBody] = import_react$1.useState(null);
-	const [paymentVerifiedAwaitingSave, setPaymentVerifiedAwaitingSave] = import_react$1.useState(false);
+	const [verifiedProof, setVerifiedProof] = import_react$1.useState(null);
 	const [checkingInbox, setCheckingInbox] = import_react$1.useState(false);
 	const [sims, setSims] = import_react$1.useState([]);
 	const [simsLoading, setSimsLoading] = import_react$1.useState(false);
@@ -60866,7 +60890,7 @@ var RegistrationPaymentScreen = ({ pendingSignup, existingUser, initialName, onC
 		if (!selectedSimAccountId) return null;
 		return sims.find((s) => s.accountId === selectedSimAccountId)?.label ?? null;
 	}, [sims, selectedSimAccountId]);
-	const persistVerifiedAccount = import_react$1.useCallback(async () => {
+	const persistVerifiedAccount = import_react$1.useCallback(async (proofToSave) => {
 		if (completingRef.current) return;
 		completingRef.current = true;
 		setStatus("saving");
@@ -60874,20 +60898,22 @@ var RegistrationPaymentScreen = ({ pendingSignup, existingUser, initialName, onC
 		const finalName = payerName.trim() || pendingSignup?.name || initialName || existingUser?.displayName || "TSP User";
 		try {
 			if (pendingSignup) {
-				const { user, profile } = await completeSignupWithVerifiedPayment(pendingSignup, finalName);
-				notifyTspActivity("Lacag-bixinta waa la xaqiijiyey", "Akoonkaaga waa la abuuray, lacagta 4,000 SLSH waa la kaydiyey. Ku soo dhawoow TSP!", "success");
+				const { user, profile } = await completeSignupWithVerifiedPayment(pendingSignup, finalName, proofToSave);
+				notifyTspActivity("Lacag-bixinta waa la xaqiijiyey", "Akoonkaaga waa la abuuray, fariinta Cabdifaatax Axmed Cismaan (4,000 SLSH) waa la kaydiyey.", "success");
 				if (mountedRef.current) onCompleted(profile, user);
 				return;
 			}
 			if (existingUser) {
-				await markRegistrationPaid(existingUser.uid, finalName);
-				notifyTspActivity("Lacag-bixinta waa la xaqiijiyey", "Diiwaangelintaada 4,000 SLSH waa la kaydiyey. Ku soo dhawoow TSP!", "success");
+				await markRegistrationPaid(existingUser.uid, finalName, proofToSave);
+				notifyTspActivity("Lacag-bixinta waa la xaqiijiyey", "Fariinta lacag-bixinta Cabdifaatax Axmed Cismaan (4,000 SLSH) waa la kaydiyey.", "success");
 				if (mountedRef.current) onCompleted({
 					uid: existingUser.uid,
 					name: finalName,
 					email: existingUser.email || "",
 					registration_paid: true,
-					registration_payer_name: finalName
+					registration_payer_name: finalName,
+					registration_payment_sms: proofToSave.smsBody,
+					registration_payment_tx_ref: proofToSave.txRef
 				}, existingUser);
 			}
 		} catch (err) {
@@ -60904,15 +60930,15 @@ var RegistrationPaymentScreen = ({ pendingSignup, existingUser, initialName, onC
 		payerName,
 		pendingSignup
 	]);
-	const completePaymentFromSms = import_react$1.useCallback(async (smsBody) => {
+	const completePaymentFromSms = import_react$1.useCallback(async (proof) => {
 		if (completingRef.current) return;
 		stopSmsWatchers();
-		setLastSmsBody(smsBody);
-		setPaymentVerifiedAwaitingSave(true);
-		await persistVerifiedAccount();
+		setLastSmsBody(proof.smsBody);
+		setVerifiedProof(proof);
+		await persistVerifiedAccount(proof);
 	}, [persistVerifiedAccount, stopSmsWatchers]);
 	const handleCandidateSms = import_react$1.useCallback(async (body, msgId) => {
-		if (!body.trim() || completingRef.current || paymentVerifiedAwaitingSave) return "ignored";
+		if (!body.trim() || completingRef.current || verifiedProof) return "ignored";
 		if (msgId) {
 			if (seenIdsRef.current.has(msgId)) return "ignored";
 			seenIdsRef.current.add(msgId);
@@ -60920,7 +60946,10 @@ var RegistrationPaymentScreen = ({ pendingSignup, existingUser, initialName, onC
 		const classified = classifyRegistrationPaymentSms(body);
 		if (classified.status === "unrelated") return "ignored";
 		if (classified.status === "success") {
-			await completePaymentFromSms(classified.body);
+			await completePaymentFromSms({
+				smsBody: classified.body,
+				txRef: classified.txRef
+			});
 			return "handled";
 		}
 		if (classified.status === "failed") {
@@ -60933,15 +60962,18 @@ var RegistrationPaymentScreen = ({ pendingSignup, existingUser, initialName, onC
 			notifyTspActivity(classified.title, classified.body, "error");
 			return "handled";
 		}
-		if (mountedRef.current) setLastSmsBody(classified.body);
+		if (mountedRef.current) {
+			setLastSmsBody(classified.body);
+			setFeedbackError("Fariintan lama aqbalin: waa in fariinta lacag-bixintu ay leedahay \"ku shubtay Bank account: CABDIFAATAX AXMED CISMAAN\" (511...) iyo SLSH4000.");
+		}
 		return "ignored";
 	}, [
 		completePaymentFromSms,
-		paymentVerifiedAwaitingSave,
-		stopSmsWatchers
+		stopSmsWatchers,
+		verifiedProof
 	]);
 	const scanRecentInbox = import_react$1.useCallback(async () => {
-		if (!smsSupported || completingRef.current || paymentVerifiedAwaitingSave) return false;
+		if (!smsSupported || completingRef.current || verifiedProof) return false;
 		try {
 			const messages = (await SmsReaderNative.getInbox({ limit: 8 })).messages ?? [];
 			const sinceMs = Math.max(0, watchStartedAtRef.current - 5e3);
@@ -60959,8 +60991,8 @@ var RegistrationPaymentScreen = ({ pendingSignup, existingUser, initialName, onC
 		return false;
 	}, [
 		handleCandidateSms,
-		paymentVerifiedAwaitingSave,
-		smsSupported
+		smsSupported,
+		verifiedProof
 	]);
 	const startNativeWatchReply = import_react$1.useCallback(async () => {
 		if (!smsSupported) return;
@@ -60968,7 +61000,7 @@ var RegistrationPaymentScreen = ({ pendingSignup, existingUser, initialName, onC
 			await SmsReaderNative.watchReply({
 				timeoutMs: WATCH_TIMEOUT_MS,
 				failPattern: FAIL_PATTERN_SOURCE,
-				okPattern: OK_PATTERN_SOURCE,
+				okPattern: REGISTRATION_OK_PATTERN_SOURCE,
 				failTitle: "Lacag-bixintu ma fulin",
 				okTitle: "Lacag-bixinta waa la xaqiijiyey",
 				unknownTitle: "Fariinta Lacag-Bixinta"
@@ -61037,13 +61069,13 @@ var RegistrationPaymentScreen = ({ pendingSignup, existingUser, initialName, onC
 		if (!smsSupported || checkingInbox) return;
 		setCheckingInbox(true);
 		setFeedbackError(null);
-		if (!await scanRecentInbox() && mountedRef.current && !completingRef.current) setFeedbackError("Weli lama helin fariin SMS ah oo xaqiijinaysa dirista 4,000 SLSH. Haddii aad hadda dirtay, sug ilbiriqsiyo kadib mar kale taabo Hubi SMS-ka.");
+		if (!await scanRecentInbox() && mountedRef.current && !completingRef.current) setFeedbackError("Weli lama helin fariinta ZAAD ee \"ku shubtay Bank account: CABDIFAATAX AXMED CISMAAN\" (511...) iyo SLSH4000. Haddii aad hadda dirtay, sug ilbiriqsiyo kadib mar kale taabo Hubi SMS-ka Hadda.");
 		if (mountedRef.current) setCheckingInbox(false);
 	};
 	const triggerPaymentDial = async (e) => {
 		if (e) e.preventDefault();
-		if (paymentVerifiedAwaitingSave) {
-			await persistVerifiedAccount();
+		if (verifiedProof) {
+			await persistVerifiedAccount(verifiedProof);
 			return;
 		}
 		setFeedbackError(null);
@@ -61130,9 +61162,14 @@ var RegistrationPaymentScreen = ({ pendingSignup, existingUser, initialName, onC
 									/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "4,000 SLSH" }),
 									")."
 								] }),
-								/* @__PURE__ */ import_jsx_runtime.jsx("p", {
+								/* @__PURE__ */ import_jsx_runtime.jsxs("p", {
 									className: "text-[var(--tsp-text-muted)]",
-									children: "Marka lacagtu baxdo ee SMS-ku yimaaddo, app-ku si toos ah ayuu akoonkaaga ugu kaydinayaa Database-ka una furayaa dashboard-ka."
+									children: [
+										"App-ku wuxuu kaliya ku fasaxayaa marka fariinta ZAAD ee",
+										" ",
+										/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "CABDIFAATAX AXMED CISMAAN (511...) — SLSH4000" }),
+										" ay soo dhacdo, fariintaasna si toos ah ayaa loogu kaydinayaa Database-ka."
+									]
 								})
 							]
 						})]
@@ -61153,7 +61190,7 @@ var RegistrationPaymentScreen = ({ pendingSignup, existingUser, initialName, onC
 							onChange: (e) => setPayerName(e.target.value),
 							placeholder: "Geli magacaaga oo buuxa",
 							className: "tsp-input",
-							disabled: status === "saving" || paymentVerifiedAwaitingSave
+							disabled: status === "saving" || Boolean(verifiedProof)
 						})] }),
 						/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 							className: "mb-1.5 flex items-center justify-between",
@@ -61191,7 +61228,7 @@ var RegistrationPaymentScreen = ({ pendingSignup, existingUser, initialName, onC
 							"aria-readonly": "true",
 							className: "tsp-input cursor-not-allowed font-mono font-bold tabular-nums opacity-90"
 						})] }),
-						androidNative && !paymentVerifiedAwaitingSave && /* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+						androidNative && !verifiedProof && /* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
 							className: "mb-1.5 block text-sm font-bold",
 							children: "SIM Card"
 						}), /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
@@ -61212,19 +61249,19 @@ var RegistrationPaymentScreen = ({ pendingSignup, existingUser, initialName, onC
 								children: "Beddel"
 							})]
 						})] }),
-						paymentVerifiedAwaitingSave && status === "error" && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						verifiedProof && status === "error" && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 							className: "flex items-start gap-2.5 rounded-xl border border-[#12A150]/40 bg-[#12A150]/10 px-3.5 py-3 text-xs font-medium text-[#12A150]",
-							children: [/* @__PURE__ */ import_jsx_runtime.jsx(CircleCheck, { className: "mt-0.5 h-4 w-4 shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Lacag-bixintaada 4,000 SLSH waa la xaqiijiyey! Kaliya taabo badhanka hoose marka internet-ku diyaar yahay si akoonka loo kaydiyo." })]
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx(CircleCheck, { className: "mt-0.5 h-4 w-4 shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Fariinta lacag-bixinta Cabdifaatax Axmed Cismaan (4,000 SLSH) waa la xaqiijiyey! Taabo badhanka hoose marka internet-ku diyaar yahay si xogta loo kaydiyo." })]
 						}),
 						feedbackError && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 							className: "flex items-start gap-2.5 rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3.5 py-3 text-sm text-[#E53935]",
 							children: [/* @__PURE__ */ import_jsx_runtime.jsx(CircleAlert, { className: "mt-0.5 h-4 w-4 shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: feedbackError })]
 						}),
-						lastSmsBody && status === "failed" && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						lastSmsBody && status !== "saving" && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 							className: "rounded-xl border border-[#E53935]/30 bg-[var(--tsp-surface-subtle)] p-3 text-xs",
 							children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
 								className: "font-bold text-[#E53935]",
-								children: "Fariinta SMS-ka ee soo noqotay:"
+								children: "Fariinta SMS-ka ee la arkay:"
 							}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
 								className: "mt-1 whitespace-pre-wrap text-[var(--tsp-text)]",
 								children: lastSmsBody
@@ -61234,11 +61271,11 @@ var RegistrationPaymentScreen = ({ pendingSignup, existingUser, initialName, onC
 							type: "submit",
 							disabled: status === "saving",
 							className: "tsp-btn-primary flex w-full items-center justify-center gap-2 px-5 text-sm uppercase",
-							children: [status === "saving" ? /* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, { className: "h-4 w-4 animate-spin" }) : paymentVerifiedAwaitingSave ? /* @__PURE__ */ import_jsx_runtime.jsx(RefreshCw, { className: "h-4 w-4" }) : /* @__PURE__ */ import_jsx_runtime.jsx(PhoneCall, { className: "h-4 w-4" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: status === "saving" ? "AKOONKA WAA LA KAYDINAYAA..." : paymentVerifiedAwaitingSave ? "DHAMEYSTIR KAYDINTA AKOONKA" : "SEND MONEY" })]
+							children: [status === "saving" ? /* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, { className: "h-4 w-4 animate-spin" }) : verifiedProof ? /* @__PURE__ */ import_jsx_runtime.jsx(RefreshCw, { className: "h-4 w-4" }) : /* @__PURE__ */ import_jsx_runtime.jsx(PhoneCall, { className: "h-4 w-4" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: status === "saving" ? "AKOONKA WAA LA KAYDINAYAA..." : verifiedProof ? "DHAMEYSTIR KAYDINTA AKOONKA" : "SEND MONEY" })]
 						})
 					]
 				}),
-				dialedCode && !paymentVerifiedAwaitingSave && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+				dialedCode && !verifiedProof && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 					className: "mt-5 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-4",
 					children: [
 						/* @__PURE__ */ import_jsx_runtime.jsx("div", {
@@ -61251,7 +61288,7 @@ var RegistrationPaymentScreen = ({ pendingSignup, existingUser, initialName, onC
 						}),
 						status === "watching" && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
 							className: "mt-3 flex items-center gap-2 rounded-xl border border-[#063CA4]/25 bg-[var(--tsp-card)] px-3 py-2.5 text-xs font-medium text-[#063CA4] dark:border-[#12C9F3]/30 dark:text-[#12C9F3]",
-							children: smsSupported ? /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, { className: "h-4 w-4 shrink-0 animate-spin" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Marka aad PIN-ka geliso, app-ku si toos ah ayuu u fiirinayaa SMS-ka si uu u hubiyo lacag-bixinta..." })] }) : /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ import_jsx_runtime.jsx(Info, { className: "h-4 w-4 shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Web browser-ku ma akhriyi karo SMS-ka. Fadlan ka fur TSP Android APK-ga si uu si toos ah u hubiyo fariinta lacag-bixinta." })] })
+							children: smsSupported ? /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, { className: "h-4 w-4 shrink-0 animate-spin" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Marka aad PIN-ka geliso, app-ku si toos ah ayuu u sugayaa fariinta CABDIFAATAX AXMED CISMAAN (511...) / SLSH4000..." })] }) : /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ import_jsx_runtime.jsx(Info, { className: "h-4 w-4 shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Web browser-ku ma akhriyi karo SMS-ka. Fadlan ka fur TSP Android APK-ga si uu si toos ah u hubiyo fariinta lacag-bixinta." })] })
 						}),
 						/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 							className: "mt-3 flex flex-col gap-2 sm:flex-row",

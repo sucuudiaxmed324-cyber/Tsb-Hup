@@ -43,6 +43,18 @@
           "pattern": "^51134045$",
           "description": "Locked recipient number for registration payment."
         },
+        "registration_payment_tx_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Transaction reference (Tixraac) extracted from confirmed payment SMS."
+        },
+        "registration_payment_sms": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 600,
+          "description": "Verified ZAAD/telecom confirmation SMS proving 4000 SLSH transfer to Cabdifaatax Axmed Cismaan Xasan (511...)."
+        },
         "registration_paid_at": {
           "type": "string",
           "format": "date-time",

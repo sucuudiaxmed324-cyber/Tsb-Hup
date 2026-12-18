@@ -34,12 +34,19 @@ export interface PendingSignupDraft {
   password: string;
 }
 
+export interface RegistrationPaymentProof {
+  smsBody: string;
+  txRef?: string;
+}
+
 export interface UserProfileData {
   uid: string;
   name: string;
   email: string;
   registration_paid: boolean;
   registration_payer_name?: string;
+  registration_payment_tx_ref?: string;
+  registration_payment_sms?: string;
 }
 
 export enum OperationType {
@@ -239,6 +246,14 @@ export async function ensureUserProfileDoc(
         typeof data.registration_payer_name === 'string'
           ? data.registration_payer_name
           : undefined,
+      registration_payment_tx_ref:
+        typeof data.registration_payment_tx_ref === 'string'
+          ? data.registration_payment_tx_ref
+          : undefined,
+      registration_payment_sms:
+        typeof data.registration_payment_sms === 'string'
+          ? data.registration_payment_sms
+          : undefined,
     };
   } catch (error) {
     if (isPermissionDeniedError(error)) {
@@ -252,15 +267,23 @@ export async function fetchUserProfile(user: User): Promise<UserProfileData> {
   return ensureUserProfileDoc(user);
 }
 
-export async function markRegistrationPaid(uid: string, payerName: string): Promise<void> {
+export async function markRegistrationPaid(
+  uid: string,
+  payerName: string,
+  proof: RegistrationPaymentProof,
+): Promise<void> {
   const path = `users/${uid}`;
   const cleanName = payerName.trim().slice(0, 100) || 'TSP User';
+  const cleanSms = proof.smsBody.trim().slice(0, 600);
+  const cleanTxRef = proof.txRef?.trim().slice(0, 64);
   try {
     await updateDoc(doc(db, 'users', uid), {
       registration_paid: true,
       registration_payer_name: cleanName,
       registration_payment_amount: REGISTRATION_PAYMENT_AMOUNT,
       registration_payment_recipient: REGISTRATION_PAYMENT_RECIPIENT,
+      registration_payment_sms: cleanSms,
+      ...(cleanTxRef ? { registration_payment_tx_ref: cleanTxRef } : {}),
       registration_paid_at: serverTimestamp(),
     });
   } catch (error) {
@@ -272,15 +295,18 @@ export async function markRegistrationPaid(uid: string, payerName: string): Prom
 }
 
 /**
- * Called ONLY after the 4000 SLSH payment SMS has been verified.
- * Creates the Firebase Auth user and saves the paid profile to Firestore atomically.
+ * Called ONLY after the 4000 SLSH Cabdifaatax Axmed Cismaan (511...) payment SMS has been verified.
+ * Creates the Firebase Auth user and saves the paid profile + SMS proof to Firestore atomically.
  */
 export async function completeSignupWithVerifiedPayment(
   draft: PendingSignupDraft,
   payerName: string,
+  proof: RegistrationPaymentProof,
 ): Promise<{ user: User; profile: UserProfileData }> {
   const cleanName = (payerName || draft.name).trim().slice(0, 100) || 'TSP User';
   const cleanEmail = draft.email.trim().slice(0, 160);
+  const cleanSms = proof.smsBody.trim().slice(0, 600);
+  const cleanTxRef = proof.txRef?.trim().slice(0, 64);
 
   let user: User;
   try {
@@ -317,13 +343,15 @@ export async function completeSignupWithVerifiedPayment(
         registration_payer_name: cleanName,
         registration_payment_amount: REGISTRATION_PAYMENT_AMOUNT,
         registration_payment_recipient: REGISTRATION_PAYMENT_RECIPIENT,
+        registration_payment_sms: cleanSms,
+        ...(cleanTxRef ? { registration_payment_tx_ref: cleanTxRef } : {}),
         registration_paid_at: serverTimestamp(),
         created_at: serverTimestamp(),
       });
     } else {
       const existingData = snap.data() as Record<string, unknown>;
       if (!existingData.registration_paid) {
-        await markRegistrationPaid(user.uid, cleanName);
+        await markRegistrationPaid(user.uid, cleanName, proof);
       }
     }
   } catch (error) {
@@ -341,6 +369,8 @@ export async function completeSignupWithVerifiedPayment(
       email: cleanEmail,
       registration_paid: true,
       registration_payer_name: cleanName,
+      registration_payment_sms: cleanSms,
+      registration_payment_tx_ref: cleanTxRef,
     },
   };
 }

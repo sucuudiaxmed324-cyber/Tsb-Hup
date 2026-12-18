@@ -20,6 +20,7 @@ import {
   REGISTRATION_PAYMENT_AMOUNT,
   REGISTRATION_PAYMENT_RECIPIENT,
   type PendingSignupDraft,
+  type RegistrationPaymentProof,
   type UserProfileData,
 } from '../lib/firebase';
 import {
@@ -38,7 +39,7 @@ import {
 import {
   classifyRegistrationPaymentSms,
   FAIL_PATTERN_SOURCE,
-  OK_PATTERN_SOURCE,
+  REGISTRATION_OK_PATTERN_SOURCE,
 } from '../lib/ussd-sms-result';
 import { SimPickerModal } from './SimPickerModal';
 import { TspLogo } from './TspLogo';
@@ -73,7 +74,7 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
   const [dialedCode, setDialedCode] = useState<string | null>(null);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [lastSmsBody, setLastSmsBody] = useState<string | null>(null);
-  const [paymentVerifiedAwaitingSave, setPaymentVerifiedAwaitingSave] = useState(false);
+  const [verifiedProof, setVerifiedProof] = useState<RegistrationPaymentProof | null>(null);
   const [checkingInbox, setCheckingInbox] = useState(false);
 
   // Android SIM picker state
@@ -145,76 +146,85 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
     return sims.find((s) => s.accountId === selectedSimAccountId)?.label ?? null;
   }, [sims, selectedSimAccountId]);
 
-  const persistVerifiedAccount = useCallback(async () => {
-    if (completingRef.current) return;
-    completingRef.current = true;
-    setStatus('saving');
-    setFeedbackError(null);
+  const persistVerifiedAccount = useCallback(
+    async (proofToSave: RegistrationPaymentProof) => {
+      if (completingRef.current) return;
+      completingRef.current = true;
+      setStatus('saving');
+      setFeedbackError(null);
 
-    const finalName =
-      payerName.trim() ||
-      pendingSignup?.name ||
-      initialName ||
-      existingUser?.displayName ||
-      'TSP User';
+      const finalName =
+        payerName.trim() ||
+        pendingSignup?.name ||
+        initialName ||
+        existingUser?.displayName ||
+        'TSP User';
 
-    try {
-      if (pendingSignup) {
-        const { user, profile } = await completeSignupWithVerifiedPayment(pendingSignup, finalName);
-        void notifyTspActivity(
-          'Lacag-bixinta waa la xaqiijiyey',
-          'Akoonkaaga waa la abuuray, lacagta 4,000 SLSH waa la kaydiyey. Ku soo dhawoow TSP!',
-          'success',
-        );
-        if (mountedRef.current) {
-          onCompleted(profile, user);
-        }
-        return;
-      }
-
-      if (existingUser) {
-        await markRegistrationPaid(existingUser.uid, finalName);
-        void notifyTspActivity(
-          'Lacag-bixinta waa la xaqiijiyey',
-          'Diiwaangelintaada 4,000 SLSH waa la kaydiyey. Ku soo dhawoow TSP!',
-          'success',
-        );
-        if (mountedRef.current) {
-          onCompleted(
-            {
-              uid: existingUser.uid,
-              name: finalName,
-              email: existingUser.email || '',
-              registration_paid: true,
-              registration_payer_name: finalName,
-            },
-            existingUser,
+      try {
+        if (pendingSignup) {
+          const { user, profile } = await completeSignupWithVerifiedPayment(
+            pendingSignup,
+            finalName,
+            proofToSave,
           );
+          void notifyTspActivity(
+            'Lacag-bixinta waa la xaqiijiyey',
+            'Akoonkaaga waa la abuuray, fariinta Cabdifaatax Axmed Cismaan (4,000 SLSH) waa la kaydiyey.',
+            'success',
+          );
+          if (mountedRef.current) {
+            onCompleted(profile, user);
+          }
+          return;
+        }
+
+        if (existingUser) {
+          await markRegistrationPaid(existingUser.uid, finalName, proofToSave);
+          void notifyTspActivity(
+            'Lacag-bixinta waa la xaqiijiyey',
+            'Fariinta lacag-bixinta Cabdifaatax Axmed Cismaan (4,000 SLSH) waa la kaydiyey.',
+            'success',
+          );
+          if (mountedRef.current) {
+            onCompleted(
+              {
+                uid: existingUser.uid,
+                name: finalName,
+                email: existingUser.email || '',
+                registration_paid: true,
+                registration_payer_name: finalName,
+                registration_payment_sms: proofToSave.smsBody,
+                registration_payment_tx_ref: proofToSave.txRef,
+              },
+              existingUser,
+            );
+          }
+        }
+      } catch (err) {
+        completingRef.current = false;
+        if (mountedRef.current) {
+          setStatus('error');
+          setFeedbackError(formatAuthError(err));
         }
       }
-    } catch (err) {
-      completingRef.current = false;
-      if (mountedRef.current) {
-        setStatus('error');
-        setFeedbackError(formatAuthError(err));
-      }
-    }
-  }, [existingUser, initialName, onCompleted, payerName, pendingSignup]);
+    },
+    [existingUser, initialName, onCompleted, payerName, pendingSignup],
+  );
 
   const completePaymentFromSms = useCallback(
-    async (smsBody: string) => {
+    async (proof: RegistrationPaymentProof) => {
       if (completingRef.current) return;
       stopSmsWatchers();
-      setLastSmsBody(smsBody);
-      setPaymentVerifiedAwaitingSave(true);
-      await persistVerifiedAccount();
+      setLastSmsBody(proof.smsBody);
+      setVerifiedProof(proof);
+      await persistVerifiedAccount(proof);
     },
     [persistVerifiedAccount, stopSmsWatchers],
   );
 
   const handleCandidateSms = useCallback(
     async (body: string, msgId?: string): Promise<'handled' | 'ignored'> => {
-      if (!body.trim() || completingRef.current || paymentVerifiedAwaitingSave) return 'ignored';
+      if (!body.trim() || completingRef.current || verifiedProof) return 'ignored';
       if (msgId) {
         if (seenIdsRef.current.has(msgId)) return 'ignored';
         seenIdsRef.current.add(msgId);
@@ -226,7 +236,10 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
       }
 
       if (classified.status === 'success') {
-        await completePaymentFromSms(classified.body);
+        await completePaymentFromSms({
+          smsBody: classified.body,
+          txRef: classified.txRef,
+        });
         return 'handled';
       }
 
@@ -243,16 +256,20 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
         return 'handled';
       }
 
+      // Received another financial SMS that is NOT a 4,000 SLSH deposit to Cabdifaatax Axmed Cismaan (511...)
       if (mountedRef.current) {
         setLastSmsBody(classified.body);
+        setFeedbackError(
+          'Fariintan lama aqbalin: waa in fariinta lacag-bixintu ay leedahay "ku shubtay Bank account: CABDIFAATAX AXMED CISMAAN" (511...) iyo SLSH4000.',
+        );
       }
       return 'ignored';
     },
-    [completePaymentFromSms, paymentVerifiedAwaitingSave, stopSmsWatchers],
+    [completePaymentFromSms, stopSmsWatchers, verifiedProof],
   );
 
   const scanRecentInbox = useCallback(async (): Promise<boolean> => {
-    if (!smsSupported || completingRef.current || paymentVerifiedAwaitingSave) return false;
+    if (!smsSupported || completingRef.current || verifiedProof) return false;
     try {
       const res = await SmsReaderNative.getInbox({ limit: 8 });
       const messages = res.messages ?? [];
@@ -280,7 +297,7 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
       // Ignore transient inbox read errors during background return
     }
     return false;
-  }, [handleCandidateSms, paymentVerifiedAwaitingSave, smsSupported]);
+  }, [handleCandidateSms, smsSupported, verifiedProof]);
 
   const startNativeWatchReply = useCallback(async () => {
     if (!smsSupported) return;
@@ -288,7 +305,7 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
       await SmsReaderNative.watchReply({
         timeoutMs: WATCH_TIMEOUT_MS,
         failPattern: FAIL_PATTERN_SOURCE,
-        okPattern: OK_PATTERN_SOURCE,
+        okPattern: REGISTRATION_OK_PATTERN_SOURCE,
         failTitle: 'Lacag-bixintu ma fulin',
         okTitle: 'Lacag-bixinta waa la xaqiijiyey',
         unknownTitle: 'Fariinta Lacag-Bixinta',
@@ -372,7 +389,7 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
     const handled = await scanRecentInbox();
     if (!handled && mountedRef.current && !completingRef.current) {
       setFeedbackError(
-        'Weli lama helin fariin SMS ah oo xaqiijinaysa dirista 4,000 SLSH. Haddii aad hadda dirtay, sug ilbiriqsiyo kadib mar kale taabo Hubi SMS-ka.',
+        'Weli lama helin fariinta ZAAD ee "ku shubtay Bank account: CABDIFAATAX AXMED CISMAAN" (511...) iyo SLSH4000. Haddii aad hadda dirtay, sug ilbiriqsiyo kadib mar kale taabo Hubi SMS-ka Hadda.',
       );
     }
     if (mountedRef.current) {
@@ -382,8 +399,8 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
 
   const triggerPaymentDial = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (paymentVerifiedAwaitingSave) {
-      await persistVerifiedAccount();
+    if (verifiedProof) {
+      await persistVerifiedAccount(verifiedProof);
       return;
     }
 
@@ -461,8 +478,9 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
                 kadib sidaas ku soo dir lacagta (<strong>4,000 SLSH</strong>).
               </p>
               <p className="text-[var(--tsp-text-muted)]">
-                Marka lacagtu baxdo ee SMS-ku yimaaddo, app-ku si toos ah ayuu akoonkaaga ugu
-                kaydinayaa Database-ka una furayaa dashboard-ka.
+                App-ku wuxuu kaliya ku fasaxayaa marka fariinta ZAAD ee{' '}
+                <strong>CABDIFAATAX AXMED CISMAAN (511...) — SLSH4000</strong> ay soo dhacdo,
+                fariintaasna si toos ah ayaa loogu kaydinayaa Database-ka.
               </p>
             </div>
           </div>
@@ -480,7 +498,7 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
               onChange={(e) => setPayerName(e.target.value)}
               placeholder="Geli magacaaga oo buuxa"
               className="tsp-input"
-              disabled={status === 'saving' || paymentVerifiedAwaitingSave}
+              disabled={status === 'saving' || Boolean(verifiedProof)}
             />
           </div>
 
@@ -524,7 +542,7 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
             />
           </div>
 
-          {androidNative && !paymentVerifiedAwaitingSave && (
+          {androidNative && !verifiedProof && (
             <div>
               <div className="mb-1.5 block text-sm font-bold">SIM Card</div>
               <button
@@ -550,12 +568,12 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
             </div>
           )}
 
-          {paymentVerifiedAwaitingSave && status === 'error' && (
+          {verifiedProof && status === 'error' && (
             <div className="flex items-start gap-2.5 rounded-xl border border-[#12A150]/40 bg-[#12A150]/10 px-3.5 py-3 text-xs font-medium text-[#12A150]">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
-                Lacag-bixintaada 4,000 SLSH waa la xaqiijiyey! Kaliya taabo badhanka hoose marka
-                internet-ku diyaar yahay si akoonka loo kaydiyo.
+                Fariinta lacag-bixinta Cabdifaatax Axmed Cismaan (4,000 SLSH) waa la xaqiijiyey!
+                Taabo badhanka hoose marka internet-ku diyaar yahay si xogta loo kaydiyo.
               </span>
             </div>
           )}
@@ -567,9 +585,9 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
             </div>
           )}
 
-          {lastSmsBody && status === 'failed' && (
+          {lastSmsBody && status !== 'saving' && (
             <div className="rounded-xl border border-[#E53935]/30 bg-[var(--tsp-surface-subtle)] p-3 text-xs">
-              <div className="font-bold text-[#E53935]">Fariinta SMS-ka ee soo noqotay:</div>
+              <div className="font-bold text-[#E53935]">Fariinta SMS-ka ee la arkay:</div>
               <div className="mt-1 whitespace-pre-wrap text-[var(--tsp-text)]">{lastSmsBody}</div>
             </div>
           )}
@@ -581,7 +599,7 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
           >
             {status === 'saving' ? (
               <Loader2 className="h-4 w-4 animate-spin" />
-            ) : paymentVerifiedAwaitingSave ? (
+            ) : verifiedProof ? (
               <RefreshCw className="h-4 w-4" />
             ) : (
               <PhoneCall className="h-4 w-4" />
@@ -589,14 +607,14 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
             <span>
               {status === 'saving'
                 ? 'AKOONKA WAA LA KAYDINAYAA...'
-                : paymentVerifiedAwaitingSave
+                : verifiedProof
                   ? 'DHAMEYSTIR KAYDINTA AKOONKA'
                   : 'SEND MONEY'}
             </span>
           </button>
         </form>
 
-        {dialedCode && !paymentVerifiedAwaitingSave && (
+        {dialedCode && !verifiedProof && (
           <div className="mt-5 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-4">
             <div className="text-xs text-[var(--tsp-text-muted)]">Generated USSD Code</div>
             <div className="mt-1 font-mono text-lg font-bold tabular-nums break-all">
@@ -609,8 +627,8 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
                   <>
                     <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
                     <span>
-                      Marka aad PIN-ka geliso, app-ku si toos ah ayuu u fiirinayaa SMS-ka si uu u
-                      hubiyo lacag-bixinta...
+                      Marka aad PIN-ka geliso, app-ku si toos ah ayuu u sugayaa fariinta
+                      CABDIFAATAX AXMED CISMAAN (511...) / SLSH4000...
                     </span>
                   </>
                 ) : (

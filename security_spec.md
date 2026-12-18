@@ -11,5 +11,6 @@
    - `exchange_amounts.amount` and `send_money_amounts.amount` must be positive finite numbers `> 0` and `<= 1000000000`.
    - `send_money_amounts.currency` must strictly be `'USD'` or `'SLSH'`.
 6. **Path Variable Hardening**: Every single-document operation (`get`, `create`, `update`, `delete`) enforces `isValidId(docId)` (`1–128` chars, `^[a-zA-Z0-9_-]+$`).
-7. **One-Time Registration Payment Integrity**: Newly created `/users/{userId}` profiles require `registration_paid: bool`. Transitioning `registration_paid` from `false` to `true` requires `registration_payment_amount == 4000`, `registration_payment_recipient == '51134045'`, `registration_paid_at == request.time`, and terminal locking so `registration_paid: true` can never be reverted.
+7. **One-Time Registration Payment Integrity**: Newly created `/users/{userId}` profiles require `registration_paid: bool`. Marking `registration_paid: true` requires `registration_payment_amount == 4000`, `registration_payment_recipient == '51134045'`, `registration_payment_sms` proving transfer (`ku shubtay`, `bank account`, `Cabdifaatax Axmed Cismaan`, `511...`, `4000`), `registration_paid_at == request.time`, and terminal locking so `registration_paid: true` can never be reverted.
+
 
