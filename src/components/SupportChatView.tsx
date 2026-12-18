@@ -11,6 +11,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import {
+  formatAuthError,
   markSupportThreadRead,
   sendSupportAudioMessage,
   sendSupportTextMessage,
@@ -219,7 +220,7 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
       },
       (err) => {
         setLoading(false);
-        setChatError(err.message);
+        setChatError(formatAuthError(err));
       },
     );
     return () => unsub();
@@ -289,7 +290,7 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
       });
       setTextInput('');
     } catch (err) {
-      setChatError(err instanceof Error ? err.message : 'Dirista fariintu way fashilantay.');
+      setChatError(formatAuthError(err));
     } finally {
       setSending(false);
     }
@@ -389,9 +390,7 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
               audioDurationSec: duration,
             });
           } catch (err) {
-            setChatError(
-              err instanceof Error ? err.message : 'Dirista fariinta codku way fashilantay.',
-            );
+            setChatError(formatAuthError(err));
           } finally {
             setSending(false);
           }

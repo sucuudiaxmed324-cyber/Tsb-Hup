@@ -95,20 +95,30 @@
         },
         "registration_verification_method": {
           "type": "string",
-          "enum": ["sms", "screenshot", "admin_manual"],
-          "description": "How registration payment was confirmed (automatic SMS, screenshot scan fallback, or admin manual approval)."
+          "enum": ["sms", "screenshot", "sms_and_screenshot", "admin_manual"],
+          "description": "How registration payment was confirmed (mandatory screenshot scan, combined SMS + screenshot scan, or admin manual approval)."
         },
         "registration_payment_screenshot": {
           "type": "string",
           "minLength": 50,
           "maxLength": 350000,
           "pattern": "^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$",
-          "description": "Compressed screenshot image uploaded by user when SMS did not arrive automatically."
+          "description": "Compressed screenshot image uploaded by user proving registration payment for Admin review."
         },
         "registration_paid_at": {
           "type": "string",
           "format": "date-time",
           "description": "Server timestamp when registration payment was confirmed."
+        },
+        "payment_review_status": {
+          "type": "string",
+          "enum": ["pending", "verified", "rejected"],
+          "description": "Admin manual review status for payment screenshot ('pending' unreviewed, 'verified' checked & approved, 'rejected' denied)."
+        },
+        "payment_reviewed_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when Admin last reviewed the payment screenshot."
         },
         "device_model": {
           "type": "string",

@@ -11,7 +11,13 @@ export type SendMoneyCurrency = 'USD' | 'SLSH';
 
 export type CatalogSource = 'global' | 'personal';
 
-export type RegistrationVerificationMethod = 'sms' | 'screenshot' | 'admin_manual';
+export type RegistrationVerificationMethod =
+  | 'sms'
+  | 'screenshot'
+  | 'sms_and_screenshot'
+  | 'admin_manual';
+
+export type PaymentReviewStatus = 'pending' | 'verified' | 'rejected';
 
 export interface MoneyChanger {
   id: string;
@@ -118,6 +124,8 @@ export interface AdminUserRow {
   registration_verification_method?: RegistrationVerificationMethod;
   registration_payment_screenshot?: string;
   registration_paid_at?: string;
+  payment_review_status?: PaymentReviewStatus;
+  payment_reviewed_at?: string;
   is_blocked: boolean;
   blocked_reason?: string;
   device_model?: string;

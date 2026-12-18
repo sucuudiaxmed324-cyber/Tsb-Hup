@@ -108,7 +108,11 @@ service cloud.firestore {
           'registration_payment_recipient',
           'registration_payment_tx_ref',
           'registration_payment_sms',
+          'registration_verification_method',
+          'registration_payment_screenshot',
           'registration_paid_at',
+          'payment_review_status',
+          'payment_reviewed_at',
           'device_model',
           'device_platform',
           'device_os',
@@ -136,7 +140,11 @@ service cloud.firestore {
         (!('registration_payment_recipient' in data) || (data.registration_payment_recipient is string && data.registration_payment_recipient.size() == 8 && data.registration_payment_recipient.matches('^51134045$'))) &&
         (!('registration_payment_tx_ref' in data) || (data.registration_payment_tx_ref is string && data.registration_payment_tx_ref.size() >= 1 && data.registration_payment_tx_ref.size() <= 64)) &&
         (!('registration_payment_sms' in data) || isValidPaymentSmsBase(data.registration_payment_sms)) &&
+        (!('registration_verification_method' in data) || (data.registration_verification_method is string && data.registration_verification_method in ['sms', 'screenshot', 'sms_and_screenshot', 'admin_manual'])) &&
+        (!('registration_payment_screenshot' in data) || (data.registration_payment_screenshot is string && data.registration_payment_screenshot.size() >= 50 && data.registration_payment_screenshot.size() <= 350000 && data.registration_payment_screenshot.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$'))) &&
         (!('registration_paid_at' in data) || data.registration_paid_at is timestamp) &&
+        (!('payment_review_status' in data) || (data.payment_review_status is string && data.payment_review_status in ['pending', 'verified', 'rejected'])) &&
+        (!('payment_reviewed_at' in data) || data.payment_reviewed_at is timestamp) &&
         (!('device_model' in data) || (data.device_model is string && data.device_model.size() >= 1 && data.device_model.size() <= 120)) &&
         (!('device_platform' in data) || (data.device_platform is string && data.device_platform.size() >= 1 && data.device_platform.size() <= 40)) &&
         (!('device_os' in data) || (data.device_os is string && data.device_os.size() >= 1 && data.device_os.size() <= 60)) &&
@@ -304,6 +312,97 @@ service cloud.firestore {
         data.created_at is timestamp;
     }
 
+    function isValidSupportThread(data, threadId) {
+      return data.keys().hasAll([
+          'user_uid',
+          'user_name',
+          'user_email',
+          'last_message',
+          'last_sender_role',
+          'unread_by_admin',
+          'unread_by_user',
+          'updated_at',
+          'created_at'
+        ]) &&
+        data.keys().hasOnly([
+          'user_uid',
+          'user_name',
+          'user_email',
+          'last_message',
+          'last_sender_role',
+          'unread_by_admin',
+          'unread_by_user',
+          'updated_at',
+          'created_at'
+        ]) &&
+        data.user_uid is string &&
+        data.user_uid.size() >= 1 &&
+        data.user_uid.size() <= 128 &&
+        data.user_uid == threadId &&
+        data.user_name is string &&
+        data.user_name.size() >= 1 &&
+        data.user_name.size() <= 100 &&
+        data.user_email is string &&
+        data.user_email.size() >= 3 &&
+        data.user_email.size() <= 160 &&
+        data.last_message is string &&
+        data.last_message.size() >= 1 &&
+        data.last_message.size() <= 300 &&
+        data.last_sender_role is string &&
+        data.last_sender_role in ['user', 'admin'] &&
+        data.unread_by_admin is bool &&
+        data.unread_by_user is bool &&
+        data.updated_at is timestamp &&
+        data.created_at is timestamp;
+    }
+
+    function isValidSupportMessage(data) {
+      return data.keys().hasAll(['sender_uid', 'sender_name', 'sender_role', 'kind', 'created_at']) &&
+        data.keys().hasOnly([
+          'sender_uid',
+          'sender_name',
+          'sender_role',
+          'kind',
+          'text',
+          'audio_data',
+          'audio_duration_sec',
+          'created_at'
+        ]) &&
+        data.sender_uid is string &&
+        data.sender_uid.size() >= 1 &&
+        data.sender_uid.size() <= 128 &&
+        data.sender_uid == request.auth.uid &&
+        data.sender_name is string &&
+        data.sender_name.size() >= 1 &&
+        data.sender_name.size() <= 100 &&
+        data.sender_role is string &&
+        ((data.sender_role == 'user' && !isAdmin()) || (data.sender_role == 'admin' && isAdmin())) &&
+        data.kind is string &&
+        data.kind in ['text', 'audio'] &&
+        (
+          (
+            data.kind == 'text' &&
+            'text' in data &&
+            data.text is string &&
+            data.text.size() >= 1 &&
+            data.text.size() <= 2000 &&
+            !('audio_data' in data) &&
+            !('audio_duration_sec' in data)
+          ) ||
+          (
+            data.kind == 'audio' &&
+            'audio_data' in data &&
+            data.audio_data is string &&
+            data.audio_data.size() >= 20 &&
+            data.audio_data.size() <= 650000 &&
+            data.audio_data.matches('^data:audio/[a-zA-Z0-9.+\\-]+(?:;[a-zA-Z0-9=+\\-.]+)*;base64,[A-Za-z0-9+/=]+$') &&
+            (!('audio_duration_sec' in data) || (data.audio_duration_sec is number && data.audio_duration_sec >= 1 && data.audio_duration_sec <= 180)) &&
+            !('text' in data)
+          )
+        ) &&
+        data.created_at is timestamp;
+    }
+
     function isValidMoneyChanger(data) {
       return data.keys().hasAll(['user_id', 'changer_id', 'name', 'created_at']) &&
         data.keys().hasOnly(['user_id', 'changer_id', 'name', 'created_at']) &&
@@ -400,7 +499,10 @@ service cloud.firestore {
               (
                 incoming().registration_paid == false &&
                 !('registration_paid_at' in incoming()) &&
-                !('registration_payment_sms' in incoming())
+                !('registration_payment_sms' in incoming()) &&
+                !('registration_payment_screenshot' in incoming()) &&
+                !('payment_review_status' in incoming()) &&
+                !('payment_reviewed_at' in incoming())
               ) ||
               (
                 incoming().registration_paid == true &&
@@ -409,6 +511,12 @@ service cloud.firestore {
                 incoming().registration_payment_recipient == '51134045' &&
                 'registration_payment_sms' in incoming() &&
                 isValidPaymentSmsForFee(incoming().registration_payment_sms, expectedRegistrationFee()) &&
+                'registration_verification_method' in incoming() &&
+                incoming().registration_verification_method in ['screenshot', 'sms_and_screenshot'] &&
+                'registration_payment_screenshot' in incoming() &&
+                'payment_review_status' in incoming() &&
+                incoming().payment_review_status == 'pending' &&
+                !('payment_reviewed_at' in incoming()) &&
                 'registration_paid_at' in incoming() &&
                 incoming().registration_paid_at == request.time
               )
@@ -432,9 +540,13 @@ service cloud.firestore {
               'registration_payment_amount',
               'registration_payment_recipient',
               'registration_payment_tx_ref',
-              'registration_paid_at'
+              'registration_verification_method',
+              'registration_paid_at',
+              'payment_review_status',
+              'payment_reviewed_at'
             ]) &&
-            (!('registration_paid_at' in incoming().diff(existing()).affectedKeys()) || incoming().registration_paid_at == request.time)
+            (!('registration_paid_at' in incoming().diff(existing()).affectedKeys()) || incoming().registration_paid_at == request.time) &&
+            (!('payment_reviewed_at' in incoming().diff(existing()).affectedKeys()) || !('payment_reviewed_at' in incoming()) || incoming().payment_reviewed_at == request.time)
           ) ||
           (
             // User or Admin updating own document
@@ -482,6 +594,12 @@ service cloud.firestore {
                     incoming().registration_payment_recipient == '51134045' &&
                     'registration_payment_sms' in incoming() &&
                     isValidPaymentSmsForFee(incoming().registration_payment_sms, expectedRegistrationFee()) &&
+                    'registration_verification_method' in incoming() &&
+                    incoming().registration_verification_method in ['screenshot', 'sms_and_screenshot'] &&
+                    'registration_payment_screenshot' in incoming() &&
+                    'payment_review_status' in incoming() &&
+                    incoming().payment_review_status == 'pending' &&
+                    !('payment_reviewed_at' in incoming()) &&
                     'registration_paid_at' in incoming() &&
                     incoming().registration_paid_at == request.time &&
                     incoming().diff(existing()).affectedKeys().hasOnly([
@@ -491,6 +609,9 @@ service cloud.firestore {
                       'registration_payment_recipient',
                       'registration_payment_tx_ref',
                       'registration_payment_sms',
+                      'registration_verification_method',
+                      'registration_payment_screenshot',
+                      'payment_review_status',
                       'registration_paid_at'
                     ])
                   )
@@ -576,6 +697,88 @@ service cloud.firestore {
       allow create: if isAdmin() && isValidId(updateId) && isValidAppUpdate(incoming()) && incoming().created_at == request.time;
       allow update: if isAdmin() && isValidId(updateId) && isValidAppUpdate(incoming()) && incoming().created_by == existing().created_by && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['version', 'title', 'notes', 'download_url', 'is_mandatory']);
       allow delete: if isAdmin() && isValidId(updateId);
+    }
+
+    // Help / Complaint Support Threads (1-on-1 between owner user and Admin)
+    match /support_threads/{threadId} {
+      allow list: if isSignedIn() && (existing().user_uid == request.auth.uid || isAdmin());
+      allow get: if isSignedIn() && isValidId(threadId) && (request.auth.uid == threadId || isAdmin());
+      allow create: if isSignedIn() &&
+        isValidId(threadId) &&
+        !isBlockedUser() &&
+        isValidSupportThread(incoming(), threadId) &&
+        incoming().created_at == request.time &&
+        incoming().updated_at == request.time &&
+        (
+          isAdmin() ||
+          (
+            request.auth.uid == threadId &&
+            incoming().last_sender_role == 'user' &&
+            incoming().unread_by_admin == true &&
+            incoming().unread_by_user == false
+          )
+        );
+      allow update: if isSignedIn() &&
+        isValidId(threadId) &&
+        !isBlockedUser() &&
+        isValidSupportThread(incoming(), threadId) &&
+        incoming().user_uid == existing().user_uid &&
+        incoming().created_at == existing().created_at &&
+        incoming().updated_at == request.time && (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'user_name',
+              'user_email',
+              'last_message',
+              'last_sender_role',
+              'unread_by_admin',
+              'unread_by_user',
+              'updated_at'
+            ])
+          ) ||
+          (
+            request.auth.uid == threadId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['unread_by_user', 'updated_at']) &&
+            incoming().unread_by_user == false
+          ) ||
+          (
+            request.auth.uid == threadId &&
+            incoming().last_sender_role == 'user' &&
+            incoming().unread_by_admin == true &&
+            incoming().unread_by_user == false &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'user_name',
+              'user_email',
+              'last_message',
+              'last_sender_role',
+              'unread_by_admin',
+              'unread_by_user',
+              'updated_at'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(threadId);
+
+      match /messages/{messageId} {
+        allow list: if isSignedIn() &&
+          isValidId(threadId) &&
+          (request.auth.uid == threadId || isAdmin());
+        allow get: if isSignedIn() &&
+          isValidId(threadId) &&
+          isValidId(messageId) &&
+          (request.auth.uid == threadId || isAdmin());
+        allow create: if isSignedIn() &&
+          isValidId(threadId) &&
+          isValidId(messageId) &&
+          !isBlockedUser() &&
+          (request.auth.uid == threadId || isAdmin()) &&
+          isValidSupportMessage(incoming()) &&
+          incoming().created_at == request.time &&
+          existsAfter(/databases/$(database)/documents/support_threads/$(threadId));
+        allow update: if false;
+        allow delete: if isAdmin() && isValidId(threadId) && isValidId(messageId);
+      }
     }
 
     // Per-user isolated TSP collections

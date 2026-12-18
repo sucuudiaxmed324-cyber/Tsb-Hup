@@ -94,8 +94,13 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
   const [verifiedProof, setVerifiedProof] = useState<RegistrationPaymentProof | null>(null);
   const [checkingInbox, setCheckingInbox] = useState(false);
 
-  // Screenshot fallback state (only surfaced when SMS confirmation was not found automatically)
-  const [showScreenshotFallback, setShowScreenshotFallback] = useState(false);
+  // Detected SMS confirmation (still requires screenshot upload before releasing account)
+  const [detectedSmsProof, setDetectedSmsProof] = useState<{
+    smsBody: string;
+    txRef?: string;
+  } | null>(null);
+
+  // Mandatory screenshot upload & auto-scan state
   const [screenshotScanning, setScreenshotScanning] = useState(false);
   const [screenshotPreviewUrl, setScreenshotPreviewUrl] = useState<string | null>(null);
   const [screenshotError, setScreenshotError] = useState<string | null>(null);
@@ -224,8 +229,10 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
                 registration_payer_name: finalName,
                 registration_payment_sms: proofToSave.smsBody,
                 registration_payment_tx_ref: proofToSave.txRef,
-                registration_verification_method: proofToSave.verificationMethod ?? 'sms',
+                registration_verification_method:
+                  proofToSave.verificationMethod ?? 'screenshot',
                 registration_payment_screenshot: proofToSave.screenshotDataUrl,
+                payment_review_status: 'pending',
               },
               existingUser,
             );
@@ -270,10 +277,21 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
       }
 
       if (classified.status === 'success') {
-        await completePaymentFromSms({
-          smsBody: classified.body,
-          txRef: classified.txRef,
-        });
+        stopSmsWatchers();
+        if (mountedRef.current) {
+          setDetectedSmsProof({
+            smsBody: classified.body,
+            txRef: classified.txRef,
+          });
+          setLastSmsBody(null);
+          setFeedbackError(null);
+          setStatus('idle');
+        }
+        void notifyTspActivity(
+          'Fariinta SMS-ka Waa La Helay',
+          'Tallaabada ugu dambaysa: fadlan soo geli sawirka fariinta (Screenshot) si toos loogu baadho oo akoonkaaga loo furo.',
+          'success',
+        );
         return 'handled';
       }
 
@@ -417,18 +435,6 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
     };
   }, [scanRecentInbox, smsSupported, status]);
 
-    // Surface screenshot upload automatically if watching for SMS does not resolve in 10s
-  useEffect(() => {
-    if (status !== 'watching' || verifiedProof || showScreenshotFallback) return;
-    const delayMs = smsSupported ? 10_000 : 1_500;
-    const timer = window.setTimeout(() => {
-      if (mountedRef.current && !completingRef.current && !verifiedProof) {
-        setShowScreenshotFallback(true);
-      }
-    }, delayMs);
-    return () => window.clearTimeout(timer);
-  }, [showScreenshotFallback, smsSupported, status, verifiedProof]);
-
   const handleManualInboxCheck = async () => {
     if (checkingInbox) return;
     setCheckingInbox(true);
@@ -454,9 +460,8 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
       }
     }
     if (!handled && mountedRef.current && !completingRef.current) {
-      setShowScreenshotFallback(true);
       setFeedbackError(
-        'Fariinta SMS-ka toos looma helin. Haddii aad lacagta dirtay, fadlan hoos ka soo geli sawirka fariinta (Screenshot) si toos loogu baadho.',
+        'Fariinta SMS-ka toos looma helin. Fadlan hoos ka soo geli sawirka fariinta lacag-bixinta (Screenshot) si toos loogu baadho.',
       );
     }
     if (mountedRef.current) {
@@ -483,16 +488,16 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
 
       if (scanRes.matched && scanRes.smsBody) {
         await completePaymentFromSms({
-          smsBody: scanRes.smsBody,
-          txRef: scanRes.txRef,
-          verificationMethod: 'screenshot',
+          smsBody: detectedSmsProof?.smsBody || scanRes.smsBody,
+          txRef: detectedSmsProof?.txRef || scanRes.txRef,
+          verificationMethod: detectedSmsProof ? 'sms_and_screenshot' : 'screenshot',
           screenshotDataUrl: prepared.proofDataUrl,
         });
         return;
       }
 
       setScreenshotError(
-        `Sawirkan lagama helin fariin xaqiijinaysa lacag-bixinta (${formatPlainNumber(activeFee)} SLSH). Hubi in fariinta lacag-diristu si cad uga muuqato sawirka kadib soo geli sawir kale.`,
+        `Sawirkan lagama helin fariin xaqiijinaysa lacag-bixinta (${formatPlainNumber(activeFee)} SLSH). User aan sawirkiisa si toos ah loo xaqiijin lama soo deynayo. Fadlan soo geli sawir cad oo muujinaya fariinta lacag-dirista.`,
       );
     } catch (err) {
       if (mountedRef.current) {
@@ -558,7 +563,6 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
     if (!dialRes.ok && dialRes.error) {
       setFeedbackError(dialRes.error.message);
       setStatus('error');
-      setShowScreenshotFallback(true);
       stopSmsWatchers();
     }
   };
@@ -775,31 +779,40 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
               )}
             </div>
 
-            {!showScreenshotFallback && (
-              <button
-                type="button"
-                onClick={() => setShowScreenshotFallback(true)}
-                className="mt-2.5 w-full text-center text-xs font-bold text-[#063CA4] dark:text-[#12C9F3] hover:underline"
-              >
-                Fariinta lama helin miyaa? Soo geli sawirka lacag-bixinta
-              </button>
+            {!detectedSmsProof && (
+              <p className="mt-2.5 text-[11px] font-medium text-[var(--tsp-text-muted)]">
+                Marka aad lacagta dirto, fadlan hoos ku soo geli sawirka fariinta lacag-bixinta (waa khasab xitaa haddii app-ku fariinta helay).
+              </p>
             )}
           </div>
         )}
 
-        {/* Fallback Screenshot Upload & Auto-Scan Form (shown when confirmation SMS is missed/delayed) */}
-        {showScreenshotFallback && !verifiedProof && (
-          <div className="mt-4 rounded-2xl border border-[#063CA4]/30 bg-[#063CA4]/5 p-4 space-y-3 dark:border-[#12C9F3]/35 dark:bg-[#12C9F3]/10">
+        {/* Green confirmation when SMS arrived automatically — user still MUST upload screenshot */}
+        {detectedSmsProof && !verifiedProof && (
+          <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-[#12A150]/40 bg-[#12A150]/10 p-3.5 text-xs text-[#12A150]">
+            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
+            <div className="space-y-1">
+              <div className="font-extrabold">Fariinta SMS-ka Waa La Helay!</div>
+              <p className="leading-relaxed text-[var(--tsp-text)]">
+                Si akoonkaagu si toos ah ugu furmo Maamulkuna u hayo caddayntaada, fadlan hoos ka soo geli <strong>sawirka fariinta lacag-bixinta (Screenshot)</strong>.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Mandatory Screenshot Upload & Auto-Scan Form (ALWAYS required for every registration) */}
+        {!verifiedProof && (
+          <div className="mt-4 rounded-2xl border border-[#063CA4]/35 bg-[#063CA4]/6 p-4 space-y-3 dark:border-[#12C9F3]/40 dark:bg-[#12C9F3]/10">
             <div className="flex items-start gap-2.5">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#063CA4]/15 text-[#063CA4] dark:bg-[#12C9F3]/20 dark:text-[#12C9F3]">
                 <ScanLine className="h-5 w-5" />
               </div>
               <div className="min-w-0">
                 <h2 className="text-sm font-extrabold">
-                  Soo Geli Sawirka Lacagta Aad Dirtay
+                  Tallaabada 2 (Khasab): Soo Geli Sawirka Lacagta
                 </h2>
                 <p className="mt-0.5 text-xs leading-relaxed text-[var(--tsp-text-muted)]">
-                  Haddii app-ku heli waayo fariinta, dooro sawirka fariinta lacag-dirista (Screenshot). Isla marka aad soo geliso ayuu app-ku si toos ah u baadhayaa oo akoonka u furayaa.
+                  Xitaa haddii fariinta SMS-ku soo dhacday, qof kasta waa inuu soo geliyaa sawirka fariinta lacag-dirista. Marka aad doorato sawirka, app-ku si toos ah ayuu u baadhayaa oo akoonka u furayaa; sawirkiina Maamulka ayaa dib u eegaya.
                 </p>
               </div>
             </div>
@@ -860,32 +873,19 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
 
         <div className="mt-4 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-3 text-center space-y-2">
           <p className="text-[11px] leading-relaxed text-[var(--tsp-text-muted)]">
-            Haddii aad lacagta horay u dirtay balse fariinta SMS-ku soo dhici waydo, la xidhiidh Maamulka adigoo u sheegaya email-kaaga (<strong className="text-[var(--tsp-text)]">{displayEmail}</strong>).
+            Haddii aad caqabad kala kulanto soo gelinta sawirka, la xidhiidh Maamulka adigoo u sheegaya email-kaaga (<strong className="text-[var(--tsp-text)]">{displayEmail}</strong>).
           </p>
-          {(dialedCode || existingUser) && !verifiedProof && (
+          {existingUser && !verifiedProof && (
             <div className="flex flex-wrap items-center justify-center gap-2">
-              {!showScreenshotFallback && (
-                <button
-                  type="button"
-                  disabled={status === 'saving' || screenshotScanning}
-                  onClick={() => setShowScreenshotFallback(true)}
-                  className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-[#063CA4]/30 bg-[#063CA4]/10 px-3.5 text-xs font-bold text-[#063CA4] dark:border-[#12C9F3]/30 dark:bg-[#12C9F3]/15 dark:text-[#12C9F3] hover:opacity-90 disabled:opacity-50"
-                >
-                  <ImagePlus className="h-3.5 w-3.5" />
-                  <span>Soo Geli Sawirka Lacagta</span>
-                </button>
-              )}
-              {existingUser && (
-                <button
-                  type="button"
-                  disabled={checkingInbox || status === 'saving'}
-                  onClick={() => void handleManualInboxCheck()}
-                  className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-3.5 text-xs font-semibold text-[var(--tsp-text)] hover:opacity-90 disabled:opacity-50"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${checkingInbox ? 'animate-spin' : ''}`} />
-                  <span>Hubi Fasaxa Maamulka</span>
-                </button>
-              )}
+              <button
+                type="button"
+                disabled={checkingInbox || status === 'saving'}
+                onClick={() => void handleManualInboxCheck()}
+                className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-3.5 text-xs font-semibold text-[var(--tsp-text)] hover:opacity-90 disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${checkingInbox ? 'animate-spin' : ''}`} />
+                <span>Hubi Fasaxa Maamulka</span>
+              </button>
             </div>
           )}
         </div>

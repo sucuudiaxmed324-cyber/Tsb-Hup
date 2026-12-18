@@ -1,13 +1,14 @@
 import type { AppUpdateRelease } from './tsp-types';
 
-export const APP_BUILTIN_VERSION = '2.4.0';
+export const APP_BUILTIN_VERSION = '2.5.0';
 
-export const BUILTIN_RELEASE_TITLE = 'TSP Exchange v2.4.0 — Nidaamka Cusub';
+export const BUILTIN_RELEASE_TITLE = 'TSP Exchange v2.5.0 — SIM Selector, Lacag Qoris & Baadhis';
 
 export const BUILTIN_RELEASE_NOTES = [
-  '• Ogaanshaha tooska ah ee updates-ka iyo fariin-gelinta moobilka (Update Alerts).',
-  '• Qaybta cusub ee Updates si users-ku ula socdaan uguna daraan isbeddellada ugu dambeeyey.',
-  '• Hagaajinta xawaaraha, hubinta lacag-bixinta diiwaangelinta iyo wada-shaqaynta sariflaysha.',
+  '• Qaybta Exchange (Sarif) iyo Hadhaaga Eeg waxaa lagu daray doorashada SIM Card-ka (SIM 1 / SIM 2).',
+  '• Qaybta Lacag-Dirista (Send Money) waxaad lacagta ka dooran kartaa liiska ama gacanta ayaad ku qori kartaa.',
+  '• Xaqiijinta lacag-bixinta diiwaangelinta: soo gelinta iyo baadhista sawirka (Screenshot) oo khasab ah iyo qaybta Admin ee Baadhista & La Diiday.',
+  '• Cod gaar ah oo digniinaha ah iyo qaybta Caawimaad (Help Chat) ee fariimo iyo cod lagu wada hadli karo.',
 ].join('\n');
 
 export const APPLIED_VERSION_STORAGE_KEY = 'tsp_applied_app_version_v1';
@@ -81,12 +82,12 @@ export function getEffectiveAppVersion(): string {
 
 export function getDefaultBaselineUpdate(): AppUpdateRelease {
   return {
-    id: 'builtin_2_4_0',
+    id: 'builtin_2_5_0',
     version: APP_BUILTIN_VERSION,
     title: BUILTIN_RELEASE_TITLE,
     notes: BUILTIN_RELEASE_NOTES,
-    is_mandatory: false,
+    is_mandatory: true,
     created_by: 'system',
-    created_at: '2026-12-18T00:00:00.000Z',
+    created_at: '2026-12-18T14:10:00.000Z',
   };
 }

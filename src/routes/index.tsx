@@ -200,6 +200,7 @@ export const DashboardPage: React.FC = () => {
   const [balanceOpen, setBalanceOpen] = useState(false);
   const [smsInboxOpen, setSmsInboxOpen] = useState(false);
   const [simPickerOpen, setSimPickerOpen] = useState(false);
+  const [simPickerTarget, setSimPickerTarget] = useState<'exchange' | 'send'>('send');
   const [mySupportThread, setMySupportThread] = useState<SupportThread | null>(null);
   const lastAdminReplyAtRef = useRef<string>('');
   const activeTabRef = useRef<DashboardTab>(activeTab);
@@ -216,6 +217,7 @@ export const DashboardPage: React.FC = () => {
   const [sendCurrency, setSendCurrency] = useState<SendMoneyCurrency>('USD');
   const [sendPhone, setSendPhone] = useState('');
   const [sendAmountId, setSendAmountId] = useState('');
+  const [sendCustomAmount, setSendCustomAmount] = useState('');
   const [sendUssd, setSendUssd] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [phoneHistory, setPhoneHistory] = useState<string[]>(() => readPhoneHistory(userId));
@@ -227,7 +229,13 @@ export const DashboardPage: React.FC = () => {
   const [sims, setSims] = useState<SimAccount[]>([]);
   const [simsLoading, setSimsLoading] = useState(false);
   const [simsError, setSimsError] = useState<ClassifiedNativeError | null>(null);
-  const [selectedSimAccountId, setSelectedSimAccountId] = useState<string | null>(null);
+  const [selectedSimAccountId, setSelectedSimAccountId] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem('tsp_selected_sim_account_v1') || null;
+    } catch {
+      return null;
+    }
+  });
 
   // Partners & Currencies form state
   const [newChangerId, setNewChangerId] = useState('');
@@ -422,6 +430,19 @@ export const DashboardPage: React.FC = () => {
     };
   }, [runQueueSync]);
 
+  const persistSelectedSimAccountId = useCallback((accountId: string | null) => {
+    setSelectedSimAccountId(accountId);
+    try {
+      if (accountId) {
+        localStorage.setItem('tsp_selected_sim_account_v1', accountId);
+      } else {
+        localStorage.removeItem('tsp_selected_sim_account_v1');
+      }
+    } catch {
+      // Ignore storage error
+    }
+  }, []);
+
   const refreshSims = useCallback(async (): Promise<SimAccount[]> => {
     if (!androidNative) return [];
     setSimsLoading(true);
@@ -432,13 +453,22 @@ export const DashboardPage: React.FC = () => {
     setSimsLoading(false);
 
     setSelectedSimAccountId((prev) => {
+      let next = prev;
       if (prev && !res.sims.some((s) => s.accountId === prev)) {
-        return null;
+        next = null;
+      } else if (!prev && res.sims.length === 1) {
+        next = res.sims[0].accountId;
       }
-      if (!prev && res.sims.length === 1) {
-        return res.sims[0].accountId;
+      try {
+        if (next) {
+          localStorage.setItem('tsp_selected_sim_account_v1', next);
+        } else {
+          localStorage.removeItem('tsp_selected_sim_account_v1');
+        }
+      } catch {
+        // Ignore storage error
       }
-      return prev;
+      return next;
     });
 
     return res.sims;
@@ -504,6 +534,52 @@ export const DashboardPage: React.FC = () => {
     return sims.find((s) => s.accountId === selectedSimAccountId)?.label ?? null;
   }, [sims, selectedSimAccountId]);
 
+  const resolveTargetSimForCall = async (
+    target: 'exchange' | 'send',
+    setError: (msg: string | null) => void,
+    forceRefresh = false,
+  ): Promise<{ ok: boolean; accountId?: string }> => {
+    let targetAccountId = selectedSimAccountId ?? undefined;
+    if (!androidNative) {
+      return { ok: true, accountId: undefined };
+    }
+
+    let currentSims = sims;
+    if (forceRefresh || simsLoading || currentSims.length === 0) {
+      currentSims = await refreshSims();
+    }
+
+    if (currentSims.length >= 2 && !targetAccountId) {
+      setSimPickerTarget(target);
+      setError(
+        target === 'exchange'
+          ? 'Waxaa la helay laba SIM. Fadlan dooro SIM-ka aad sarifka ku samaynayso.'
+          : 'Waxaa la helay laba SIM. Fadlan dooro SIM-ka aad lacagta ka dirayso.',
+      );
+      setSimPickerOpen(true);
+      return { ok: false };
+    }
+
+    if (
+      targetAccountId &&
+      currentSims.length > 0 &&
+      !currentSims.some((s) => s.accountId === targetAccountId)
+    ) {
+      persistSelectedSimAccountId(null);
+      setSimPickerTarget(target);
+      setError('SIM-kii la doortay lama heli karo. Fadlan dib u dooro SIM sax ah.');
+      setSimPickerOpen(true);
+      return { ok: false };
+    }
+
+    if (!targetAccountId && currentSims.length === 1) {
+      targetAccountId = currentSims[0].accountId;
+      persistSelectedSimAccountId(targetAccountId);
+    }
+
+    return { ok: true, accountId: targetAccountId };
+  };
+
   const handleExchangeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setExchangeError(null);
@@ -523,6 +599,9 @@ export const DashboardPage: React.FC = () => {
       return;
     }
 
+    const simCheck = await resolveTargetSimForCall('exchange', setExchangeError);
+    if (!simCheck.ok) return;
+
     const code = `*277*${changer.changer_id}*${cleanDigits}#`;
     setExchangeUssd(code);
 
@@ -536,7 +615,7 @@ export const DashboardPage: React.FC = () => {
       await prepareAndStartExchangeSmsWatch();
     }
 
-    const dialRes = await dialUssdCode(code);
+    const dialRes = await dialUssdCode(code, simCheck.accountId);
     if (!dialRes.ok && dialRes.error) {
       setExchangeError(dialRes.error.message);
     }
@@ -545,10 +624,12 @@ export const DashboardPage: React.FC = () => {
   const handleRetryExchangeUssd = async () => {
     if (!exchangeUssd) return;
     setExchangeError(null);
+    const simCheck = await resolveTargetSimForCall('exchange', setExchangeError, true);
+    if (!simCheck.ok) return;
     if (androidNative) {
       await prepareAndStartExchangeSmsWatch();
     }
-    const dialRes = await dialUssdCode(exchangeUssd);
+    const dialRes = await dialUssdCode(exchangeUssd, simCheck.accountId);
     if (!dialRes.ok && dialRes.error) {
       setExchangeError(dialRes.error.message);
     }
@@ -559,41 +640,34 @@ export const DashboardPage: React.FC = () => {
     setSendError(null);
 
     const cleanPhone = stripPhoneForUssd(sendPhone.trim());
-    const amountRow = filteredSendAmounts.find((a) => a.id === sendAmountId);
+    const presetRow = sendAmountId
+      ? filteredSendAmounts.find((a) => a.id === sendAmountId)
+      : undefined;
+    const customDigits = stripToDigits(sendCustomAmount.trim());
+    const resolvedAmountNum = presetRow
+      ? presetRow.amount
+      : customDigits
+        ? Number(customDigits)
+        : NaN;
 
-    if (!sendCurrency || !cleanPhone || !amountRow) {
-      setSendError('Fadlan dooro Currency, geli Phone Number, oo dooro Amount.');
+    if (!sendCurrency || !cleanPhone || !Number.isFinite(resolvedAmountNum) || resolvedAmountNum <= 0) {
+      setSendError('Fadlan dooro Currency, geli Phone Number, oo dooro ama gacanta ku geli Amount.');
       return;
     }
 
-    const cleanAmountDigits = stripToDigits(String(amountRow.amount));
+    if (resolvedAmountNum > 1_000_000_000) {
+      setSendError('Qaddarka lacagtu aad buu u weyn yahay. Fadlan hubi tirada aad gelisay.');
+      return;
+    }
+
+    const cleanAmountDigits = stripToDigits(String(Math.round(resolvedAmountNum)));
     if (!cleanAmountDigits) {
-      setSendError('Qaddarka la doortay ma saxna.');
+      setSendError('Qaddarka la doortay ama la geliyey ma saxna.');
       return;
     }
 
-    let targetAccountId = selectedSimAccountId ?? undefined;
-    if (androidNative) {
-      let currentSims = sims;
-      if (simsLoading || currentSims.length === 0) {
-        currentSims = await refreshSims();
-      }
-      if (currentSims.length >= 2 && !targetAccountId) {
-        setSendError('Waxaa la helay laba SIM. Fadlan dooro SIM-ka aad lacagta ka dirayso.');
-        setSimPickerOpen(true);
-        return;
-      }
-      if (targetAccountId && !currentSims.some((s) => s.accountId === targetAccountId)) {
-        setSelectedSimAccountId(null);
-        setSendError('SIM-kii la doortay lama heli karo. Fadlan dib u dooro SIM sax ah.');
-        setSimPickerOpen(true);
-        return;
-      }
-      if (!targetAccountId && currentSims.length === 1) {
-        targetAccountId = currentSims[0].accountId;
-        setSelectedSimAccountId(targetAccountId);
-      }
-    }
+    const simCheck = await resolveTargetSimForCall('send', setSendError);
+    if (!simCheck.ok) return;
 
     const prefix = sendCurrency === 'USD' ? '*880' : '*220';
     const code = `${prefix}*${cleanPhone}*${cleanAmountDigits}#`;
@@ -609,11 +683,11 @@ export const DashboardPage: React.FC = () => {
 
     void notifyTspActivity(
       'Lacag-Diris Cusub',
-      `Lacag-dirista ${formatCurrencyAmount(sendCurrency, amountRow.amount)} ee ${cleanPhone} waa la diyaariyey; adeegga USSD ha laga xaqiijiyo.`,
+      `Lacag-dirista ${formatCurrencyAmount(sendCurrency, resolvedAmountNum)} ee ${cleanPhone} waa la diyaariyey; adeegga USSD ha laga xaqiijiyo.`,
       'info',
     );
 
-    const dialRes = await dialUssdCode(code, targetAccountId);
+    const dialRes = await dialUssdCode(code, simCheck.accountId);
     if (!dialRes.ok && dialRes.error) {
       setSendError(dialRes.error.message);
     }
@@ -622,24 +696,9 @@ export const DashboardPage: React.FC = () => {
   const handleRetrySendUssd = async () => {
     if (!sendUssd) return;
     setSendError(null);
-    if (androidNative) {
-      const currentSims = await refreshSims();
-      if (currentSims.length >= 2 && !selectedSimAccountId) {
-        setSendError('Fadlan dooro SIM-ka ka hor intaadan dib u wicin.');
-        setSimPickerOpen(true);
-        return;
-      }
-      if (
-        selectedSimAccountId &&
-        !currentSims.some((s) => s.accountId === selectedSimAccountId)
-      ) {
-        setSelectedSimAccountId(null);
-        setSendError('SIM-kii la doortay lama heli karo. Fadlan dib u dooro SIM sax ah.');
-        setSimPickerOpen(true);
-        return;
-      }
-    }
-    const dialRes = await dialUssdCode(sendUssd, selectedSimAccountId ?? undefined);
+    const simCheck = await resolveTargetSimForCall('send', setSendError, true);
+    if (!simCheck.ok) return;
+    const dialRes = await dialUssdCode(sendUssd, simCheck.accountId);
     if (!dialRes.ok && dialRes.error) {
       setSendError(dialRes.error.message);
     }
@@ -1110,6 +1169,33 @@ export const DashboardPage: React.FC = () => {
               </select>
             </div>
 
+            {androidNative && (
+              <div>
+                <div className="mb-1.5 block text-sm font-bold">SIM Card</div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSimPickerTarget('exchange');
+                    setSimPickerOpen(true);
+                    void refreshSims();
+                  }}
+                  className="flex min-h-[52px] w-full items-center justify-between gap-3 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-4 text-sm font-medium hover:bg-[var(--tsp-surface-subtle)]"
+                >
+                  <span className="flex items-center gap-2 truncate">
+                    <Smartphone className="h-4 w-4 shrink-0 text-[#063CA4] dark:text-[#12C9F3]" />
+                    <span className="truncate">
+                      {simsLoading
+                        ? 'SIM-yada waa la akhrinayaa...'
+                        : selectedSimLabel || 'Dooro SIM-ka sarifka lagu samaynayo'}
+                    </span>
+                  </span>
+                  <span className="text-xs font-semibold text-[#063CA4] dark:text-[#12C9F3] whitespace-nowrap">
+                    Beddel
+                  </span>
+                </button>
+              </div>
+            )}
+
             {exchangeError && (
               <div className="rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3.5 py-2.5 text-sm text-[#E53935]">
                 {exchangeError}
@@ -1189,7 +1275,7 @@ export const DashboardPage: React.FC = () => {
             <TspLogo size="xl" />
             <h1 className="mt-4 text-2xl font-extrabold tracking-tight">Send Money</h1>
             <p className="mt-1.5 max-w-xs text-sm text-[var(--tsp-text-muted)]">
-              Select currency, enter phone number and registered amount.
+              Select currency, enter phone number, then select or enter the amount.
             </p>
           </div>
 
@@ -1205,6 +1291,7 @@ export const DashboardPage: React.FC = () => {
                   const next = e.target.value === 'SLSH' ? 'SLSH' : 'USD';
                   setSendCurrency(next);
                   setSendAmountId('');
+                  setSendCustomAmount('');
                   setSendUssd(null);
                   setSendError(null);
                 }}
@@ -1272,15 +1359,18 @@ export const DashboardPage: React.FC = () => {
               )}
             </div>
 
-            <div>
-              <label htmlFor="send-amount" className="mb-1.5 block text-sm font-bold">
-                Amount ({sendCurrency})
+            <div className="space-y-2.5">
+              <label htmlFor="send-amount" className="block text-sm font-bold">
+                Amount ({sendCurrency}) — Dooro ama Qor
               </label>
               <select
                 id="send-amount"
                 value={sendAmountId}
                 onChange={(e) => {
                   setSendAmountId(e.target.value);
+                  if (e.target.value) {
+                    setSendCustomAmount('');
+                  }
                   setSendUssd(null);
                   setSendError(null);
                 }}
@@ -1289,7 +1379,7 @@ export const DashboardPage: React.FC = () => {
                 <option value="">
                   {globalSendAmountsQuery.isLoading && sendMoneyAmountsQuery.isLoading
                     ? 'Loading Amounts...'
-                    : `Select ${sendCurrency} Amount`}
+                    : `Dooro ${sendCurrency} Amount`}
                 </option>
                 {filteredSendAmounts.map((row) => (
                   <option key={row.id} value={row.id}>
@@ -1297,6 +1387,37 @@ export const DashboardPage: React.FC = () => {
                   </option>
                 ))}
               </select>
+
+              <div>
+                <label
+                  htmlFor="send-custom-amount"
+                  className="mb-1 block text-xs font-semibold text-[var(--tsp-text-muted)]"
+                >
+                  Ama gacanta ku geli qaddarka ({sendCurrency})
+                </label>
+                <input
+                  id="send-custom-amount"
+                  type="text"
+                  inputMode="numeric"
+                  value={sendCustomAmount}
+                  onChange={(e) => {
+                    const digits = stripToDigits(e.target.value);
+                    setSendCustomAmount(digits);
+                    if (digits) {
+                      setSendAmountId('');
+                    }
+                    setSendUssd(null);
+                    setSendError(null);
+                  }}
+                  placeholder={sendCurrency === 'USD' ? 'Tusaale: 15' : 'Tusaale: 25000'}
+                  className="tsp-input tabular-nums"
+                />
+                {sendCustomAmount && Number(sendCustomAmount) > 0 && (
+                  <div className="mt-1 text-xs font-semibold text-[#12A150] tabular-nums">
+                    Qaddarka la dirayo: {formatCurrencyAmount(sendCurrency, Number(sendCustomAmount))}
+                  </div>
+                )}
+              </div>
             </div>
 
             {androidNative && (
@@ -1305,6 +1426,7 @@ export const DashboardPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
+                    setSimPickerTarget('send');
                     setSimPickerOpen(true);
                     void refreshSims();
                   }}
@@ -1642,7 +1764,18 @@ export const DashboardPage: React.FC = () => {
         />
       )}
 
-      <BalanceModal open={balanceOpen} onClose={() => setBalanceOpen(false)} />
+      <BalanceModal
+        open={balanceOpen}
+        onClose={() => setBalanceOpen(false)}
+        sims={sims}
+        selectedSimAccountId={selectedSimAccountId}
+        simsLoading={simsLoading}
+        simsError={simsError}
+        onRefreshSims={refreshSims}
+        onSelectSim={(sim) => {
+          persistSelectedSimAccountId(sim.accountId);
+        }}
+      />
 
       <SmsInboxModal open={smsInboxOpen} onClose={() => setSmsInboxOpen(false)} />
 
@@ -1654,10 +1787,20 @@ export const DashboardPage: React.FC = () => {
         loading={simsLoading}
         error={simsError}
         onRefresh={() => void refreshSims()}
+        description={
+          simPickerTarget === 'exchange'
+            ? 'Dooro SIM-ka dhabta ah ee sarifka lagu samaynayo.'
+            : 'Dooro SIM-ka dhabta ah ee lacagta laga dirayo.'
+        }
         onSelect={(sim) => {
-          setSelectedSimAccountId(sim.accountId);
-          setSendUssd(null);
-          setSendError(null);
+          persistSelectedSimAccountId(sim.accountId);
+          if (simPickerTarget === 'exchange') {
+            setExchangeUssd(null);
+            setExchangeError(null);
+          } else {
+            setSendUssd(null);
+            setSendError(null);
+          }
           setSimPickerOpen(false);
         }}
       />

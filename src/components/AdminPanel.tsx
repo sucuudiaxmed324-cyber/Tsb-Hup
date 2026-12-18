@@ -6,6 +6,7 @@ import {
   Bell,
   Check,
   CheckCircle2,
+  Clock,
   Coins,
   Eye,
   FileSpreadsheet,
@@ -19,6 +20,7 @@ import {
   Plus,
   ReceiptText,
   RefreshCw,
+  ScanLine,
   Search,
   Send,
   ShieldCheck,
@@ -31,6 +33,7 @@ import {
   WifiOff,
   Wrench,
   X,
+  XCircle,
 } from 'lucide-react';
 import {
   compareSemver,
@@ -43,6 +46,7 @@ import {
 } from '../lib/excel-changers';
 import {
   adminApproveUserPayment,
+  adminSetPaymentReviewStatus,
   adminSetUserBlocked,
   DEFAULT_MAINTENANCE_MESSAGE,
   deleteAdminBroadcast,
@@ -89,6 +93,7 @@ import { SupportChatView } from './SupportChatView';
 
 type AdminSubTab =
   | 'users'
+  | 'review'
   | 'catalog'
   | 'excel'
   | 'revenue'
@@ -96,11 +101,13 @@ type AdminSubTab =
   | 'help'
   | 'updates'
   | 'system';
-type UserFilter = 'all' | 'online' | 'paid' | 'unpaid' | 'blocked';
+type UserFilter = 'all' | 'online' | 'unreviewed' | 'verified';
+type ReviewBucket = 'unreviewed' | 'verified' | 'rejected';
 type RevenueFilter = 'all' | 'paid' | 'unpaid';
 type VersionListFilter = 'outdated' | 'updated' | 'all';
 
 function formatVerificationLabel(method?: RegistrationVerificationMethod): string {
+  if (method === 'sms_and_screenshot') return 'SMS + Sawir';
   if (method === 'screenshot') return 'Sawir Lagu Xaqiijiyey';
   if (method === 'admin_manual') return 'Maamulka Fasaxay';
   return 'SMS Toos ah';
@@ -165,12 +172,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [userFilter, setUserFilter] = useState<UserFilter>('all');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  // User moderation (Block / Unblock / Approve Payment / Proof Screenshot)
+  // User moderation (Block / Unblock / Approve Payment / Proof Screenshot Review)
   const [userActionBusy, setUserActionBusy] = useState<string | null>(null);
   const [userActionError, setUserActionError] = useState<string | null>(null);
   const [blockingTargetUid, setBlockingTargetUid] = useState<string | null>(null);
   const [blockReasonInput, setBlockReasonInput] = useState('');
   const [proofPreviewUser, setProofPreviewUser] = useState<AdminUserRow | null>(null);
+  const [reviewBucket, setReviewBucket] = useState<ReviewBucket>('unreviewed');
+  const [reviewSearch, setReviewSearch] = useState('');
+  const [rejectingReviewUid, setRejectingReviewUid] = useState<string | null>(null);
+  const [rejectReviewReason, setRejectReviewReason] = useState('');
 
   // Help & Support Inbox state
   const [supportThreads, setSupportThreads] = useState<SupportThread[]>([]);
@@ -366,6 +377,59 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     [users],
   );
 
+  // Strictly separated user buckets (zero mixing between active, unreviewed, verified, and rejected)
+  const unreviewedUsers = useMemo(
+    () =>
+      regularUsers.filter(
+        (u) =>
+          u.registration_paid &&
+          !u.is_blocked &&
+          u.payment_review_status !== 'verified' &&
+          u.payment_review_status !== 'rejected',
+      ),
+    [regularUsers],
+  );
+
+  const verifiedUsers = useMemo(
+    () =>
+      regularUsers.filter(
+        (u) =>
+          u.registration_paid &&
+          !u.is_blocked &&
+          u.payment_review_status === 'verified',
+      ),
+    [regularUsers],
+  );
+
+  const rejectedUsers = useMemo(
+    () =>
+      regularUsers.filter(
+        (u) =>
+          !u.registration_paid ||
+          u.is_blocked ||
+          u.payment_review_status === 'rejected',
+      ),
+    [regularUsers],
+  );
+
+  // Active users shown in main Users tab (excludes rejected / unpaid / no-screenshot users)
+  const activePanelUsers = useMemo(
+    () =>
+      users.filter(
+        (u) =>
+          u.role === 'admin' ||
+          (u.registration_paid &&
+            !u.is_blocked &&
+            u.payment_review_status !== 'rejected'),
+      ),
+    [users],
+  );
+
+  const activeOnlineCount = useMemo(
+    () => activePanelUsers.filter((u) => isUserCurrentlyOnline(u, nowMs)).length,
+    [activePanelUsers, nowMs],
+  );
+
   const paidUsersCount = useMemo(
     () => regularUsers.filter((u) => u.registration_paid).length,
     [regularUsers],
@@ -373,11 +437,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const unpaidUsersCount = useMemo(
     () => regularUsers.filter((u) => !u.registration_paid).length,
-    [regularUsers],
-  );
-
-  const blockedUsersCount = useMemo(
-    () => regularUsers.filter((u) => u.is_blocked).length,
     [regularUsers],
   );
 
@@ -435,11 +494,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const filteredUsers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return users.filter((row) => {
+    return activePanelUsers.filter((row) => {
       if (userFilter === 'online' && !isUserCurrentlyOnline(row, nowMs)) return false;
-      if (userFilter === 'paid' && !row.registration_paid) return false;
-      if (userFilter === 'unpaid' && row.registration_paid) return false;
-      if (userFilter === 'blocked' && !row.is_blocked) return false;
+      if (
+        userFilter === 'unreviewed' &&
+        (row.role === 'admin' || row.payment_review_status === 'verified')
+      ) {
+        return false;
+      }
+      if (
+        userFilter === 'verified' &&
+        (row.role === 'admin' || row.payment_review_status !== 'verified')
+      ) {
+        return false;
+      }
       if (!q) return true;
       return (
         row.name.toLowerCase().includes(q) ||
@@ -449,7 +517,26 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         (row.registration_payment_tx_ref || '').toLowerCase().includes(q)
       );
     });
-  }, [nowMs, searchQuery, userFilter, users]);
+  }, [activePanelUsers, nowMs, searchQuery, userFilter]);
+
+  const filteredReviewUsers = useMemo(() => {
+    const source =
+      reviewBucket === 'verified'
+        ? verifiedUsers
+        : reviewBucket === 'rejected'
+          ? rejectedUsers
+          : unreviewedUsers;
+    const q = reviewSearch.trim().toLowerCase();
+    if (!q) return source;
+    return source.filter(
+      (row) =>
+        row.name.toLowerCase().includes(q) ||
+        row.email.toLowerCase().includes(q) ||
+        (row.registration_payer_name || '').toLowerCase().includes(q) ||
+        (row.registration_payment_tx_ref || '').toLowerCase().includes(q) ||
+        (row.blocked_reason || '').toLowerCase().includes(q),
+    );
+  }, [rejectedUsers, reviewBucket, reviewSearch, unreviewedUsers, verifiedUsers]);
 
   const filteredRevenueUsers = useMemo(() => {
     const q = revenueSearch.trim().toLowerCase();
@@ -598,9 +685,72 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setUserActionError(null);
     try {
       await adminApproveUserPayment(row.uid, row.name, currentRegistrationFee);
-      void notifyTspActivity('Lacag-Bixin La Fasaxay', 'Xogta waa la kaydiyey.', 'success');
+      if (proofPreviewUser?.uid === row.uid) setProofPreviewUser(null);
+      void notifyTspActivity(
+        'Lacag-Bixin La Fasaxay',
+        'User-ka waxaa loo gudbiyey qaybta La Baadhay & Sax.',
+        'success',
+      );
     } catch (err) {
       setUserActionError(err instanceof Error ? err.message : 'Fasaxa lacagta wuu fashilmay.');
+    } finally {
+      setUserActionBusy(null);
+    }
+  };
+
+  const handleVerifyUserPayment = async (row: AdminUserRow) => {
+    if (userActionBusy) return;
+    setUserActionBusy(`verify_${row.uid}`);
+    setUserActionError(null);
+    try {
+      await adminSetPaymentReviewStatus(row.uid, 'verified');
+      if (proofPreviewUser?.uid === row.uid) setProofPreviewUser(null);
+      void notifyTspActivity(
+        'Sawirka Waa La Xaqiijiyey',
+        `${row.name} waxaa loo raray qaybta Users-ka La Baadhay & Sax.`,
+        'success',
+      );
+    } catch (err) {
+      setUserActionError(err instanceof Error ? err.message : 'Xaqiijinta sawirku way fashilantay.');
+    } finally {
+      setUserActionBusy(null);
+    }
+  };
+
+  const handleReturnToUnreviewed = async (row: AdminUserRow) => {
+    if (userActionBusy) return;
+    setUserActionBusy(`pending_${row.uid}`);
+    setUserActionError(null);
+    try {
+      await adminSetPaymentReviewStatus(row.uid, 'pending');
+      void notifyTspActivity(
+        'Dib U Baadhis',
+        `${row.name} waxaa lagu celiyey qaybta Aan La Baadhin.`,
+        'info',
+      );
+    } catch (err) {
+      setUserActionError(err instanceof Error ? err.message : 'Dib u celintu way fashilantay.');
+    } finally {
+      setUserActionBusy(null);
+    }
+  };
+
+  const handleRejectUserPayment = async (targetUid: string, targetName?: string) => {
+    if (userActionBusy) return;
+    setUserActionBusy(`reject_${targetUid}`);
+    setUserActionError(null);
+    try {
+      await adminSetPaymentReviewStatus(targetUid, 'rejected', rejectReviewReason);
+      setRejectingReviewUid(null);
+      setRejectReviewReason('');
+      if (proofPreviewUser?.uid === targetUid) setProofPreviewUser(null);
+      void notifyTspActivity(
+        'User Waa La Diiday & La Xidhay',
+        `${targetName || 'User-ka'} waxaa loo raray qaybta La Diiday.`,
+        'warning',
+      );
+    } catch (err) {
+      setUserActionError(err instanceof Error ? err.message : 'Diidmada user-ku way fashilantay.');
     } finally {
       setUserActionBusy(null);
     }
@@ -1186,8 +1336,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         {/* 4 Clean KPI Metrics */}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3.5 py-3">
-            <div className="text-xs text-[var(--tsp-text-muted)]">Tirada Users-ka</div>
-            <div className="mt-1 text-2xl font-extrabold tabular-nums">{users.length}</div>
+            <div className="text-xs text-[var(--tsp-text-muted)]">Users-ka Active</div>
+            <div className="mt-1 text-2xl font-extrabold tabular-nums">{activePanelUsers.length}</div>
           </div>
           <div className="rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3.5 py-3">
             <div className="text-xs text-[var(--tsp-text-muted)]">Online Hadda</div>
@@ -1197,20 +1347,22 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </div>
           </div>
           <div className="rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3.5 py-3">
+            <div className="text-xs text-[var(--tsp-text-muted)]">Sugaya Baadhis</div>
+            <div className="mt-1 text-2xl font-extrabold text-amber-600 dark:text-amber-400 tabular-nums">
+              {unreviewedUsers.length}
+            </div>
+          </div>
+          <div className="rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3.5 py-3">
             <div className="text-xs text-[var(--tsp-text-muted)]">Wadarta Dakhliga</div>
             <div className="mt-1 text-xl font-extrabold text-[#063CA4] dark:text-[#12C9F3] tabular-nums">
               {formatPlainNumber(totalRevenueSlsh)} SLSH
             </div>
           </div>
-          <div className="rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3.5 py-3">
-            <div className="text-xs text-[var(--tsp-text-muted)]">Sariflaysha Guud</div>
-            <div className="mt-1 text-2xl font-extrabold tabular-nums">{globalChangers.length}</div>
-          </div>
         </div>
       </section>
 
-      {/* 8 Clear Admin Sub-Tabs so every feature is immediately visible */}
-      <div className="grid grid-cols-4 gap-1.5 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-card)] p-1.5 sm:grid-cols-8">
+      {/* 9 Clear Admin Sub-Tabs so every feature is immediately visible */}
+      <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-card)] p-1.5 sm:grid-cols-5 lg:grid-cols-9">
         <button
           type="button"
           onClick={() => setSubTab('users')}
@@ -1222,6 +1374,25 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         >
           <Users className="h-4 w-4 shrink-0" />
           <span>Users &amp; Xidhid</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('review')}
+          className={`relative flex min-h-[46px] flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 text-[11px] font-bold whitespace-nowrap transition ${
+            subTab === 'review'
+              ? 'tsp-tab-active'
+              : 'text-[var(--tsp-text-muted)] hover:bg-[var(--tsp-surface-subtle)]'
+          }`}
+        >
+          <span className="relative inline-flex">
+            <ScanLine className="h-4 w-4 shrink-0" />
+            {unreviewedUsers.length > 0 && (
+              <span className="absolute -top-1.5 -right-2.5 inline-flex min-w-[16px] items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-extrabold text-white tabular-nums">
+                {unreviewedUsers.length}
+              </span>
+            )}
+          </span>
+          <span>Baadhista</span>
         </button>
         <button
           type="button"
@@ -1316,24 +1487,43 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         </button>
       </div>
 
-      {/* SUB-TAB 1: USERS & DEVICES & BLOCK / APPROVE MODERATION */}
+      {/* SUB-TAB 1: ACTIVE USERS & DEVICES (Strictly excludes rejected / no-screenshot users) */}
       {subTab === 'users' && (
         <section className="tsp-card p-5 space-y-4">
           <div className="space-y-3">
             <div>
-              <h2 className="text-lg font-bold">Xakamaynta Users-ka &amp; Qalabkooda</h2>
+              <h2 className="text-lg font-bold">Users-ka Active &amp; Qalabkooda</h2>
               <p className="text-xs text-[var(--tsp-text-muted)]">
-                Arag nooca mobilka, xidh ama fur akoonka (Block/Unblock), ama gacanta ku fasax lacag-bixinta qofka fariintu ka daahday.
+                Halkan waxaa ka muuqda keliya users-ka sawirkooda la baadhay ama app-ka isticmaalaya. Users-ka la diiday ama aan sawir soo gelin waxay si gooni ah ugu jiraan qaybta <strong>Baadhista → La Diiday</strong>.
               </p>
             </div>
+
+            {unreviewedUsers.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs">
+                <span className="font-semibold text-amber-800 dark:text-amber-300">
+                  {unreviewedUsers.length} user oo cusub ayaa sugaya in sawirka lacagtooda la baadho.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReviewBucket('unreviewed');
+                    setSubTab('review');
+                  }}
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-amber-500 px-3 text-xs font-bold text-white hover:opacity-95 whitespace-nowrap"
+                >
+                  <ScanLine className="h-3.5 w-3.5" />
+                  <span>Fur Baadhista</span>
+                </button>
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-1">
               {(
                 [
-                  { id: 'all', label: `Dhammaan (${users.length})` },
-                  { id: 'online', label: `Online (${onlineUsersCount})` },
-                  { id: 'paid', label: `Bixiyey (${paidUsersCount})` },
-                  { id: 'unpaid', label: `Sugaya (${unpaidUsersCount})` },
-                  { id: 'blocked', label: `Xidhan (${blockedUsersCount})` },
+                  { id: 'all', label: `Active (${activePanelUsers.length})` },
+                  { id: 'online', label: `Online (${activeOnlineCount})` },
+                  { id: 'unreviewed', label: `Aan La Baadhin (${unreviewedUsers.length})` },
+                  { id: 'verified', label: `La Saxay (${verifiedUsers.length})` },
                 ] as const
               ).map((f) => (
                 <button
@@ -1395,6 +1585,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               · Admin
                             </span>
                           )}
+                          {row.role !== 'admin' && row.payment_review_status === 'verified' && (
+                            <span className="inline-flex items-center gap-1 text-xs font-bold text-[#12A150]">
+                              · La Baadhay &amp; Sax
+                            </span>
+                          )}
+                          {row.role !== 'admin' &&
+                            row.registration_paid &&
+                            row.payment_review_status !== 'verified' &&
+                            row.payment_review_status !== 'rejected' && (
+                              <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-600 dark:text-amber-400">
+                                · Sugaya Baadhista
+                              </span>
+                            )}
                           {row.is_blocked && (
                             <span className="text-xs font-bold text-[#E53935]">
                               · Waa La Xidhay
@@ -1574,6 +1777,351 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             onClick={() => {
                               setBlockingTargetUid(null);
                               setBlockReasonInput('');
+                            }}
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-3 text-xs font-semibold whitespace-nowrap"
+                          >
+                            Ka Noqo
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* SUB-TAB 2: DEDICATED PAYMENT SCREENSHOT REVIEW (3 STRICTLY SEPARATED LISTS) */}
+      {subTab === 'review' && (
+        <section className="tsp-card p-5 space-y-4">
+          <div className="space-y-3">
+            <div>
+              <h2 className="text-lg font-bold">Baadhista Sawirada Lacag-Bixinta</h2>
+              <p className="text-xs text-[var(--tsp-text-muted)]">
+                Users-ku waxay u kala saaran yihiin 3 qaybood oo aan isku dhex jirin: kuwa cusub ee sugaya baadhista sawirkooda, kuwa la baadhay ee la saxay, iyo kuwa la diiday ama aan sawir sax ah soo gelin.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <button
+                type="button"
+                onClick={() => setReviewBucket('unreviewed')}
+                className={`flex min-h-[48px] items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs font-bold transition ${
+                  reviewBucket === 'unreviewed'
+                    ? 'border-amber-500 bg-amber-500/12 text-amber-800 dark:text-amber-300'
+                    : 'border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] text-[var(--tsp-text-muted)] hover:text-[var(--tsp-text)]'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Clock className="h-4 w-4 shrink-0" />
+                  <span>Aan La Baadhin</span>
+                </span>
+                <span className="rounded-md bg-amber-500 px-2 py-0.5 text-[11px] font-extrabold text-white tabular-nums">
+                  {unreviewedUsers.length}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setReviewBucket('verified')}
+                className={`flex min-h-[48px] items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs font-bold transition ${
+                  reviewBucket === 'verified'
+                    ? 'border-[#12A150] bg-[#12A150]/12 text-[#12A150]'
+                    : 'border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] text-[var(--tsp-text-muted)] hover:text-[var(--tsp-text)]'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>La Baadhay &amp; Sax</span>
+                </span>
+                <span className="rounded-md bg-[#12A150] px-2 py-0.5 text-[11px] font-extrabold text-white tabular-nums">
+                  {verifiedUsers.length}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setReviewBucket('rejected')}
+                className={`flex min-h-[48px] items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs font-bold transition ${
+                  reviewBucket === 'rejected'
+                    ? 'border-[#E53935] bg-[#E53935]/12 text-[#E53935]'
+                    : 'border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] text-[var(--tsp-text-muted)] hover:text-[var(--tsp-text)]'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <XCircle className="h-4 w-4 shrink-0" />
+                  <span>La Diiday</span>
+                </span>
+                <span className="rounded-md bg-[#E53935] px-2 py-0.5 text-[11px] font-extrabold text-white tabular-nums">
+                  {rejectedUsers.length}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--tsp-text-muted)]" />
+            <input
+              type="text"
+              value={reviewSearch}
+              onChange={(e) => setReviewSearch(e.target.value)}
+              placeholder="Raadi magac, email, tixraac, ama sabab..."
+              className="tsp-input pl-10"
+            />
+          </div>
+
+          {(usersError || userActionError) && (
+            <div className="rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3.5 py-2.5 text-sm text-[#E53935]">
+              {usersError || userActionError}
+            </div>
+          )}
+
+          {usersLoading ? (
+            <div className="flex items-center gap-2 py-8 text-sm text-[var(--tsp-text-muted)]">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span>Waa la soo akhrinayaa diiwaanka baadhista...</span>
+            </div>
+          ) : filteredReviewUsers.length === 0 ? (
+            <p className="py-8 text-center text-sm text-[var(--tsp-text-muted)]">
+              {reviewBucket === 'unreviewed'
+                ? 'Ma jiro user cusub oo sugaya baadhista sawirka hadda.'
+                : reviewBucket === 'verified'
+                  ? 'Weli ma jiro user ku jira qaybta La Baadhay & Sax.'
+                  : 'Ma jiro user la diiday ama aan sawir soo gelin.'}
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {filteredReviewUsers.map((row) => {
+                const isRejectingThisRow = rejectingReviewUid === row.uid;
+                const noScreenshotSubmitted = !row.registration_paid;
+                return (
+                  <div
+                    key={row.uid}
+                    className={`rounded-2xl border p-4 space-y-3 ${
+                      reviewBucket === 'verified'
+                        ? 'border-[#12A150]/35 bg-[#12A150]/4'
+                        : reviewBucket === 'rejected'
+                          ? 'border-[#E53935]/35 bg-[#E53935]/4'
+                          : 'border-amber-500/40 bg-amber-500/5'
+                    }`}
+                  >
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+                      {row.registration_payment_screenshot ? (
+                        <button
+                          type="button"
+                          onClick={() => setProofPreviewUser(row)}
+                          className="group relative h-28 w-full shrink-0 overflow-hidden rounded-xl border border-[var(--tsp-border)] bg-black/10 sm:w-28"
+                        >
+                          <img
+                            src={row.registration_payment_screenshot}
+                            alt={`Sawirka lacag-bixinta ee ${row.name}`}
+                            className="h-full w-full object-cover"
+                          />
+                          <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-black/65 py-1 text-[10px] font-bold text-white">
+                            <Eye className="h-3 w-3" />
+                            <span>Balladhi</span>
+                          </span>
+                        </button>
+                      ) : (
+                        <div className="flex h-20 w-full shrink-0 flex-col items-center justify-center rounded-xl border border-dashed border-[var(--tsp-border)] bg-[var(--tsp-card)] px-2 text-center text-[11px] font-semibold text-[var(--tsp-text-muted)] sm:h-28 sm:w-28">
+                          <ScanLine className="mb-1 h-5 w-5 opacity-60" />
+                          <span>Sawir lama hayo</span>
+                        </div>
+                      )}
+
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-extrabold truncate">{row.name}</span>
+                          {reviewBucket === 'unreviewed' && (
+                            <span className="text-xs font-bold text-amber-700 dark:text-amber-300">
+                              · Sugaya Baadhista
+                            </span>
+                          )}
+                          {reviewBucket === 'verified' && (
+                            <span className="text-xs font-bold text-[#12A150]">
+                              · La Baadhay &amp; Sax
+                            </span>
+                          )}
+                          {reviewBucket === 'rejected' && (
+                            <span className="text-xs font-bold text-[#E53935]">
+                              · {noScreenshotSubmitted ? 'Sawir Ma Soo Gelin (Lama Soo Dayn)' : 'Maamulka Diiday / Xidhay'}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="text-xs text-[var(--tsp-text-muted)] truncate">
+                          {row.email}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--tsp-text)]">
+                          <span className="font-semibold tabular-nums">
+                            {row.registration_paid
+                              ? `${formatPlainNumber(row.registration_payment_amount || REGISTRATION_PAYMENT_AMOUNT)} SLSH`
+                              : 'Ma bixin / Ma xaqiijin'}
+                          </span>
+                          {row.registration_paid && (
+                            <span className="text-[var(--tsp-text-muted)]">
+                              · {formatVerificationLabel(row.registration_verification_method)}
+                            </span>
+                          )}
+                          {row.registration_payment_tx_ref && (
+                            <span className="font-mono text-[var(--tsp-text-muted)]">
+                              · Tixraac: {row.registration_payment_tx_ref}
+                            </span>
+                          )}
+                          <span className="text-[var(--tsp-text-muted)] tabular-nums">
+                            · {formatShortDateTime(row.registration_paid_at || row.created_at)}
+                          </span>
+                        </div>
+
+                        {row.payment_reviewed_at && reviewBucket === 'verified' && (
+                          <div className="text-[11px] font-semibold text-[#12A150] tabular-nums">
+                            La xaqiijiyey: {formatShortDateTime(row.payment_reviewed_at)}
+                          </div>
+                        )}
+
+                        {row.blocked_reason && reviewBucket === 'rejected' && (
+                          <div className="text-xs font-medium text-[#E53935]">
+                            Sababta: {row.blocked_reason}
+                          </div>
+                        )}
+
+                        {row.registration_payment_sms && (
+                          <div className="rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-2.5 py-2 text-[11px] leading-relaxed text-[var(--tsp-text)] break-words">
+                            {row.registration_payment_sms}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {row.registration_payment_screenshot && (
+                        <button
+                          type="button"
+                          onClick={() => setProofPreviewUser(row)}
+                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#063CA4]/35 bg-[#063CA4]/10 px-3 text-xs font-bold text-[#063CA4] dark:border-[#12C9F3]/35 dark:bg-[#12C9F3]/15 dark:text-[#12C9F3] hover:opacity-90 whitespace-nowrap"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          <span>Eeg Sawirka</span>
+                        </button>
+                      )}
+
+                      {reviewBucket === 'unreviewed' && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={userActionBusy !== null}
+                            onClick={() => void handleVerifyUserPayment(row)}
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#12A150] px-3 text-xs font-bold text-white hover:opacity-95 disabled:opacity-50 whitespace-nowrap"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <span>
+                              {userActionBusy === `verify_${row.uid}`
+                                ? 'Waa la xaqiijinayaa...'
+                                : 'Sax & Xaqiiji'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={userActionBusy !== null}
+                            onClick={() => {
+                              setRejectingReviewUid(isRejectingThisRow ? null : row.uid);
+                              setRejectReviewReason('');
+                            }}
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#E53935]/40 bg-[#E53935]/10 px-3 text-xs font-bold text-[#E53935] hover:bg-[#E53935]/15 disabled:opacity-50 whitespace-nowrap"
+                          >
+                            <XCircle className="h-3.5 w-3.5" />
+                            <span>Diid &amp; Xidh</span>
+                          </button>
+                        </>
+                      )}
+
+                      {reviewBucket === 'verified' && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={userActionBusy !== null}
+                            onClick={() => void handleReturnToUnreviewed(row)}
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-3 text-xs font-semibold hover:bg-[var(--tsp-surface-subtle)] disabled:opacity-50 whitespace-nowrap"
+                          >
+                            <RefreshCw className="h-3.5 w-3.5" />
+                            <span>Dib u Baadh</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={userActionBusy !== null}
+                            onClick={() => {
+                              setRejectingReviewUid(isRejectingThisRow ? null : row.uid);
+                              setRejectReviewReason('');
+                            }}
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#E53935]/40 bg-[#E53935]/10 px-3 text-xs font-bold text-[#E53935] hover:bg-[#E53935]/15 disabled:opacity-50 whitespace-nowrap"
+                          >
+                            <Ban className="h-3.5 w-3.5" />
+                            <span>Diid &amp; Xidh</span>
+                          </button>
+                        </>
+                      )}
+
+                      {reviewBucket === 'rejected' && (
+                        <button
+                          type="button"
+                          disabled={userActionBusy !== null}
+                          onClick={() => void handleApproveUserPayment(row)}
+                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#12A150] px-3 text-xs font-bold text-white hover:opacity-95 disabled:opacity-50 whitespace-nowrap"
+                        >
+                          <UserCheck className="h-3.5 w-3.5" />
+                          <span>
+                            {userActionBusy === `pay_${row.uid}`
+                              ? 'Waa la fasaxayaa...'
+                              : 'Fasaxi & U Guuri La Saxay'}
+                          </span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedSupportUid(row.uid);
+                          setSubTab('help');
+                        }}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-3 text-xs font-semibold hover:bg-[var(--tsp-surface-subtle)] whitespace-nowrap"
+                      >
+                        <Headphones className="h-3.5 w-3.5" />
+                        <span>Chat / Cod</span>
+                      </button>
+                    </div>
+
+                    {isRejectingThisRow && (
+                      <div className="rounded-xl border border-[#E53935]/30 bg-[#E53935]/5 p-3 space-y-2.5">
+                        <input
+                          type="text"
+                          maxLength={240}
+                          value={rejectReviewReason}
+                          onChange={(e) => setRejectReviewReason(e.target.value)}
+                          placeholder="Sababta loo diiday sawirka ama loo xidhayo akoonkan..."
+                          className="tsp-input text-xs"
+                        />
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            disabled={userActionBusy !== null}
+                            onClick={() => void handleRejectUserPayment(row.uid, row.name)}
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#E53935] px-3 text-xs font-bold text-white whitespace-nowrap"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            <span>
+                              {userActionBusy === `reject_${row.uid}`
+                                ? 'Waa la diidayaa...'
+                                : 'Xaqiiji Diidmada & Xidh'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRejectingReviewUid(null);
+                              setRejectReviewReason('');
                             }}
                             className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-3 text-xs font-semibold whitespace-nowrap"
                           >
@@ -3218,13 +3766,41 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               />
             </div>
 
-            <button
-              type="button"
-              onClick={() => setProofPreviewUser(null)}
-              className="tsp-btn-primary w-full px-4 text-xs uppercase"
-            >
-              Xidh
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {proofPreviewUser.role !== 'admin' &&
+                proofPreviewUser.registration_paid &&
+                proofPreviewUser.payment_review_status !== 'verified' && (
+                  <button
+                    type="button"
+                    disabled={userActionBusy !== null}
+                    onClick={() => void handleVerifyUserPayment(proofPreviewUser)}
+                    className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#12A150] px-4 text-xs font-bold text-white hover:opacity-95 disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    <span>Sax &amp; Xaqiiji</span>
+                  </button>
+                )}
+              {proofPreviewUser.role !== 'admin' && !proofPreviewUser.is_blocked && (
+                <button
+                  type="button"
+                  disabled={userActionBusy !== null}
+                  onClick={() =>
+                    void handleRejectUserPayment(proofPreviewUser.uid, proofPreviewUser.name)
+                  }
+                  className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#E53935] px-4 text-xs font-bold text-white hover:opacity-95 disabled:opacity-50"
+                >
+                  <XCircle className="h-4 w-4" />
+                  <span>Diid &amp; Xidh</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setProofPreviewUser(null)}
+                className="inline-flex min-h-[42px] flex-1 items-center justify-center rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-4 text-xs font-bold uppercase hover:bg-[var(--tsp-surface-subtle)]"
+              >
+                Xidh
+              </button>
+            </div>
           </div>
         </div>
       )}

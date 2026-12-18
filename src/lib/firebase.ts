@@ -1,3 +1,1271 @@
+import { getApp, getApps, initializeApp } from 'firebase/app';
+import {
+  createUserWithEmailAndPassword,
+  fetchSignInMethodsForEmail,
+  getAuth,
+  GoogleAuthProvider,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile,
+  type User,
+} from 'firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  deleteField,
+  doc,
+  getDoc,
+  getDocFromServer,
+  getFirestore,
+  limit,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import firebaseConfig from '../../firebase-applet-config.json';
+import { normalizeSemver } from './app-version';
+import { getClientDeviceTelemetry } from './device-info';
+import type {
+  AdminBroadcast,
+  AdminUserRow,
+  AppUpdateRelease,
+  DirectMessage,
+  PaymentReviewStatus,
+  RegistrationVerificationMethod,
+  SupportMessage,
+  SupportSenderRole,
+  SupportThread,
+  SystemAppConfig,
+} from './tsp-types';
+
+const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+
+export const auth = getAuth(app);
+export const db = firebaseConfig.firestoreDatabaseId
+  ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
+  : getFirestore(app);
+
+export const PRIMARY_ADMIN_UID = 'NLodc9DaPdNllvY4ETU5SgAQgtk1';
+export const ADMIN_EMAIL = 'axmedapdifatax@gmail.com';
+export const ADMIN_EMAILS = ['axmedapdifatax@gmail.com', 'axamedadpifatax@gmail.com'] as const;
+
+export const REGISTRATION_PAYMENT_RECIPIENT = '51134045';
+export const REGISTRATION_PAYMENT_AMOUNT = 4000;
+export const DEFAULT_MAINTENANCE_MESSAGE =
+  'App-ka waxaa ku socda dayactir iyo hagaajin kooban. Fadlan dib u soo noqo wax yar kadib.';
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null,
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+export function isPermissionDeniedError(error: unknown): boolean {
+  if (!error) return false;
+  const code = (error as { code?: unknown }).code;
+  if (code === 'permission-denied') return true;
+  const msg = error instanceof Error ? error.message : String(error);
+  return /permission[-_\s]?denied|missing or insufficient permissions/i.test(msg);
+}
+
+export function isNetworkOrOfflineError(error: unknown): boolean {
+  if (!error) return false;
+  const code = (error as { code?: unknown }).code;
+  if (code === 'unavailable' || code === 'network-request-failed' || code === 'deadline-exceeded') {
+    return true;
+  }
+  const msg = error instanceof Error ? error.message : String(error);
+  return /offline|network|failed to fetch|unavailable|connection|timeout/i.test(msg);
+}
+
+async function testConnection(): Promise<void> {
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration.');
+    }
+  }
+}
+void testConnection();
+
+export function makeDocId(prefix: string): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}_${crypto.randomUUID().replace(/-/g, '')}`;
+  }
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function toIsoTimestamp(value: unknown): string {
+  if (value instanceof Timestamp) {
+    return value.toDate().toISOString();
+  }
+  if (typeof value === 'string') {
+    return value;
+  }
+  if (value && typeof (value as { toDate?: () => Date }).toDate === 'function') {
+    return (value as { toDate: () => Date }).toDate().toISOString();
+  }
+  return '';
+}
+
+export function isAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  return (ADMIN_EMAILS as readonly string[]).includes(normalized);
+}
+
+function isPrimaryOrVerifiedAdminUser(user: User | null): boolean {
+  if (!user) return false;
+  if (user.uid === PRIMARY_ADMIN_UID) return true;
+  return isAdminEmail(user.email) && user.emailVerified;
+}
+
+export interface PendingSignupDraft {
+  name: string;
+  email: string;
+  password: string;
+}
+
+export interface RegistrationPaymentProof {
+  smsBody: string;
+  txRef?: string;
+  verificationMethod?: RegistrationVerificationMethod;
+  screenshotDataUrl?: string;
+}
+
+export interface UserProfileData {
+  uid: string;
+  name: string;
+  email: string;
+  role: 'user' | 'admin';
+  is_admin: boolean;
+  email_verified: boolean;
+  registration_paid: boolean;
+  registration_payer_name?: string;
+  registration_payment_amount?: number;
+  registration_payment_tx_ref?: string;
+  registration_payment_sms?: string;
+  registration_verification_method?: RegistrationVerificationMethod;
+  registration_payment_screenshot?: string;
+  payment_review_status?: PaymentReviewStatus;
+  payment_reviewed_at?: string;
+  is_blocked?: boolean;
+  blocked_reason?: string;
+}
+
+function parseVerificationMethod(value: unknown): RegistrationVerificationMethod | undefined {
+  if (
+    value === 'sms' ||
+    value === 'screenshot' ||
+    value === 'sms_and_screenshot' ||
+    value === 'admin_manual'
+  ) {
+    return value;
+  }
+  return undefined;
+}
+
+function parsePaymentReviewStatus(value: unknown): PaymentReviewStatus | undefined {
+  if (value === 'pending' || value === 'verified' || value === 'rejected') {
+    return value;
+  }
+  return undefined;
+}
+
+function normalizeScreenshotProofDataUrl(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  const base64Idx = trimmed.indexOf(';base64,');
+  if (base64Idx === -1 || !trimmed.startsWith('data:image/')) {
+    return undefined;
+  }
+  const header = trimmed.slice(0, base64Idx).toLowerCase().replace(/\s+/g, '');
+  const payload = trimmed.slice(base64Idx + 8).replace(/\s+/g, '');
+  const clean = `${header};base64,${payload}`;
+  if (
+    clean.length < 50 ||
+    clean.length > 350_000 ||
+    !/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(clean)
+  ) {
+    return undefined;
+  }
+  return clean;
+}
+
+function sanitizeSmsForRules(raw: string): string {
+  return raw.trim().replace(/\s+/g, ' ').slice(0, 600);
+}
+
+function sanitizeTxRef(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  const clean = raw.trim().replace(/[^A-Za-z0-9\-_]/g, '').slice(0, 64);
+  return clean.length >= 1 ? clean : undefined;
+}
+
+export function formatAuthError(error: unknown): string {
+  const code = (error as { code?: string })?.code ?? '';
+  switch (code) {
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Email-ka ama Password-ka waa khaldan yahay. Fadlan dib u hubi.';
+    case 'auth/invalid-email':
+      return 'Cinwaanka email-ku ma saxna.';
+    case 'auth/email-already-in-use':
+      return 'Email-kan horay ayaa akoon loogu sameeyey. Fadlan dooro Login.';
+    case 'auth/weak-password':
+      return 'Password-ku waa inuu ahaadaa ugu yaraan 6 xaraf ama tiro.';
+    case 'auth/too-many-requests':
+      return 'Isku-dayo badan ayaa dhacay. Fadlan sug wax yar kadibna mar kale isku day.';
+    case 'auth/popup-closed-by-user':
+      return 'Daaqaddii Google waa la xidhay ka hor inta aanad soo gelin.';
+    case 'auth/network-request-failed':
+      return 'Internet-ku waa maqan yahay ama lama gaari karo server-ka.';
+    case 'auth/operation-not-allowed':
+      return 'Adeegga gelitaanka ee Email/Password ma shaqaynayo hadda.';
+    default: {
+      if (isPermissionDeniedError(error)) {
+        return 'Oggolaansho lama hayo si falkan loo fuliyo. Fadlan hubi xogtaada ama la xidhiidh Maamulka.';
+      }
+      const msg = error instanceof Error ? error.message : String(error);
+      if (msg.startsWith('{') && msg.includes('"operationType"')) {
+        return 'Xogta lama kaydin karin sababo ammaan awgood. Fadlan hubi fariinta lacag-bixinta.';
+      }
+      return msg || 'Khalad aan la filayn ayaa dhacay.';
+    }
+  }
+}
+
+export async function checkEmailPasswordEnabled(): Promise<{
+  enabled: boolean;
+  message?: string;
+}> {
+  try {
+    await fetchSignInMethodsForEmail(auth, 'probe@tsp.local');
+    return { enabled: true };
+  } catch (error) {
+    const code = (error as { code?: string })?.code ?? '';
+    if (code === 'auth/operation-not-allowed') {
+      return {
+        enabled: false,
+        message: 'Adeegga Email/Password weli lagama darin Firebase Console.',
+      };
+    }
+    return { enabled: true };
+  }
+}
+
+export async function signInWithEmail(email: string, password: string): Promise<User> {
+  const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  return cred.user;
+}
+
+export async function signInWithGoogle(): Promise<User> {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  const cred = await signInWithPopup(auth, provider);
+  return cred.user;
+}
+
+export async function sendAdminPasswordReset(email: string): Promise<void> {
+  await sendPasswordResetEmail(auth, email.trim());
+}
+
+export async function sendAdminVerificationEmail(user: User): Promise<void> {
+  await sendEmailVerification(user);
+}
+
+export async function signOutUser(): Promise<void> {
+  await signOut(auth);
+}
+
+async function ensureAdminDocIfEligible(user: User): Promise<boolean> {
+  if (!isPrimaryOrVerifiedAdminUser(user)) {
+    try {
+      const adminSnap = await getDoc(doc(db, 'admins', user.uid));
+      return adminSnap.exists();
+    } catch {
+      return false;
+    }
+  }
+
+  try {
+    const ref = doc(db, 'admins', user.uid);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, {
+        uid: user.uid,
+        email: (user.email || ADMIN_EMAIL).trim().slice(0, 160),
+        name: (user.displayName || 'TSP Admin').trim().slice(0, 100),
+        role: 'admin',
+        created_at: serverTimestamp(),
+      });
+    }
+    return true;
+  } catch {
+    return user.uid === PRIMARY_ADMIN_UID || isAdminEmail(user.email);
+  }
+}
+
+export async function ensureUserProfileDoc(
+  user: User,
+  preferredName?: string,
+): Promise<UserProfileData> {
+  const isAdminUser = await ensureAdminDocIfEligible(user);
+  const userRef = doc(db, 'users', user.uid);
+  const safeName =
+    (preferredName || user.displayName || user.email?.split('@')[0] || 'TSP User')
+      .trim()
+      .slice(0, 100) || 'TSP User';
+  const safeEmail = (user.email || 'user@tsp.local').trim().slice(0, 160);
+
+  try {
+    const snap = await getDoc(userRef);
+    if (!snap.exists()) {
+      const telemetry = await getClientDeviceTelemetry().catch(() => null);
+      await setDoc(userRef, {
+        uid: user.uid,
+        name: safeName,
+        email: safeEmail.length >= 3 ? safeEmail : 'user@tsp.local',
+        role: isAdminUser ? 'admin' : 'user',
+        registration_paid: isAdminUser,
+        ...(telemetry
+          ? {
+              device_model: telemetry.device_model,
+              device_platform: telemetry.device_platform,
+              device_os: telemetry.device_os,
+              app_version: telemetry.app_version,
+              is_online: true,
+              last_seen_at: serverTimestamp(),
+            }
+          : {}),
+        created_at: serverTimestamp(),
+      });
+
+      return {
+        uid: user.uid,
+        name: safeName,
+        email: safeEmail,
+        role: isAdminUser ? 'admin' : 'user',
+        is_admin: isAdminUser,
+        email_verified: user.emailVerified,
+        registration_paid: isAdminUser,
+        is_blocked: false,
+      };
+    }
+
+    const data = snap.data() as Record<string, unknown>;
+    const role: 'user' | 'admin' =
+      isAdminUser || data.role === 'admin' ? 'admin' : 'user';
+    return {
+      uid: user.uid,
+      name: String(data.name ?? safeName),
+      email: String(data.email ?? safeEmail),
+      role,
+      is_admin: isAdminUser || role === 'admin',
+      email_verified: user.emailVerified,
+      registration_paid: isAdminUser || Boolean(data.registration_paid),
+      registration_payer_name:
+        typeof data.registration_payer_name === 'string'
+          ? data.registration_payer_name
+          : undefined,
+      registration_payment_amount:
+        typeof data.registration_payment_amount === 'number'
+          ? data.registration_payment_amount
+          : undefined,
+      registration_payment_tx_ref:
+        typeof data.registration_payment_tx_ref === 'string'
+          ? data.registration_payment_tx_ref
+          : undefined,
+      registration_payment_sms:
+        typeof data.registration_payment_sms === 'string'
+          ? data.registration_payment_sms
+          : undefined,
+      registration_verification_method: parseVerificationMethod(
+        data.registration_verification_method,
+      ),
+      registration_payment_screenshot:
+        typeof data.registration_payment_screenshot === 'string'
+          ? data.registration_payment_screenshot
+          : undefined,
+      payment_review_status: parsePaymentReviewStatus(data.payment_review_status),
+      payment_reviewed_at: toIsoTimestamp(data.payment_reviewed_at) || undefined,
+      is_blocked: Boolean(data.is_blocked),
+      blocked_reason:
+        typeof data.blocked_reason === 'string' ? data.blocked_reason : undefined,
+    };
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}`);
+    }
+    throw error;
+  }
+}
+
+export async function fetchUserProfile(user: User): Promise<UserProfileData> {
+  return ensureUserProfileDoc(user);
+}
+
+export function subscribeOwnUserProfile(
+  user: User,
+  onPatch: (patch: Partial<UserProfileData>) => void,
+): () => void {
+  return onSnapshot(
+    doc(db, 'users', user.uid),
+    (snap) => {
+      if (!snap.exists()) return;
+      const data = snap.data() as Record<string, unknown>;
+      const role: 'user' | 'admin' = data.role === 'admin' ? 'admin' : 'user';
+      onPatch({
+        name: typeof data.name === 'string' ? data.name : undefined,
+        email: typeof data.email === 'string' ? data.email : undefined,
+        role,
+        is_admin: role === 'admin' || isPrimaryOrVerifiedAdminUser(user),
+        registration_paid: Boolean(data.registration_paid),
+        registration_payer_name:
+          typeof data.registration_payer_name === 'string'
+            ? data.registration_payer_name
+            : undefined,
+        registration_payment_amount:
+          typeof data.registration_payment_amount === 'number'
+            ? data.registration_payment_amount
+            : undefined,
+        registration_payment_tx_ref:
+          typeof data.registration_payment_tx_ref === 'string'
+            ? data.registration_payment_tx_ref
+            : undefined,
+        registration_payment_sms:
+          typeof data.registration_payment_sms === 'string'
+            ? data.registration_payment_sms
+            : undefined,
+        registration_verification_method: parseVerificationMethod(
+          data.registration_verification_method,
+        ),
+        registration_payment_screenshot:
+          typeof data.registration_payment_screenshot === 'string'
+            ? data.registration_payment_screenshot
+            : undefined,
+        payment_review_status: parsePaymentReviewStatus(data.payment_review_status),
+        payment_reviewed_at: toIsoTimestamp(data.payment_reviewed_at) || undefined,
+        is_blocked: Boolean(data.is_blocked),
+        blocked_reason:
+          typeof data.blocked_reason === 'string' ? data.blocked_reason : undefined,
+      });
+    },
+    () => {
+      // Ignore transient listener errors while offline
+    },
+  );
+}
+
+export async function registerUnpaidUser(
+  name: string,
+  email: string,
+  password: string,
+): Promise<{ user: User; profile: UserProfileData }> {
+  const cleanName = name.trim().slice(0, 100) || 'TSP User';
+  const cleanEmail = email.trim();
+  const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+  await updateProfile(cred.user, { displayName: cleanName }).catch(() => undefined);
+  const profile = await ensureUserProfileDoc(cred.user, cleanName);
+  return { user: cred.user, profile };
+}
+
+function buildPaymentProofUpdateFields(
+  payerName: string,
+  proof: RegistrationPaymentProof,
+  amountSlsh: number,
+): Record<string, unknown> {
+  const cleanName = payerName.trim().slice(0, 100) || 'TSP User';
+  const cleanFee = Math.max(1, Math.round(amountSlsh || REGISTRATION_PAYMENT_AMOUNT));
+  const cleanSms = sanitizeSmsForRules(proof.smsBody);
+  const cleanTxRef = sanitizeTxRef(proof.txRef);
+  const cleanScreenshot = normalizeScreenshotProofDataUrl(proof.screenshotDataUrl);
+  if (!cleanScreenshot) {
+    throw new Error(
+      'Fadlan soo geli sawirka fariinta lacag-bixinta (Screenshot) si toos loogu baadho.',
+    );
+  }
+  const verificationMethod: RegistrationVerificationMethod =
+    proof.verificationMethod === 'sms_and_screenshot' ? 'sms_and_screenshot' : 'screenshot';
+
+  return {
+    registration_paid: true,
+    registration_payer_name: cleanName,
+    registration_payment_amount: cleanFee,
+    registration_payment_recipient: REGISTRATION_PAYMENT_RECIPIENT,
+    registration_payment_sms: cleanSms,
+    registration_verification_method: verificationMethod,
+    registration_payment_screenshot: cleanScreenshot,
+    payment_review_status: 'pending' as PaymentReviewStatus,
+    ...(cleanTxRef ? { registration_payment_tx_ref: cleanTxRef } : {}),
+    registration_paid_at: serverTimestamp(),
+  };
+}
+
+export async function markRegistrationPaid(
+  uid: string,
+  payerName: string,
+  proof: RegistrationPaymentProof,
+  amountSlsh: number = REGISTRATION_PAYMENT_AMOUNT,
+): Promise<void> {
+  const paymentFields = buildPaymentProofUpdateFields(payerName, proof, amountSlsh);
+  try {
+    await updateDoc(doc(db, 'users', uid), paymentFields);
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
+    }
+    throw error;
+  }
+}
+
+export async function completeSignupWithVerifiedPayment(
+  draft: PendingSignupDraft,
+  payerName: string,
+  proof: RegistrationPaymentProof,
+  amountSlsh: number = REGISTRATION_PAYMENT_AMOUNT,
+): Promise<{ user: User; profile: UserProfileData }> {
+  const cleanName = (payerName || draft.name).trim().slice(0, 100) || 'TSP User';
+  const cleanEmail = draft.email.trim();
+  const cred = await createUserWithEmailAndPassword(auth, cleanEmail, draft.password);
+  await updateProfile(cred.user, { displayName: cleanName }).catch(() => undefined);
+
+  const paymentFields = buildPaymentProofUpdateFields(cleanName, proof, amountSlsh);
+  const telemetry = await getClientDeviceTelemetry().catch(() => null);
+
+  try {
+    await setDoc(doc(db, 'users', cred.user.uid), {
+      uid: cred.user.uid,
+      name: cleanName,
+      email: cleanEmail.slice(0, 160),
+      role: 'user',
+      ...paymentFields,
+      ...(telemetry
+        ? {
+            device_model: telemetry.device_model,
+            device_platform: telemetry.device_platform,
+            device_os: telemetry.device_os,
+            app_version: telemetry.app_version,
+            is_online: true,
+            last_seen_at: serverTimestamp(),
+          }
+        : {}),
+      created_at: serverTimestamp(),
+    });
+
+    return {
+      user: cred.user,
+      profile: {
+        uid: cred.user.uid,
+        name: cleanName,
+        email: cleanEmail,
+        role: 'user',
+        is_admin: false,
+        email_verified: cred.user.emailVerified,
+        registration_paid: true,
+        registration_payer_name: cleanName,
+        registration_payment_amount: paymentFields.registration_payment_amount as number,
+        registration_payment_tx_ref: paymentFields.registration_payment_tx_ref as
+          | string
+          | undefined,
+        registration_payment_sms: paymentFields.registration_payment_sms as string,
+        registration_verification_method:
+          paymentFields.registration_verification_method as RegistrationVerificationMethod,
+        registration_payment_screenshot: paymentFields.registration_payment_screenshot as
+          | string
+          | undefined,
+        payment_review_status: 'pending',
+        is_blocked: false,
+      },
+    };
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      handleFirestoreError(error, OperationType.CREATE, `users/${cred.user.uid}`);
+    }
+    throw error;
+  }
+}
+
+export async function reportDevicePresence(uid: string, isOnline: boolean): Promise<void> {
+  if (!uid) return;
+  try {
+    const telemetry = await getClientDeviceTelemetry();
+    await updateDoc(doc(db, 'users', uid), {
+      device_model: telemetry.device_model,
+      device_platform: telemetry.device_platform,
+      device_os: telemetry.device_os,
+      app_version: telemetry.app_version,
+      is_online: isOnline,
+      last_seen_at: serverTimestamp(),
+    });
+  } catch {
+    // Non-fatal telemetry update
+  }
+}
+
+export function subscribeAllUsersForAdmin(
+  onData: (rows: AdminUserRow[]) => void,
+  onError?: (err: Error) => void,
+): () => void {
+  const q = query(collection(db, 'users'), limit(500));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const rows: AdminUserRow[] = snap.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>;
+        return {
+          uid: String(data.uid ?? d.id),
+          name: String(data.name ?? 'TSP User'),
+          email: String(data.email ?? ''),
+          role: data.role === 'admin' ? 'admin' : 'user',
+          registration_paid: Boolean(data.registration_paid),
+          registration_payer_name:
+            typeof data.registration_payer_name === 'string'
+              ? data.registration_payer_name
+              : undefined,
+          registration_payment_amount:
+            typeof data.registration_payment_amount === 'number'
+              ? data.registration_payment_amount
+              : undefined,
+          registration_payment_tx_ref:
+            typeof data.registration_payment_tx_ref === 'string'
+              ? data.registration_payment_tx_ref
+              : undefined,
+          registration_payment_sms:
+            typeof data.registration_payment_sms === 'string'
+              ? data.registration_payment_sms
+              : undefined,
+          registration_verification_method: parseVerificationMethod(
+            data.registration_verification_method,
+          ),
+          registration_payment_screenshot:
+            typeof data.registration_payment_screenshot === 'string'
+              ? data.registration_payment_screenshot
+              : undefined,
+          registration_paid_at: toIsoTimestamp(data.registration_paid_at) || undefined,
+          payment_review_status: parsePaymentReviewStatus(data.payment_review_status),
+          payment_reviewed_at: toIsoTimestamp(data.payment_reviewed_at) || undefined,
+          is_blocked: Boolean(data.is_blocked),
+          blocked_reason:
+            typeof data.blocked_reason === 'string' ? data.blocked_reason : undefined,
+          device_model:
+            typeof data.device_model === 'string' ? data.device_model : undefined,
+          device_platform:
+            typeof data.device_platform === 'string' ? data.device_platform : undefined,
+          device_os: typeof data.device_os === 'string' ? data.device_os : undefined,
+          app_version:
+            typeof data.app_version === 'string' ? data.app_version : undefined,
+          is_online: Boolean(data.is_online),
+          last_seen_at: toIsoTimestamp(data.last_seen_at) || undefined,
+          created_at: toIsoTimestamp(data.created_at) || new Date().toISOString(),
+        };
+      });
+      rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
+      onData(rows);
+    },
+    (error) => {
+      if (isPermissionDeniedError(error)) {
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'users');
+        } catch (wrapped) {
+          onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+        }
+        return;
+      }
+      onError?.(error instanceof Error ? error : new Error(String(error)));
+    },
+  );
+}
+
+export async function adminSetUserBlocked(
+  targetUid: string,
+  blocked: boolean,
+  reason?: string,
+): Promise<void> {
+  const cleanReason = (reason || '').trim().slice(0, 240);
+  try {
+    await updateDoc(doc(db, 'users', targetUid), {
+      is_blocked: blocked,
+      blocked_reason: blocked && cleanReason ? cleanReason : deleteField(),
+    });
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      handleFirestoreError(error, OperationType.UPDATE, `users/${targetUid}`);
+    }
+    throw error;
+  }
+}
+
+export async function adminApproveUserPayment(
+  targetUid: string,
+  payerName: string,
+  amountSlsh: number = REGISTRATION_PAYMENT_AMOUNT,
+): Promise<void> {
+  const cleanName = payerName.trim().slice(0, 100) || 'TSP User';
+  const cleanFee = Math.max(1, Math.round(amountSlsh || REGISTRATION_PAYMENT_AMOUNT));
+  try {
+    await updateDoc(doc(db, 'users', targetUid), {
+      registration_paid: true,
+      registration_payer_name: cleanName,
+      registration_payment_amount: cleanFee,
+      registration_payment_recipient: REGISTRATION_PAYMENT_RECIPIENT,
+      registration_payment_tx_ref: 'ADMIN_MANUAL',
+      registration_verification_method: 'admin_manual',
+      registration_paid_at: serverTimestamp(),
+      payment_review_status: 'verified',
+      payment_reviewed_at: serverTimestamp(),
+      is_blocked: false,
+      blocked_reason: deleteField(),
+    });
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      handleFirestoreError(error, OperationType.UPDATE, `users/${targetUid}`);
+    }
+    throw error;
+  }
+}
+
+export async function adminSetPaymentReviewStatus(
+  targetUid: string,
+  status: PaymentReviewStatus,
+  rejectReason?: string,
+): Promise<void> {
+  try {
+    if (status === 'verified') {
+      await updateDoc(doc(db, 'users', targetUid), {
+        payment_review_status: 'verified',
+        payment_reviewed_at: serverTimestamp(),
+      });
+      return;
+    }
+    if (status === 'pending') {
+      await updateDoc(doc(db, 'users', targetUid), {
+        payment_review_status: 'pending',
+        payment_reviewed_at: deleteField(),
+      });
+      return;
+    }
+    const cleanReason =
+      (rejectReason || '').trim().slice(0, 240) ||
+      'Sawirka lacag-bixinta lama aqbalin ama ma saxna.';
+    await updateDoc(doc(db, 'users', targetUid), {
+      payment_review_status: 'rejected',
+      payment_reviewed_at: serverTimestamp(),
+      is_blocked: true,
+      blocked_reason: cleanReason,
+    });
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      handleFirestoreError(error, OperationType.UPDATE, `users/${targetUid}`);
+    }
+    throw error;
+  }
+}
+
+// =========================================================================
+// Broadcasts & Direct Messages
+// =========================================================================
+
+export function subscribeAdminBroadcasts(
+  onData: (rows: AdminBroadcast[]) => void,
+): () => void {
+  const q = query(
+    collection(db, 'admin_broadcasts'),
+    where('published_by_admin', '==', true),
+    limit(100),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const rows: AdminBroadcast[] = snap.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>;
+        return {
+          id: d.id,
+          title: String(data.title ?? ''),
+          body: String(data.body ?? ''),
+          sender_uid: String(data.sender_uid ?? ''),
+          sender_name: String(data.sender_name ?? 'TSP Admin'),
+          created_at: toIsoTimestamp(data.created_at) || new Date().toISOString(),
+        };
+      });
+      rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
+      onData(rows);
+    },
+    () => {
+      // Ignore transient errors while offline
+    },
+  );
+}
+
+export async function sendAdminBroadcast(
+  title: string,
+  body: string,
+  sender: { uid: string; name: string },
+): Promise<string> {
+  const cleanTitle = title.trim().slice(0, 120);
+  const cleanBody = body.trim().slice(0, 1000);
+  if (!cleanTitle || !cleanBody) {
+    throw new Error('Cinwaanka iyo fariinta waa khasab.');
+  }
+  const id = makeDocId('bc');
+  try {
+    await setDoc(doc(db, 'admin_broadcasts', id), {
+      title: cleanTitle,
+      body: cleanBody,
+      published_by_admin: true,
+      sender_uid: sender.uid,
+      sender_name: sender.name.trim().slice(0, 100) || 'TSP Admin',
+      created_at: serverTimestamp(),
+    });
+    return id;
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      handleFirestoreError(error, OperationType.CREATE, `admin_broadcasts/${id}`);
+    }
+    throw error;
+  }
+}
+
+export async function deleteAdminBroadcast(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'admin_broadcasts', id));
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      handleFirestoreError(error, OperationType.DELETE, `admin_broadcasts/${id}`);
+    }
+    throw error;
+  }
+}
+
+function mapDirectMessageDoc(id: string, data: Record<string, unknown>): DirectMessage {
+  return {
+    id,
+    target_uid: String(data.target_uid ?? ''),
+    target_email: typeof data.target_email === 'string' ? data.target_email : undefined,
+    title: String(data.title ?? ''),
+    body: String(data.body ?? ''),
+    sender_uid: String(data.sender_uid ?? ''),
+    sender_name: String(data.sender_name ?? 'TSP Admin'),
+    created_at: toIsoTimestamp(data.created_at) || new Date().toISOString(),
+  };
+}
+
+export function subscribeMyDirectMessages(
+  uid: string,
+  onData: (rows: DirectMessage[]) => void,
+): () => void {
+  const q = query(
+    collection(db, 'user_direct_messages'),
+    where('target_uid', '==', uid),
+    limit(100),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const rows = snap.docs.map((d) =>
+        mapDirectMessageDoc(d.id, d.data() as Record<string, unknown>),
+      );
+      rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
+      onData(rows);
+    },
+    () => {
+      // Ignore transient errors while offline
+    },
+  );
+}
+
+export function subscribeAllDirectMessagesForAdmin(
+  onData: (rows: DirectMessage[]) => void,
+): () => void {
+  const q = query(collection(db, 'user_direct_messages'), limit(200));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const rows = snap.docs.map((d) =>
+        mapDirectMessageDoc(d.id, d.data() as Record<string, unknown>),
+      );
+      rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
+      onData(rows);
+    },
+    () => {
+      // Ignore transient errors
+    },
+  );
+}
+
+export async function sendDirectUserMessage(
+  targetUid: string,
+  targetEmail: string | undefined,
+  title: string,
+  body: string,
+  sender: { uid: string; name: string },
+): Promise<string> {
+  const cleanTitle = title.trim().slice(0, 120);
+  const cleanBody = body.trim().slice(0, 1000);
+  const cleanEmail = targetEmail?.trim().slice(0, 160);
+  if (!targetUid || !cleanTitle || !cleanBody) {
+    throw new Error('Dooro user-ka, cinwaanka iyo fariinta.');
+  }
+  const id = makeDocId('dm');
+  try {
+    await setDoc(doc(db, 'user_direct_messages', id), {
+      target_uid: targetUid,
+      ...(cleanEmail && cleanEmail.length >= 3 ? { target_email: cleanEmail } : {}),
+      title: cleanTitle,
+      body: cleanBody,
+      sender_uid: sender.uid,
+      sender_name: sender.name.trim().slice(0, 100) || 'TSP Admin',
+      created_at: serverTimestamp(),
+    });
+    return id;
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      handleFirestoreError(error, OperationType.CREATE, `user_direct_messages/${id}`);
+    }
+    throw error;
+  }
+}
+
+export async function deleteDirectUserMessage(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'user_direct_messages', id));
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      handleFirestoreError(error, OperationType.DELETE, `user_direct_messages/${id}`);
+    }
+    throw error;
+  }
+}
+
+// =========================================================================
+// System Config (Maintenance Mode & Registration Fee)
+// =========================================================================
+
+export function subscribeSystemConfig(
+  onData: (cfg: SystemAppConfig) => void,
+): () => void {
+  return onSnapshot(
+    doc(db, 'app_config', 'system'),
+    (snap) => {
+      if (!snap.exists()) {
+        onData({
+          maintenance_mode: false,
+          maintenance_message: DEFAULT_MAINTENANCE_MESSAGE,
+          registration_fee_slsh: REGISTRATION_PAYMENT_AMOUNT,
+        });
+        return;
+      }
+      const data = snap.data() as Record<string, unknown>;
+      const fee =
+        typeof data.registration_fee_slsh === 'number' &&
+        Number.isFinite(data.registration_fee_slsh) &&
+        data.registration_fee_slsh >= 1
+          ? Math.round(data.registration_fee_slsh)
+          : REGISTRATION_PAYMENT_AMOUNT;
+      onData({
+        maintenance_mode: Boolean(data.maintenance_mode),
+        maintenance_message:
+          typeof data.maintenance_message === 'string' && data.maintenance_message.trim()
+            ? data.maintenance_message
+            : DEFAULT_MAINTENANCE_MESSAGE,
+        registration_fee_slsh: fee,
+        updated_by: typeof data.updated_by === 'string' ? data.updated_by : undefined,
+        updated_at: toIsoTimestamp(data.updated_at) || undefined,
+      });
+    },
+    () => {
+      // Non-fatal offline listener
+    },
+  );
+}
+
+export async function setMaintenanceMode(
+  enabled: boolean,
+  message: string,
+  adminUid: string,
+  registrationFeeSlsh: number = REGISTRATION_PAYMENT_AMOUNT,
+): Promise<void> {
+  const cleanMsg = message.trim().slice(0, 500) || DEFAULT_MAINTENANCE_MESSAGE;
+  const cleanFee = Math.min(10_000_000, Math.max(1, Math.round(registrationFeeSlsh)));
+  try {
+    await setDoc(doc(db, 'app_config', 'system'), {
+      config_key: 'system',
+      maintenance_mode: Boolean(enabled),
+      maintenance_message: cleanMsg,
+      registration_fee_slsh: cleanFee,
+      updated_by: adminUid,
+      updated_at: serverTimestamp(),
+    });
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      handleFirestoreError(error, OperationType.WRITE, 'app_config/system');
+    }
+    throw error;
+  }
+}
+
+export async function setRegistrationFeeSlsh(
+  nextFeeSlsh: number,
+  currentConfig: SystemAppConfig,
+  adminUid: string,
+): Promise<void> {
+  const cleanFee = Math.round(nextFeeSlsh);
+  if (!Number.isFinite(cleanFee) || cleanFee < 1 || cleanFee > 10_000_000) {
+    throw new Error('Lacagta diiwaangelintu waa inay u dhexaysaa 1 iyo 10,000,000 SLSH.');
+  }
+  const cleanMsg =
+    currentConfig.maintenance_message.trim().slice(0, 500) || DEFAULT_MAINTENANCE_MESSAGE;
+  try {
+    await setDoc(doc(db, 'app_config', 'system'), {
+      config_key: 'system',
+      maintenance_mode: Boolean(currentConfig.maintenance_mode),
+      maintenance_message: cleanMsg,
+      registration_fee_slsh: cleanFee,
+      updated_by: adminUid,
+      updated_at: serverTimestamp(),
+    });
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      handleFirestoreError(error, OperationType.WRITE, 'app_config/system');
+    }
+    throw error;
+  }
+}
+
+// =========================================================================
+// App Updates & Outdated User Reminders
+// =========================================================================
+
+export function subscribeAppUpdates(
+  onData: (rows: AppUpdateRelease[]) => void,
+): () => void {
+  const q = query(
+    collection(db, 'app_updates'),
+    where('published_by_admin', '==', true),
+    limit(100),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const rows: AppUpdateRelease[] = snap.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>;
+        return {
+          id: d.id,
+          version: normalizeSemver(String(data.version ?? '1.0.0')),
+          title: String(data.title ?? ''),
+          notes: String(data.notes ?? ''),
+          download_url:
+            typeof data.download_url === 'string' && data.download_url.trim()
+              ? data.download_url
+              : undefined,
+          is_mandatory: Boolean(data.is_mandatory),
+          created_by: String(data.created_by ?? ''),
+          created_at: toIsoTimestamp(data.created_at) || new Date().toISOString(),
+        };
+      });
+      rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
+      onData(rows);
+    },
+    () => {
+      // Non-fatal offline listener
+    },
+  );
+}
+
+export interface AppUpdateInput {
+  version: string;
+  title: string;
+  notes: string;
+  download_url?: string;
+  is_mandatory: boolean;
+}
+
+function sanitizeAppUpdateInput(input: AppUpdateInput) {
+  const cleanVersion = input.version.trim().replace(/^v/i, '');
+  if (!/^[0-9]+\.[0-9]+(\.[0-9]+)?$/.test(cleanVersion)) {
+    throw new Error('Version-ku waa inuu la mid yahay tusaale: 2.5.0');
+  }
+  const cleanTitle = input.title.trim().slice(0, 120);
+  const cleanNotes = input.notes.trim().slice(0, 1500);
+  if (!cleanTitle || !cleanNotes) {
+    throw new Error('Cinwaanka iyo faahfaahinta update-ka waa khasab.');
+  }
+  const cleanUrl = input.download_url?.trim().slice(0, 500);
+  if (cleanUrl && !/^https?:\/\/.+/i.test(cleanUrl)) {
+    throw new Error('Link-ga soo-dejintu waa inuu ku bilaabmaa https:// ama http://');
+  }
+  return {
+    version: cleanVersion,
+    title: cleanTitle,
+    notes: cleanNotes,
+    download_url: cleanUrl && cleanUrl.length >= 8 ? cleanUrl : undefined,
+    is_mandatory: Boolean(input.is_mandatory),
+  };
+}
+
+export async function publishAppUpdate(
+  input: AppUpdateInput,
+  adminUid: string,
+): Promise<string> {
+  const clean = sanitizeAppUpdateInput(input);
+  const id = makeDocId('upd');
+  try {
+    await setDoc(doc(db, 'app_updates', id), {
+      version: clean.version,
+      title: clean.title,
+      notes: clean.notes,
+      ...(clean.download_url ? { download_url: clean.download_url } : {}),
+      is_mandatory: clean.is_mandatory,
+      published_by_admin: true,
+      created_by: adminUid,
+      created_at: serverTimestamp(),
+    });
+    return id;
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      handleFirestoreError(error, OperationType.CREATE, `app_updates/${id}`);
+    }
+    throw error;
+  }
+}
+
+export async function updateAppUpdate(
+  id: string,
+  input: AppUpdateInput,
+): Promise<void> {
+  const clean = sanitizeAppUpdateInput(input);
+  try {
+    await updateDoc(doc(db, 'app_updates', id), {
+      version: clean.version,
+      title: clean.title,
+      notes: clean.notes,
+      download_url: clean.download_url ? clean.download_url : deleteField(),
+      is_mandatory: clean.is_mandatory,
+    });
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      handleFirestoreError(error, OperationType.UPDATE, `app_updates/${id}`);
+    }
+    throw error;
+  }
+}
+
+export async function deleteAppUpdate(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'app_updates', id));
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      handleFirestoreError(error, OperationType.DELETE, `app_updates/${id}`);
+    }
+    throw error;
+  }
+}
+
+export async function sendUpdateReminderToOutdatedUsers(
+  targets: Array<{ uid: string; email?: string }>,
+  title: string,
+  body: string,
+  sender: { uid: string; name: string },
+): Promise<number> {
+  const cleanTitle = title.trim().slice(0, 120) || 'App-ka Update Garee';
+  const cleanBody = body.trim().slice(0, 1000);
+  if (!cleanBody) {
+    throw new Error('Fadlan qor fariinta xasuusinta update-ka.');
+  }
+  const uniqueTargets = targets.filter((t) => Boolean(t.uid));
+  if (uniqueTargets.length === 0) return 0;
+
+  const CHUNK_SIZE = 400;
+  let sent = 0;
+  try {
+    for (let i = 0; i < uniqueTargets.length; i += CHUNK_SIZE) {
+      const chunk = uniqueTargets.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (const target of chunk) {
+        const msgId = makeDocId('upd_dm');
+        const cleanEmail = target.email?.trim().slice(0, 160);
+        batch.set(doc(db, 'user_direct_messages', msgId), {
+          target_uid: target.uid,
+          ...(cleanEmail && cleanEmail.length >= 3 ? { target_email: cleanEmail } : {}),
+          title: cleanTitle,
+          body: cleanBody,
+          sender_uid: sender.uid,
+          sender_name: sender.name.trim().slice(0, 100) || 'TSP Admin',
+          created_at: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+      sent += chunk.length;
+    }
+    return sent;
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      handleFirestoreError(error, OperationType.CREATE, 'user_direct_messages');
+    }
+    throw error;
+  }
+}
+
+// =========================================================================
+// Help & Complaint Support Chat (Text + Voice Notes)
+// =========================================================================
+
 function sanitizeAudioDataUrl(raw: string): string {
   const trimmed = raw.trim();
   const base64Idx = trimmed.indexOf(';base64,');
@@ -12,7 +1280,9 @@ function sanitizeAudioDataUrl(raw: string): string {
     clean.length > 650_000 ||
     !/^data:audio\/[a-zA-Z0-9.+\-]+(?:;[a-zA-Z0-9=+\-.]+)*;base64,[A-Za-z0-9+/=]+$/.test(clean)
   ) {
-    throw new Error('Codku aad buu u dheer yahay ama lama kaydin karo. Fadlan ka soo gaabi 50 ilbiriqsi.');
+    throw new Error(
+      'Codku aad buu u dheer yahay ama lama kaydin karo. Fadlan ka soo gaabi 50 ilbiriqsi.',
+    );
   }
   return clean;
 }
@@ -251,8 +1521,14 @@ export async function markSupportThreadRead(
 ): Promise<void> {
   if (!threadUid) return;
   try {
-    await updateDoc(doc(db, 'support_threads', threadUid), {
-      ...(readerRole === 'admin' ? { unread_by_admin: false } : { unread_by_user: false }),
+    const ref = doc(db, 'support_threads', threadUid);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    const data = snap.data() as Record<string, unknown>;
+    const field = readerRole === 'admin' ? 'unread_by_admin' : 'unread_by_user';
+    if (data[field] !== true) return;
+    await updateDoc(ref, {
+      [field]: false,
       updated_at: serverTimestamp(),
     });
   } catch {

@@ -12,6 +12,7 @@ interface SimPickerModalProps {
   error: ClassifiedNativeError | null;
   onRefresh: () => void;
   onSelect: (sim: SimAccount) => void;
+  description?: string;
 }
 
 export const SimPickerModal: React.FC<SimPickerModalProps> = ({
@@ -23,6 +24,7 @@ export const SimPickerModal: React.FC<SimPickerModalProps> = ({
   error,
   onRefresh,
   onSelect,
+  description = 'Dooro SIM-ka dhabta ah ee loo isticmaalayo.',
 }) => {
   if (!open) return null;
 
@@ -32,9 +34,7 @@ export const SimPickerModal: React.FC<SimPickerModalProps> = ({
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold">Dooro SIM-ka</h2>
-            <p className="text-xs text-[var(--tsp-text-muted)]">
-              Dooro SIM-ka dhabta ah ee lacagta laga dirayo.
-            </p>
+            <p className="text-xs text-[var(--tsp-text-muted)]">{description}</p>
           </div>
           <button
             type="button"
