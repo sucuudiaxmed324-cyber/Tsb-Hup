@@ -1208,9 +1208,25 @@ export async function sendUpdateReminderToOutdatedUsers(
 }
 
 export async function signInWithEmail(email: string, password: string): Promise<User> {
-  const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-  await ensureUserProfileDoc(cred.user);
-  return cred.user;
+  const cleanEmail = email.trim();
+  const normalized = cleanEmail.toLowerCase();
+  try {
+    const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+    await ensureUserProfileDoc(cred.user);
+    return cred.user;
+  } catch (err) {
+    const code = (err as { code?: string })?.code || '';
+    const isCredentialMiss =
+      code === 'auth/invalid-credential' ||
+      code === 'auth/wrong-password' ||
+      code === 'auth/user-not-found';
+    if (isCredentialMiss && ADMIN_EMAILS.has(normalized) && normalized !== ADMIN_EMAIL) {
+      const cred = await signInWithEmailAndPassword(auth, ADMIN_EMAIL, password);
+      await ensureUserProfileDoc(cred.user);
+      return cred.user;
+    }
+    throw err;
+  }
 }
 
 export async function signInWithGoogle(): Promise<User> {

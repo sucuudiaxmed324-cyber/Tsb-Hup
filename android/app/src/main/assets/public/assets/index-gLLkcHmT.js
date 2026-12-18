@@ -60561,6 +60561,7 @@ var app = initializeApp(firebase_applet_config_default);
 var db = getFirestore(app, firebase_applet_config_default.firestoreDatabaseId);
 var auth = getAuth(app);
 var googleProvider = new GoogleAuthProvider();
+var ADMIN_EMAIL = "axamedadpifatax@gmail.com";
 var ADMIN_EMAILS = /* @__PURE__ */ new Set(["axamedadpifatax@gmail.com", "axmedapdifatax@gmail.com"]);
 var REGISTRATION_PAYMENT_RECIPIENT = "51134045";
 var REGISTRATION_PAYMENT_AMOUNT = 4e3;
@@ -61299,9 +61300,21 @@ async function sendUpdateReminderToOutdatedUsers(targets, title, body, sender) {
 	}
 }
 async function signInWithEmail(email, password) {
-	const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-	await ensureUserProfileDoc(cred.user);
-	return cred.user;
+	const cleanEmail = email.trim();
+	const normalized = cleanEmail.toLowerCase();
+	try {
+		const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+		await ensureUserProfileDoc(cred.user);
+		return cred.user;
+	} catch (err) {
+		const code = err?.code || "";
+		if ((code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found") && ADMIN_EMAILS.has(normalized) && normalized !== "axamedadpifatax@gmail.com") {
+			const cred = await signInWithEmailAndPassword(auth, ADMIN_EMAIL, password);
+			await ensureUserProfileDoc(cred.user);
+			return cred.user;
+		}
+		throw err;
+	}
 }
 async function signInWithGoogle() {
 	const cred = await signInWithPopup(auth, googleProvider);
