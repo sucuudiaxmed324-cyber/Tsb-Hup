@@ -52,6 +52,7 @@ import {
   deleteAdminBroadcast,
   deleteAppUpdate,
   deleteDirectUserMessage,
+  formatAuthError,
   publishAppUpdate,
   REGISTRATION_PAYMENT_AMOUNT,
   sendAdminBroadcast,
@@ -272,6 +273,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   );
   const [remBusy, setRemBusy] = useState(false);
   const [remError, setRemError] = useState<string | null>(null);
+  const [remSuccess, setRemSuccess] = useState<string | null>(null);
   const [versionListFilter, setVersionListFilter] = useState<VersionListFilter>('outdated');
 
   useEffect(() => {
@@ -1145,6 +1147,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     e.preventDefault();
     if (remBusy) return;
     setRemError(null);
+    setRemSuccess(null);
     if (outdatedUsers.length === 0) {
       setRemError('Dhammaan users-ku waxay marayaan nooca ugu dambeeyey.');
       return;
@@ -1160,15 +1163,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           name: user.displayName || 'TSP Admin',
         },
       );
-      void notifyTspActivity(
-        'Fariinta Update-ka Waa La Diray',
-        `Xogta waa la kaydiyey. Fariinta waxaa loo diray ${sent} user oo aan weli update garayn.`,
-        'success',
-      );
+      const okMsg = `Fariinta update-ka waa loo diray ${sent} user. Waad ku celcelin kartaa mar kasta oo aad rabto.`;
+      setRemSuccess(okMsg);
+      void notifyTspActivity('Fariinta Update-ka Waa La Diray', okMsg, 'success');
     } catch (err) {
-      setRemError(
-        err instanceof Error ? err.message : 'Dirista fariimaha update-ka way fashilantay.',
-      );
+      setRemError(formatAuthError(err));
     } finally {
       setRemBusy(false);
     }
@@ -3338,8 +3337,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 />
               </div>
 
+              {remSuccess && (
+                <div className="rounded-xl border border-[#12A150]/40 bg-[#12A150]/10 px-3.5 py-2.5 text-sm font-medium text-[#12A150] break-words">
+                  {remSuccess}
+                </div>
+              )}
+
               {remError && (
-                <div className="rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3.5 py-2.5 text-sm text-[#E53935]">
+                <div className="rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3.5 py-2.5 text-sm text-[#E53935] break-words">
                   {remError}
                 </div>
               )}
@@ -3347,7 +3352,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <button
                 type="submit"
                 disabled={remBusy || outdatedUsers.length === 0}
-                className="tsp-btn-primary flex w-full items-center justify-center gap-2 px-5 text-sm uppercase disabled:opacity-50 whitespace-nowrap"
+                className="tsp-btn-primary flex w-full items-center justify-center gap-2 px-4 py-2.5 text-sm uppercase disabled:opacity-50 whitespace-normal text-center leading-tight"
               >
                 {remBusy ? (
                   <Loader2 className="h-4 w-4 animate-spin" />

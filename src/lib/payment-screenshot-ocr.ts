@@ -214,7 +214,8 @@ async function tryApiScreenshotScan(
       body: JSON.stringify({ imageDataUrl, expectedFee }),
       signal: controller.signal,
     });
-    if (!res.ok) return null;
+    const contentType = res.headers.get('content-type') || '';
+    if (!res.ok || !contentType.includes('application/json')) return null;
     const data = (await res.json()) as { messages?: unknown; rawText?: unknown };
     const messages = Array.isArray(data.messages)
       ? data.messages.filter((m): m is string => typeof m === 'string' && m.trim().length > 0)

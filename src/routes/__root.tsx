@@ -5,6 +5,7 @@ import { onAuthStateChanged, type User } from 'firebase/auth';
 import { Ban, LogOut, RefreshCw, Sun, Wrench } from 'lucide-react';
 import { AuthScreen, LoadingSplashScreen } from '../components/AuthScreen';
 import { ErrorBoundary } from '../components/ErrorBoundary';
+import { ForceUpdateModal } from '../components/ForceUpdateModal';
 import { RegistrationPaymentScreen } from '../components/RegistrationPaymentScreen';
 import { ToastHost } from '../components/ToastHost';
 import { TspLogo } from '../components/TspLogo';
@@ -657,6 +658,20 @@ export const RootLayout: React.FC = () => {
         <footer className="py-5 text-center text-xs font-medium text-[var(--tsp-text-muted)]">
           TSP Exchange System
         </footer>
+
+        <ForceUpdateModal
+          open={Boolean(
+            user &&
+              registrationPaid &&
+              !isAdmin &&
+              !isBlocked &&
+              !inMaintenance &&
+              hasPendingUpdate,
+          )}
+          appliedVersion={appliedVersion}
+          latestRelease={latestRelease}
+          onApplyUpdate={applyAppUpdate}
+        />
 
         <ToastHost />
       </div>

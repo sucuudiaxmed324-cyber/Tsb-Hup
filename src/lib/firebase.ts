@@ -1228,10 +1228,16 @@ export async function sendUpdateReminderToOutdatedUsers(
   if (!cleanBody) {
     throw new Error('Fadlan qor fariinta xasuusinta update-ka.');
   }
-  const uniqueTargets = targets.filter((t) => Boolean(t.uid));
+  const seen = new Set<string>();
+  const uniqueTargets = targets.filter((t) => {
+    const uid = (t.uid || '').trim();
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(uid) || seen.has(uid)) return false;
+    seen.add(uid);
+    return true;
+  });
   if (uniqueTargets.length === 0) return 0;
 
-  const CHUNK_SIZE = 400;
+  const CHUNK_SIZE = 200;
   let sent = 0;
   try {
     for (let i = 0; i < uniqueTargets.length; i += CHUNK_SIZE) {
@@ -1239,9 +1245,10 @@ export async function sendUpdateReminderToOutdatedUsers(
       const batch = writeBatch(db);
       for (const target of chunk) {
         const msgId = makeDocId('upd_dm');
+        const cleanUid = target.uid.trim();
         const cleanEmail = target.email?.trim().slice(0, 160);
         batch.set(doc(db, 'user_direct_messages', msgId), {
-          target_uid: target.uid,
+          target_uid: cleanUid,
           ...(cleanEmail && cleanEmail.length >= 3 ? { target_email: cleanEmail } : {}),
           title: cleanTitle,
           body: cleanBody,

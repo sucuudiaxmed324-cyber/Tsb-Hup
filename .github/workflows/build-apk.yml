@@ -76,6 +76,8 @@ jobs:
         run: mkdir -p android/app/src/main/assets
 
       - name: Sync Capacitor Android project
+        env:
+          CAPACITOR_LIVE_URL: ${{ vars.CAPACITOR_LIVE_URL }}
         run: bunx cap sync android
 
       - name: Build Android Debug APK

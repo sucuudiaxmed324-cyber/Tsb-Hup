@@ -33,6 +33,24 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '6mb' }));
 
+  app.get('/api/app-version', (_req, res) => {
+    let version = '2.5.0';
+    try {
+      const versionFile = fs.readFileSync(
+        path.resolve(__dirname, 'src/lib/app-version.ts'),
+        'utf-8',
+      );
+      const match = versionFile.match(/APP_BUILTIN_VERSION\s*=\s*['"]([0-9]+\.[0-9]+(?:\.[0-9]+)?)['"]/);
+      if (match?.[1]) {
+        version = match[1];
+      }
+    } catch {
+      // Fallback to default version constant
+    }
+    res.setHeader('Cache-Control', 'no-store, max-age=0');
+    res.json({ version, checkedAt: new Date().toISOString() });
+  });
+
   app.post('/api/scan-payment-screenshot', async (req, res) => {
     try {
       const body = req.body as { imageDataUrl?: unknown; expectedFee?: unknown };

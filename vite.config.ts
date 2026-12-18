@@ -46,6 +46,8 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,wasm,wav}'],
+          globIgnores: ['**/version.json'],
+          navigateFallbackDenylist: [/^\/version\.json$/],
           maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
           navigateFallback: '/index.html',
           runtimeCaching: [
@@ -60,12 +62,67 @@ export default defineConfig(() => {
                 },
               },
             },
+            {
+              urlPattern: /\/version\.json(\?.*)?$/i,
+              handler: 'NetworkOnly',
+            },
           ],
         },
         devOptions: {
           enabled: false,
         },
       }),
+      // Emits static version.json for live update checks on Cloudflare Pages / static hosts.
+      {
+        name: 'emit-app-version-json',
+        configureServer(server) {
+          server.middlewares.use((req, res, next) => {
+            if (!req.url || !req.url.split('?')[0].endsWith('/version.json')) {
+              next();
+              return;
+            }
+            let version = '2.5.0';
+            try {
+              const appVersionFile = fs.readFileSync(
+                path.resolve(__dirname, 'src/lib/app-version.ts'),
+                'utf-8',
+              );
+              const m = appVersionFile.match(
+                /APP_BUILTIN_VERSION\s*=\s*['"]([0-9]+\.[0-9]+(?:\.[0-9]+)?)['"]/,
+              );
+              if (m?.[1]) version = m[1];
+            } catch {
+              // Keep fallback
+            }
+            res.setHeader('Content-Type', 'application/json');
+            res.setHeader('Cache-Control', 'no-store, max-age=0');
+            res.end(JSON.stringify({ version, builtAt: new Date().toISOString() }));
+          });
+        },
+        closeBundle(error?: Error): void {
+          if (error) return;
+          const distDir = path.resolve(__dirname, 'dist');
+          if (!fs.existsSync(distDir)) return;
+          let version = '2.5.0';
+          try {
+            const appVersionFile = fs.readFileSync(
+              path.resolve(__dirname, 'src/lib/app-version.ts'),
+              'utf-8',
+            );
+            const m = appVersionFile.match(
+              /APP_BUILTIN_VERSION\s*=\s*['"]([0-9]+\.[0-9]+(?:\.[0-9]+)?)['"]/,
+            );
+            if (m?.[1]) version = m[1];
+          } catch {
+            // Keep fallback
+          }
+          fs.writeFileSync(
+            path.join(distDir, 'version.json'),
+            JSON.stringify({ version, builtAt: new Date().toISOString() }, null, 2),
+            'utf-8',
+          );
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

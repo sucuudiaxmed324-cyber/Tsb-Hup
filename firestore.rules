@@ -40,8 +40,8 @@ service cloud.firestore {
     function isAdmin() {
       return isSignedIn() && (
         request.auth.uid == 'NLodc9DaPdNllvY4ETU5SgAQgtk1' ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        isVerifiedAdminToken()
+        isVerifiedAdminToken() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
 
@@ -672,8 +672,7 @@ service cloud.firestore {
       allow create: if isAdmin() &&
         isValidId(msgId) &&
         isValidDirectMessage(incoming()) &&
-        incoming().created_at == request.time &&
-        exists(/databases/$(database)/documents/users/$(incoming().target_uid));
+        incoming().created_at == request.time;
       allow update: if false;
       allow delete: if isAdmin() && isValidId(msgId);
     }
