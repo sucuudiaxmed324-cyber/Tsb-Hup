@@ -157,6 +157,7 @@ export const RootLayout: React.FC = () => {
   const [splashMinElapsed, setSplashMinElapsed] = useState(false);
   const [broadcasts, setBroadcasts] = useState<AdminBroadcast[]>([]);
   const [appUpdates, setAppUpdates] = useState<AppUpdateRelease[]>([]);
+  const [liveServerRelease, setLiveServerRelease] = useState<AppUpdateRelease | null>(null);
   const [appliedVersion, setAppliedVersion] = useState<string>(() => getEffectiveAppVersion());
   const [systemConfig, setSystemConfig] = useState<SystemAppConfig>({
     maintenance_mode: false,
@@ -260,6 +261,64 @@ export const RootLayout: React.FC = () => {
     });
   }, [user?.uid]);
 
+  // Automatically detect newly deployed live versions on Cloudflare Pages / server
+  // so EVERY user sees the update prompt immediately without manual Admin push.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let cancelled = false;
+
+    const checkLiveVersion = async () => {
+      try {
+        const res = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' });
+        const contentType = res.headers.get('content-type') || '';
+        if (!res.ok || !contentType.includes('application/json')) return;
+        const data = (await res.json()) as { version?: unknown; builtAt?: unknown };
+        if (cancelled || typeof data.version !== 'string') return;
+        const serverVer = data.version.trim().replace(/^v/i, '');
+        if (!/^[0-9]+\.[0-9]+(?:\.[0-9]+)?$/.test(serverVer)) return;
+        if (compareSemver(serverVer, appliedVersion) > 0) {
+          setLiveServerRelease({
+            id: `live_${serverVer.replace(/\./g, '_')}`,
+            version: serverVer,
+            title: `TSP Exchange v${serverVer} — Update Cusub`,
+            notes: 'Nooc cusub oo TSP ah ayaa diyaar ah. Taabo NOW UPDATE si isbeddelladii ugu dambeeyay si toos ah kuugu soo galaan.',
+            is_mandatory: true,
+            created_by: 'system',
+            created_at:
+              typeof data.builtAt === 'string' && data.builtAt
+                ? data.builtAt
+                : new Date().toISOString(),
+          });
+        } else {
+          setLiveServerRelease(null);
+        }
+      } catch {
+        // Offline / unreachable — ignore silently
+      }
+    };
+
+    void checkLiveVersion();
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void checkLiveVersion();
+      }
+    }, 90_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void checkLiveVersion();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [appliedVersion]);
+
   const authReady = firebaseSettled && splashMinElapsed && (!user || !profileLoading);
   const isAdmin = Boolean(user && userProfile?.is_admin);
   const isBlocked = Boolean(user && !isAdmin && userProfile?.is_blocked);
@@ -267,17 +326,24 @@ export const RootLayout: React.FC = () => {
   const registrationPaid = Boolean(user && (userProfile?.registration_paid || isAdmin));
 
   const releasesWithBaseline = React.useMemo(() => {
-    const hasBaseline = appUpdates.some(
+    const merged = [...appUpdates];
+    if (
+      liveServerRelease &&
+      !merged.some((u) => compareSemver(u.version, liveServerRelease.version) === 0)
+    ) {
+      merged.push(liveServerRelease);
+    }
+    const hasBaseline = merged.some(
       (u) => compareSemver(u.version, DEFAULT_BASELINE_RELEASE.version) === 0,
     );
-    const list = hasBaseline ? [...appUpdates] : [...appUpdates, DEFAULT_BASELINE_RELEASE];
+    const list = hasBaseline ? merged : [...merged, DEFAULT_BASELINE_RELEASE];
     list.sort((a, b) => {
       const cmp = compareSemver(b.version, a.version);
       if (cmp !== 0) return cmp;
       return b.created_at.localeCompare(a.created_at);
     });
     return list;
-  }, [appUpdates]);
+  }, [appUpdates, liveServerRelease]);
 
   const latestRelease = releasesWithBaseline[0] ?? DEFAULT_BASELINE_RELEASE;
   const hasPendingUpdate = compareSemver(latestRelease.version, appliedVersion) > 0;
@@ -660,14 +726,7 @@ export const RootLayout: React.FC = () => {
         </footer>
 
         <ForceUpdateModal
-          open={Boolean(
-            user &&
-              registrationPaid &&
-              !isAdmin &&
-              !isBlocked &&
-              !inMaintenance &&
-              hasPendingUpdate,
-          )}
+          open={Boolean(!isAdmin && !isBlocked && !inMaintenance && hasPendingUpdate)}
           appliedVersion={appliedVersion}
           latestRelease={latestRelease}
           onApplyUpdate={applyAppUpdate}

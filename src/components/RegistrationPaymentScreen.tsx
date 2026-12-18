@@ -29,6 +29,7 @@ import {
 import {
   prepareScreenshotForScanAndProof,
   scanPaymentScreenshot,
+  warmupPaymentOcrWorker,
 } from '../lib/payment-screenshot-ocr';
 import {
   isSmsSupportedPlatform,
@@ -102,6 +103,7 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
 
   // Mandatory screenshot upload & auto-scan state
   const [screenshotScanning, setScreenshotScanning] = useState(false);
+  const [scanElapsedSec, setScanElapsedSec] = useState(0);
   const [screenshotPreviewUrl, setScreenshotPreviewUrl] = useState<string | null>(null);
   const [screenshotError, setScreenshotError] = useState<string | null>(null);
   const screenshotInputRef = useRef<HTMLInputElement | null>(null);
@@ -136,6 +138,7 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
 
   useEffect(() => {
     mountedRef.current = true;
+    warmupPaymentOcrWorker();
     return () => {
       mountedRef.current = false;
       stopSmsWatchers();
@@ -477,13 +480,30 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
     setScreenshotError(null);
     setFeedbackError(null);
     setScreenshotScanning(true);
+    setScanElapsedSec(0);
 
+    const startedAt = Date.now();
+    const tickTimer = window.setInterval(() => {
+      if (mountedRef.current) {
+        setScanElapsedSec(Math.min(10, Math.floor((Date.now() - startedAt) / 1000)));
+      }
+    }, 300);
+
+    let hardStopTimer: number | null = null;
     try {
       const prepared = await prepareScreenshotForScanAndProof(file);
       if (!mountedRef.current) return;
       setScreenshotPreviewUrl(prepared.proofDataUrl);
 
-      const scanRes = await scanPaymentScreenshot(prepared, activeFee);
+      const scanRes = await Promise.race([
+        scanPaymentScreenshot(prepared, activeFee),
+        new Promise<never>((_, reject) => {
+          hardStopTimer = window.setTimeout(
+            () => reject(new Error('OCR_TIMEOUT')),
+            10_000,
+          );
+        }),
+      ]);
       if (!mountedRef.current) return;
 
       if (scanRes.matched && scanRes.smsBody) {
@@ -502,17 +522,27 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
     } catch (err) {
       console.error('[TSP OCR] Screenshot verification error:', err);
       if (mountedRef.current) {
-        const isImageOpenError =
-          err instanceof Error && err.message === 'Sawirka lama furi karin.';
-        setScreenshotError(
-          isImageOpenError
-            ? 'Sawirka lama furi karin. Fadlan dooro sawir kale oo PNG ama JPG ah.'
-            : 'Qalabka baadhista sawirku si ku-meel-gaadh ah ayuu u fashilmay. Fadlan hubi internet-ka oo mar kale isku day.',
-        );
+        const errMsg = err instanceof Error ? err.message : '';
+        if (errMsg === 'Sawirka lama furi karin.') {
+          setScreenshotError('Sawirka lama furi karin. Fadlan dooro sawir kale oo PNG ama JPG ah.');
+        } else if (errMsg === 'OCR_TIMEOUT') {
+          setScreenshotError(
+            'Baadhista sawirku way ka daahday 10 ilbiriqsi. Fadlan mar kale taabo badhanka si degdeg loogu baadho.',
+          );
+        } else {
+          setScreenshotError(
+            'Qalabka baadhista sawirku si ku-meel-gaadh ah ayuu u fashilmay. Fadlan hubi internet-ka oo mar kale isku day.',
+          );
+        }
       }
     } finally {
+      window.clearInterval(tickTimer);
+      if (hardStopTimer !== null) {
+        window.clearTimeout(hardStopTimer);
+      }
       if (mountedRef.current) {
         setScreenshotScanning(false);
+        setScanElapsedSec(0);
       }
     }
   };
@@ -841,7 +871,9 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
             {screenshotScanning && (
               <div className="flex items-center justify-center gap-2 rounded-xl border border-[#063CA4]/30 bg-[var(--tsp-card)] px-3.5 py-3 text-xs font-bold text-[#063CA4] dark:border-[#12C9F3]/30 dark:text-[#12C9F3]">
                 <Loader2 className="h-4 w-4 animate-spin shrink-0" />
-                <span>Sawirka waa la baadhayaa si toos ah, fadlan sug...</span>
+                <span>
+                  Sawirka waa la baadhayaa... ({Math.max(1, scanElapsedSec)}s / 10s)
+                </span>
               </div>
             )}
 

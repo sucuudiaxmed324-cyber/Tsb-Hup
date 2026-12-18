@@ -109,6 +109,9 @@ export const ForceUpdateModal: React.FC<ForceUpdateModalProps> = ({
         try {
           const regs = await navigator.serviceWorker.getRegistrations();
           await Promise.all(regs.map((reg) => reg.update()));
+          if (!isOfflineBundledAndroidApk()) {
+            await Promise.all(regs.map((reg) => reg.unregister()));
+          }
         } catch {
           // Best-effort SW refresh
         }

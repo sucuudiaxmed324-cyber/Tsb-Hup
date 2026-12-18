@@ -34,7 +34,7 @@ async function startServer() {
   app.use(express.json({ limit: '6mb' }));
 
   app.get('/api/app-version', (_req, res) => {
-    let version = '2.5.1';
+    let version = '2.5.2';
     try {
       const versionFile = fs.readFileSync(
         path.resolve(__dirname, 'src/lib/app-version.ts'),

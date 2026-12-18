@@ -1,11 +1,26 @@
 import { createWorker, PSM, type Worker } from 'tesseract.js';
 import { classifyRegistrationPaymentSms } from './ussd-sms-result';
 
+export const MAX_SCAN_DURATION_MS = 9_000;
+const WORKER_INIT_ATTEMPT_TIMEOUT_MS = 3_500;
+const API_SCAN_TIMEOUT_MS = 2_000;
+
+let apiScanAvailable: boolean | null = null;
+
 function getLocalOcrBaseUrl(): string {
   if (typeof window === 'undefined' || !window.location?.origin) {
     return '/ocr';
   }
   return `${window.location.origin.replace(/\/$/, '')}/ocr`;
+}
+
+function isStaticOrNativeHost(): boolean {
+  if (typeof window === 'undefined') return true;
+  const { protocol, hostname, port } = window.location;
+  if (protocol === 'capacitor:') return true;
+  if (hostname === 'localhost' && port === '') return true;
+  if (hostname.endsWith('.pages.dev')) return true;
+  return false;
 }
 
 function toErrorMessage(err: unknown): string {
@@ -17,37 +32,87 @@ function toErrorMessage(err: unknown): string {
   return 'Unknown OCR error';
 }
 
+function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  timeoutCode: string,
+  onTimeout?: () => void,
+): Promise<T> {
+  if (timeoutMs <= 0) {
+    onTimeout?.();
+    return Promise.reject(new Error(timeoutCode));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      try {
+        onTimeout?.();
+      } catch {
+        // Ignore cleanup errors
+      }
+      reject(new Error(timeoutCode));
+    }, timeoutMs);
+    promise.then(
+      (val) => {
+        window.clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
 async function createConfiguredWorker(
   options: Record<string, unknown>,
+  timeoutMs: number,
 ): Promise<Worker> {
-  const worker = await createWorker('eng', 1, options);
-  try {
+  let createdWorker: Worker | null = null;
+  let timedOut = false;
+
+  const initTask = (async () => {
+    const worker = await createWorker('eng', 1, options);
+    if (timedOut) {
+      await worker.terminate().catch(() => {});
+      throw new Error('OCR_INIT_TIMEOUT');
+    }
+    createdWorker = worker;
     await worker.setParameters({
       tessedit_pageseg_mode: PSM.AUTO,
     });
+    if (timedOut) {
+      await worker.terminate().catch(() => {});
+      throw new Error('OCR_INIT_TIMEOUT');
+    }
     return worker;
-  } catch (err) {
-    await worker.terminate().catch(() => {});
-    throw err;
-  }
+  })();
+
+  return withTimeout(initTask, timeoutMs, 'OCR_INIT_TIMEOUT', () => {
+    timedOut = true;
+    if (createdWorker) {
+      void createdWorker.terminate().catch(() => {});
+    }
+  });
 }
 
 let smsOcrWorkerPromise: Promise<Worker> | null = null;
+let smsOcrWorkerInstance: Worker | null = null;
 
-async function getSmsOcrWorker(): Promise<Worker> {
+function resetSmsOcrWorker(): void {
+  const existing = smsOcrWorkerInstance;
+  smsOcrWorkerInstance = null;
+  smsOcrWorkerPromise = null;
+  if (existing) {
+    void existing.terminate().catch(() => {});
+  }
+}
+
+async function getSmsOcrWorker(deadlineMs?: number): Promise<Worker> {
   if (!smsOcrWorkerPromise) {
     smsOcrWorkerPromise = (async () => {
       const ocrBase = getLocalOcrBaseUrl();
       const attempts: Array<{ label: string; opts: Record<string, unknown> }> = [
-        {
-          label: 'local-direct',
-          opts: {
-            workerPath: `${ocrBase}/worker.min.js`,
-            corePath: ocrBase,
-            langPath: ocrBase,
-            workerBlobURL: false,
-          },
-        },
         {
           label: 'local-blob',
           opts: {
@@ -58,6 +123,15 @@ async function getSmsOcrWorker(): Promise<Worker> {
           },
         },
         {
+          label: 'local-direct',
+          opts: {
+            workerPath: `${ocrBase}/worker.min.js`,
+            corePath: ocrBase,
+            langPath: ocrBase,
+            workerBlobURL: false,
+          },
+        },
+        {
           label: 'cdn-fallback',
           opts: {},
         },
@@ -65,20 +139,46 @@ async function getSmsOcrWorker(): Promise<Worker> {
 
       let lastErr: unknown = null;
       for (const attempt of attempts) {
+        const remaining = deadlineMs ? deadlineMs - Date.now() : WORKER_INIT_ATTEMPT_TIMEOUT_MS;
+        if (remaining < 900) {
+          lastErr = new Error('OCR_TIMEOUT');
+          break;
+        }
+        const perAttemptTimeout = Math.min(WORKER_INIT_ATTEMPT_TIMEOUT_MS, remaining);
         try {
-          return await createConfiguredWorker(attempt.opts);
+          const worker = await createConfiguredWorker(attempt.opts, perAttemptTimeout);
+          smsOcrWorkerInstance = worker;
+          return worker;
         } catch (err) {
           lastErr = err;
           console.warn(`[TSP OCR] Worker init failed (${attempt.label}):`, toErrorMessage(err));
         }
       }
-      throw new Error(`OCR_INIT_FAILED: ${toErrorMessage(lastErr)}`);
+      const msg = toErrorMessage(lastErr);
+      throw new Error(msg === 'OCR_TIMEOUT' ? 'OCR_TIMEOUT' : `OCR_INIT_FAILED: ${msg}`);
     })().catch((err) => {
       smsOcrWorkerPromise = null;
+      smsOcrWorkerInstance = null;
       throw err;
     });
   }
-  return smsOcrWorkerPromise;
+
+  if (!deadlineMs) return smsOcrWorkerPromise;
+  const remaining = deadlineMs - Date.now();
+  return withTimeout(smsOcrWorkerPromise, remaining, 'OCR_TIMEOUT', () => {
+    resetSmsOcrWorker();
+  });
+}
+
+/**
+ * Silently pre-warms the local OCR engine in the background while the user is
+ * typing their name / sending payment so screenshot verification completes quickly.
+ */
+export function warmupPaymentOcrWorker(): void {
+  if (typeof window === 'undefined' || smsOcrWorkerPromise) return;
+  void getSmsOcrWorker(Date.now() + 25_000).catch(() => {
+    // Non-fatal; will retry on actual screenshot upload
+  });
 }
 
 export interface PreparedScreenshotImages {
@@ -154,8 +254,8 @@ export async function prepareScreenshotForScanAndProof(
       img.src = objectUrl;
     });
 
-    const ocrCanvas = renderScaledCanvas(img, 1400);
-    const ocrDataUrl = ocrCanvas.toDataURL('image/jpeg', 0.88);
+    const ocrCanvas = renderScaledCanvas(img, 960);
+    const ocrDataUrl = ocrCanvas.toDataURL('image/jpeg', 0.85);
     const proofCanvas = renderScaledCanvas(img, 860);
     const proofDataUrl = encodeCanvasWithinLimit(proofCanvas, 325_000);
 
@@ -295,18 +395,18 @@ function pickBestPaymentSmsCandidate(
 async function tryApiScreenshotScan(
   imageDataUrl: string,
   expectedFee: number,
+  deadlineMs: number,
 ): Promise<{ messages: string[]; rawText: string } | null> {
-  if (typeof window === 'undefined') return null;
-  if (
-    window.location.protocol === 'capacitor:' ||
-    (window.location.hostname === 'localhost' && window.location.port === '')
-  ) {
-    // Capacitor WebView offline shell has no Express /api server
+  if (apiScanAvailable === false || isStaticOrNativeHost()) {
     return null;
   }
 
+  const remaining = deadlineMs - Date.now();
+  const timeoutMs = Math.min(API_SCAN_TIMEOUT_MS, remaining);
+  if (timeoutMs < 400) return null;
+
   const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), 8500);
+  const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch('/api/scan-payment-screenshot', {
       method: 'POST',
@@ -315,7 +415,11 @@ async function tryApiScreenshotScan(
       signal: controller.signal,
     });
     const contentType = res.headers.get('content-type') || '';
-    if (!res.ok || !contentType.includes('application/json')) return null;
+    if (!res.ok || !contentType.includes('application/json')) {
+      apiScanAvailable = false;
+      return null;
+    }
+    apiScanAvailable = true;
     const data = (await res.json()) as { messages?: unknown; rawText?: unknown };
     const messages = Array.isArray(data.messages)
       ? data.messages.filter((m): m is string => typeof m === 'string' && m.trim().length > 0)
@@ -339,14 +443,16 @@ export interface ScreenshotScanResult {
 /**
  * Automatically scans an uploaded screenshot (with 1 or many SMS bubbles or
  * dark-mode bottom USSD confirmation popups) and extracts the matching ZAAD SLSH
- * registration transfer confirmation.
+ * registration transfer confirmation within a strict <= 9s hard deadline.
  */
 export async function scanPaymentScreenshot(
   prepared: PreparedScreenshotImages,
   expectedFee: number,
 ): Promise<ScreenshotScanResult> {
-  // 1. Fast cloud scan when running on hosted Express/Vite web app
-  const apiRes = await tryApiScreenshotScan(prepared.ocrDataUrl, expectedFee);
+  const deadlineMs = Date.now() + MAX_SCAN_DURATION_MS;
+
+  // 1. Fast cloud scan ONLY when running on hosted Express/Vite server (max 2s)
+  const apiRes = await tryApiScreenshotScan(prepared.ocrDataUrl, expectedFee, deadlineMs);
   if (apiRes) {
     const apiCandidates = [
       ...apiRes.messages,
@@ -358,21 +464,29 @@ export async function scanPaymentScreenshot(
     }
   }
 
-  // 2. Offline / native APK OCR pipeline using bundled Tesseract (supports light + dark mode + bottom USSD dialogs)
-  const worker = await getSmsOcrWorker();
+  // 2. Fast on-device OCR with strict 9s hard deadline
+  const worker = await getSmsOcrWorker(deadlineMs);
   const bottomCrop = cropBottomRegionCanvas(prepared.ocrCanvas, 0.48);
-  const passes: HTMLCanvasElement[] = [
-    bottomCrop,
-    buildHighContrastCanvas(bottomCrop, true),
-    prepared.ocrCanvas,
-    buildHighContrastCanvas(prepared.ocrCanvas, true),
-    buildHighContrastCanvas(prepared.ocrCanvas, false),
+  const passes: Array<{ label: string; canvas: HTMLCanvasElement; minMs: number }> = [
+    { label: 'bottom-orig', canvas: bottomCrop, minMs: 500 },
+    { label: 'bottom-inv', canvas: buildHighContrastCanvas(bottomCrop, true), minMs: 500 },
+    { label: 'full-orig', canvas: prepared.ocrCanvas, minMs: 900 },
+    { label: 'full-inv', canvas: buildHighContrastCanvas(prepared.ocrCanvas, true), minMs: 1200 },
   ];
 
   let combinedText = apiRes?.rawText || '';
-  for (const canvasPass of passes) {
+  for (const pass of passes) {
+    const remaining = deadlineMs - Date.now();
+    if (remaining < pass.minMs) {
+      break;
+    }
     try {
-      const { data } = await worker.recognize(canvasPass);
+      const { data } = await withTimeout(
+        worker.recognize(pass.canvas),
+        remaining,
+        'OCR_TIMEOUT',
+        () => resetSmsOcrWorker(),
+      );
       const text = data.text || '';
       if (text) {
         combinedText = combinedText ? `${combinedText}\n\n${text}` : text;
@@ -383,7 +497,10 @@ export async function scanPaymentScreenshot(
         }
       }
     } catch (err) {
-      console.warn('[TSP OCR] Pass failed:', toErrorMessage(err));
+      if (err instanceof Error && err.message === 'OCR_TIMEOUT') {
+        throw err;
+      }
+      console.warn(`[TSP OCR] Pass failed (${pass.label}):`, toErrorMessage(err));
     }
   }
 
