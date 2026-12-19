@@ -490,9 +490,11 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
     }, 300);
 
     let hardStopTimer: number | null = null;
+    let savedProofDataUrl: string | null = null;
     try {
       const prepared = await prepareScreenshotForScanAndProof(file);
       if (!mountedRef.current) return;
+      savedProofDataUrl = prepared.proofDataUrl;
       setScreenshotPreviewUrl(prepared.proofDataUrl);
 
       const scanRes = await Promise.race([
@@ -516,13 +518,32 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
         return;
       }
 
+      if (detectedSmsProof) {
+        await completePaymentFromSms({
+          smsBody: detectedSmsProof.smsBody,
+          txRef: detectedSmsProof.txRef,
+          verificationMethod: 'sms_and_screenshot',
+          screenshotDataUrl: prepared.proofDataUrl,
+        });
+        return;
+      }
+
       setScreenshotError(
         `Sawirkan lagama helin fariin xaqiijinaysa lacag-bixinta (${formatPlainNumber(activeFee)} SLSH). User aan sawirkiisa si toos ah loo xaqiijin lama soo deynayo. Fadlan soo geli sawir cad oo muujinaya fariinta lacag-dirista.`,
       );
     } catch (err) {
       console.error('[TSP OCR] Screenshot verification error:', err);
+      const errMsg = err instanceof Error ? err.message : '';
+      if (detectedSmsProof && savedProofDataUrl && errMsg !== 'Sawirka lama furi karin.') {
+        await completePaymentFromSms({
+          smsBody: detectedSmsProof.smsBody,
+          txRef: detectedSmsProof.txRef,
+          verificationMethod: 'sms_and_screenshot',
+          screenshotDataUrl: savedProofDataUrl,
+        });
+        return;
+      }
       if (mountedRef.current) {
-        const errMsg = err instanceof Error ? err.message : '';
         if (errMsg === 'Sawirka lama furi karin.') {
           setScreenshotError('Sawirka lama furi karin. Fadlan dooro sawir kale oo PNG ama JPG ah.');
         } else if (errMsg === 'OCR_TIMEOUT') {
