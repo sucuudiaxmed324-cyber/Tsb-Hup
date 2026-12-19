@@ -468,7 +468,7 @@ export function subscribeOwnUserProfile(
   return onSnapshot(
     doc(db, 'users', user.uid),
     (snap) => {
-      if (!snap.exists()) return;
+      if (!snap.exists() || snap.metadata.hasPendingWrites) return;
       const data = snap.data() as Record<string, unknown>;
       const role: 'user' | 'admin' = data.role === 'admin' ? 'admin' : 'user';
       onPatch({
@@ -564,7 +564,10 @@ export async function markRegistrationPaid(
   proof: RegistrationPaymentProof,
   amountSlsh: number = REGISTRATION_PAYMENT_AMOUNT,
 ): Promise<void> {
-  const paymentFields = buildPaymentProofUpdateFields(payerName, proof, amountSlsh);
+  const paymentFields = {
+    ...buildPaymentProofUpdateFields(payerName, proof, amountSlsh),
+    payment_reviewed_at: deleteField(),
+  };
   try {
     await updateDoc(doc(db, 'users', uid), paymentFields);
   } catch (error) {

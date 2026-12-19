@@ -165,6 +165,7 @@ export const RootLayout: React.FC = () => {
     registration_fee_slsh: REGISTRATION_PAYMENT_AMOUNT,
   });
   const [preferAdminLanding, setPreferAdminLanding] = useState(false);
+  const lastFetchedUidRef = React.useRef<string | null>(null);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -203,18 +204,25 @@ export const RootLayout: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!user) return;
-    if (userProfile?.uid === user.uid && userProfile.registration_paid) {
-      setProfileLoading(false);
+    if (!user) {
+      lastFetchedUidRef.current = null;
       return;
     }
+    if (lastFetchedUidRef.current === user.uid) {
+      return;
+    }
+    lastFetchedUidRef.current = user.uid;
 
     let cancelled = false;
     setProfileLoading(true);
     void fetchUserProfile(user)
       .then((profile) => {
         if (!cancelled) {
-          setUserProfile(profile);
+          setUserProfile((prev) =>
+            prev && prev.uid === profile.uid && prev.registration_paid && !profile.registration_paid
+              ? { ...profile, registration_paid: true }
+              : profile,
+          );
           if (profile.is_admin) {
             setPreferAdminLanding(true);
           }
@@ -222,16 +230,20 @@ export const RootLayout: React.FC = () => {
       })
       .catch(() => {
         if (!cancelled) {
-          setUserProfile({
-            uid: user.uid,
-            name: user.displayName || user.email?.split('@')[0] || 'TSP User',
-            email: user.email || '',
-            role: 'user',
-            is_admin: false,
-            email_verified: user.emailVerified,
-            registration_paid: false,
-            is_blocked: false,
-          });
+          setUserProfile((prev) =>
+            prev && prev.uid === user.uid
+              ? prev
+              : {
+                  uid: user.uid,
+                  name: user.displayName || user.email?.split('@')[0] || 'TSP User',
+                  email: user.email || '',
+                  role: 'user',
+                  is_admin: false,
+                  email_verified: user.emailVerified,
+                  registration_paid: false,
+                  is_blocked: false,
+                },
+          );
         }
       })
       .finally(() => {
@@ -243,7 +255,7 @@ export const RootLayout: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [user, userProfile?.registration_paid, userProfile?.uid]);
+  }, [user]);
 
   // Live listener on own profile for instant block/unblock or manual payment approval
   useEffect(() => {

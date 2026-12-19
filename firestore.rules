@@ -141,7 +141,7 @@ service cloud.firestore {
         (!('registration_payment_tx_ref' in data) || (data.registration_payment_tx_ref is string && data.registration_payment_tx_ref.size() >= 1 && data.registration_payment_tx_ref.size() <= 64)) &&
         (!('registration_payment_sms' in data) || isValidPaymentSmsBase(data.registration_payment_sms)) &&
         (!('registration_verification_method' in data) || (data.registration_verification_method is string && data.registration_verification_method in ['sms', 'screenshot', 'sms_and_screenshot', 'admin_manual'])) &&
-        (!('registration_payment_screenshot' in data) || (data.registration_payment_screenshot is string && data.registration_payment_screenshot.size() >= 50 && data.registration_payment_screenshot.size() <= 350000 && data.registration_payment_screenshot.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$'))) &&
+        (!('registration_payment_screenshot' in data) || (data.registration_payment_screenshot is string && data.registration_payment_screenshot.size() >= 50 && data.registration_payment_screenshot.size() <= 350000 && data.registration_payment_screenshot[0:30].matches('^data:image/(jpeg|jpg|png|webp);base64,.*'))) &&
         (!('registration_paid_at' in data) || data.registration_paid_at is timestamp) &&
         (!('payment_review_status' in data) || (data.payment_review_status is string && data.payment_review_status in ['pending', 'verified', 'rejected'])) &&
         (!('payment_reviewed_at' in data) || data.payment_reviewed_at is timestamp) &&
@@ -612,6 +612,7 @@ service cloud.firestore {
                       'registration_verification_method',
                       'registration_payment_screenshot',
                       'payment_review_status',
+                      'payment_reviewed_at',
                       'registration_paid_at'
                     ])
                   )

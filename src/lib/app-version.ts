@@ -1,13 +1,13 @@
 import type { AppUpdateRelease } from './tsp-types';
 
-export const APP_BUILTIN_VERSION = '2.5.2';
+export const APP_BUILTIN_VERSION = '2.5.3';
 
-export const BUILTIN_RELEASE_TITLE = 'TSP Exchange v2.5.2 — Baadhis Degdeg ah (10s) & Update Toos ah';
+export const BUILTIN_RELEASE_TITLE = 'TSP Exchange v2.5.3 — Xallinta Fasaxa Lacag-Bixinta';
 
 export const BUILTIN_RELEASE_NOTES = [
-  '• Baadhista sawirka lacag-bixinta waa la dedejiyey (ugu badnaan 10 ilbiriqsi, mar dambe ma wareegayso).',
-  '• Admin-ku wuxuu si buuxda ugu dhex geli karaa oo u weynayn karaa sawirka lacag-bixinta.',
-  '• Update kasta oo system-ka lagu soo daro si toos ah ayuu user kasta ugu soo baxayaa.',
+  '• Waxaa la xalliyey cilladdii user-ka dib ugu soo tuuraysay bogga lacag-bixinta marka sawirka la xaqiijiyo.',
+  '• Baadhista sawirka lacag-bixinta waa degdeg (ugu badnaan 10 ilbiriqsi).',
+  '• Update kasta si toos ah ayuu user kasta ugu soo baxayaa.',
 ].join('\n');
 
 export const APPLIED_VERSION_STORAGE_KEY = 'tsp_applied_app_version_v1';
@@ -81,7 +81,7 @@ export function getEffectiveAppVersion(): string {
 
 export function getDefaultBaselineUpdate(): AppUpdateRelease {
   return {
-    id: 'builtin_2_5_2',
+    id: 'builtin_2_5_3',
     version: APP_BUILTIN_VERSION,
     title: BUILTIN_RELEASE_TITLE,
     notes: BUILTIN_RELEASE_NOTES,
