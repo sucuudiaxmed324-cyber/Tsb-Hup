@@ -551,7 +551,7 @@ service cloud.firestore {
           (
             // User or Admin updating own document
             request.auth.uid == userId &&
-            (!('last_seen_at' in incoming()) || incoming().last_seen_at == request.time) && (
+            (!('last_seen_at' in incoming().diff(existing()).affectedKeys()) || !('last_seen_at' in incoming()) || incoming().last_seen_at == request.time) && (
               (
                 isAdmin() &&
                 (!('role' in incoming()) || incoming().role == 'admin') &&
