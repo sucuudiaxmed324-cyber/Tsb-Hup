@@ -87,7 +87,9 @@ export const SomtelAdminPanel: React.FC<SomtelAdminPanelProps> = ({
   const otherServicesNote = isSoltelco
     ? 'Boggan wuxuu si buuxda uga madax-bannaan yahay Telesom iyo Somtel — wax xog ah lama wadaago. Sarriflayaasha iyo lacagaha halkan lagu daro waxay ka soo muuqanayaan SOLTELCO oo keliya.'
     : 'Boggan wuxuu si buuxda uga madax-bannaan yahay Telesom — wax xog ah lama wadaago. Sarriflayaasha iyo lacagaha halkan lagu daro waxay ka soo muuqanayaan SOMTEL oo keliya.';
-  const exchangeHint = isSoltelco ? '*577*ID*Amount#' : '*119*ID*Amount#';
+  const exchangeHint = isSoltelco
+    ? 'SLSH: *577*ID*Amount# · USD: *477*ID*Amount#'
+    : 'SLSH: *119*ID*Amount# · USD: *109*ID*Amount#';
   const sendUsdHint = isSoltelco ? '*660*Number*Amount#' : '*110*Number*Amount#';
   const sendSlshHint = '*770*Number*Amount#';
   const balanceUsdHint = isSoltelco ? '*666#' : '*111#';

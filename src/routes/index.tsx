@@ -236,6 +236,7 @@ export const DashboardPage: React.FC = () => {
   const [selectedChangerDocId, setSelectedChangerDocId] = useState('');
   const [selectedExchangeCurrency, setSelectedExchangeCurrency] = useState('');
   const [selectedExchangeAmountId, setSelectedExchangeAmountId] = useState('');
+  const [exchangeCustomAmount, setExchangeCustomAmount] = useState('');
   const [exchangeUssd, setExchangeUssd] = useState<string | null>(null);
   const [exchangeError, setExchangeError] = useState<string | null>(null);
 
@@ -673,26 +674,41 @@ export const DashboardPage: React.FC = () => {
     const changer = moneyChangers.find((c) => c.id === selectedChangerDocId);
     const currency = currencies.find((c) => c.id === selectedExchangeCurrency);
     const amountRow = exchangeAmounts.find((a) => a.id === selectedExchangeAmountId);
+    const customDigits = stripToDigits(exchangeCustomAmount.trim());
 
-    if (!changer || !currency || !amountRow) {
-      setExchangeError('Fadlan dooro Money Changer, Currency iyo Amount ka hor intaadan wicin.');
+    if (!changer || !currency || (!amountRow && !customDigits)) {
+      setExchangeError(
+        'Fadlan dooro Money Changer, Currency, oo dooro ama gacanta ku geli Amount ka hor intaadan wicin.',
+      );
       return;
     }
 
-    const cleanDigits = stripToDigits(String(amountRow.amount));
-    if (!cleanDigits) {
-      setExchangeError('Qaddarka la doortay ma laha tirooyin sax ah.');
+    const cleanDigits = amountRow
+      ? stripToDigits(String(amountRow.amount))
+      : customDigits;
+    const resolvedAmountNum = Number(cleanDigits);
+    if (!cleanDigits || !Number.isFinite(resolvedAmountNum) || resolvedAmountNum <= 0) {
+      setExchangeError('Qaddarka la doortay ama la geliyey ma laha tirooyin sax ah.');
       return;
     }
 
     const simCheck = await resolveTargetSimForCall('exchange', setExchangeError);
     if (!simCheck.ok) return;
 
+    const isUsdCurrency =
+      currency.code.trim().toUpperCase() === 'USD' ||
+      currency.name.trim().toUpperCase() === 'USD';
     const code = isSoltelco
-      ? `*577*${changer.changer_id}*${cleanDigits}#`
+      ? isUsdCurrency
+        ? `*477*${changer.changer_id}*${cleanDigits}#`
+        : `*577*${changer.changer_id}*${cleanDigits}#`
       : isSomtel
-        ? `*119*${changer.changer_id}*${cleanDigits}#`
-        : `*277*${changer.changer_id}*${cleanDigits}#`;
+        ? isUsdCurrency
+          ? `*109*${changer.changer_id}*${cleanDigits}#`
+          : `*119*${changer.changer_id}*${cleanDigits}#`
+        : isUsdCurrency
+          ? `*377*${changer.changer_id}*${cleanDigits}#`
+          : `*277*${changer.changer_id}*${cleanDigits}#`;
     setExchangeUssd(code);
 
     void notifyTspActivity(
@@ -701,7 +717,7 @@ export const DashboardPage: React.FC = () => {
         : isSomtel
           ? 'Sarrif Cusub (SOMTEL)'
           : 'Sarrif Cusub',
-      `Sarrifka ${formatPlainNumber(amountRow.amount)} (${changer.name}) ayaa la diyaariyey; adeegga USSD ha laga xaqiijiyo.`,
+      `Sarrifka ${formatPlainNumber(resolvedAmountNum)} ${currency.code} (${changer.name}) ayaa la diyaariyey; adeegga USSD ha laga xaqiijiyo.`,
       'info',
     );
 
@@ -1283,6 +1299,9 @@ export const DashboardPage: React.FC = () => {
                 value={selectedExchangeAmountId}
                 onChange={(e) => {
                   setSelectedExchangeAmountId(e.target.value);
+                  if (e.target.value) {
+                    setExchangeCustomAmount('');
+                  }
                   setExchangeUssd(null);
                   setExchangeError(null);
                 }}
@@ -1301,32 +1320,56 @@ export const DashboardPage: React.FC = () => {
               </select>
             </div>
 
-            {androidNative && (
-              <div>
-                <div className="mb-1.5 block text-sm font-bold">SIM Card</div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSimPickerTarget('exchange');
-                    setSimPickerOpen(true);
-                    void refreshSims();
-                  }}
-                  className="flex min-h-[52px] w-full items-center justify-between gap-3 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-4 text-sm font-medium hover:bg-[var(--tsp-surface-subtle)]"
-                >
-                  <span className="flex items-center gap-2 truncate">
-                    <Smartphone className="h-4 w-4 shrink-0 text-[#063CA4] dark:text-[#12C9F3]" />
-                    <span className="truncate">
-                      {simsLoading
-                        ? 'SIM-yada waa la akhrinayaa...'
-                        : selectedSimLabel || 'Dooro SIM-ka sarifka lagu samaynayo'}
-                    </span>
+            <div>
+              <label htmlFor="ex-custom-amount" className="mb-1.5 block text-sm font-bold">
+                Ama Gacanta Ku Geli Lacagta (Custom Amount)
+              </label>
+              <input
+                id="ex-custom-amount"
+                type="text"
+                inputMode="numeric"
+                value={exchangeCustomAmount}
+                onChange={(e) => {
+                  const digits = stripToDigits(e.target.value);
+                  setExchangeCustomAmount(digits);
+                  if (digits) {
+                    setSelectedExchangeAmountId('');
+                  }
+                  setExchangeUssd(null);
+                  setExchangeError(null);
+                }}
+                placeholder="Tusaale: 100"
+                className="tsp-input tabular-nums"
+              />
+            </div>
+
+            <div>
+              <div className="mb-1.5 block text-sm font-bold">SIM Card</div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSimPickerTarget('exchange');
+                  setSimPickerOpen(true);
+                  void refreshSims();
+                }}
+                className="flex min-h-[52px] w-full items-center justify-between gap-3 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-4 text-sm font-medium hover:bg-[var(--tsp-surface-subtle)]"
+              >
+                <span className="flex items-center gap-2 truncate">
+                  <Smartphone className="h-4 w-4 shrink-0 text-[#063CA4] dark:text-[#12C9F3]" />
+                  <span className="truncate">
+                    {simsLoading
+                      ? 'SIM-yada waa la akhrinayaa...'
+                      : selectedSimLabel ||
+                        (androidNative
+                          ? 'Dooro SIM-ka sarifka lagu samaynayo'
+                          : 'Dooro SIM-ka (Android APK)')}
                   </span>
-                  <span className="text-xs font-semibold text-[#063CA4] dark:text-[#12C9F3] whitespace-nowrap">
-                    Beddel
-                  </span>
-                </button>
-              </div>
-            )}
+                </span>
+                <span className="text-xs font-semibold text-[#063CA4] dark:text-[#12C9F3] whitespace-nowrap">
+                  {androidNative ? 'Beddel' : 'SIM'}
+                </span>
+              </button>
+            </div>
 
             {exchangeError && (
               <div className="rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3.5 py-2.5 text-sm text-[#E53935]">
@@ -1563,32 +1606,33 @@ export const DashboardPage: React.FC = () => {
               </div>
             </div>
 
-            {androidNative && (
-              <div>
-                <div className="mb-1.5 block text-sm font-bold">SIM Card</div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSimPickerTarget('send');
-                    setSimPickerOpen(true);
-                    void refreshSims();
-                  }}
-                  className="flex min-h-[52px] w-full items-center justify-between gap-3 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-4 text-sm font-medium hover:bg-[var(--tsp-surface-subtle)]"
-                >
-                  <span className="flex items-center gap-2 truncate">
-                    <Smartphone className="h-4 w-4 shrink-0 text-[#063CA4] dark:text-[#12C9F3]" />
-                    <span className="truncate">
-                      {simsLoading
-                        ? 'SIM-yada waa la akhrinayaa...'
-                        : selectedSimLabel || 'Dooro SIM-ka lacagta laga dirayo'}
-                    </span>
+            <div>
+              <div className="mb-1.5 block text-sm font-bold">SIM Card</div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSimPickerTarget('send');
+                  setSimPickerOpen(true);
+                  void refreshSims();
+                }}
+                className="flex min-h-[52px] w-full items-center justify-between gap-3 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-4 text-sm font-medium hover:bg-[var(--tsp-surface-subtle)]"
+              >
+                <span className="flex items-center gap-2 truncate">
+                  <Smartphone className="h-4 w-4 shrink-0 text-[#063CA4] dark:text-[#12C9F3]" />
+                  <span className="truncate">
+                    {simsLoading
+                      ? 'SIM-yada waa la akhrinayaa...'
+                      : selectedSimLabel ||
+                        (androidNative
+                          ? 'Dooro SIM-ka lacagta laga dirayo'
+                          : 'Dooro SIM-ka (Android APK)')}
                   </span>
-                  <span className="text-xs font-semibold text-[#063CA4] dark:text-[#12C9F3] whitespace-nowrap">
-                    Beddel
-                  </span>
-                </button>
-              </div>
-            )}
+                </span>
+                <span className="text-xs font-semibold text-[#063CA4] dark:text-[#12C9F3] whitespace-nowrap">
+                  {androidNative ? 'Beddel' : 'SIM'}
+                </span>
+              </button>
+            </div>
 
             {sendError && (
               <div className="rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3.5 py-2.5 text-sm text-[#E53935]">

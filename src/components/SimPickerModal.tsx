@@ -1,7 +1,7 @@
 import React from 'react';
 import { Check, RefreshCw, Smartphone, X } from 'lucide-react';
 import type { SimAccount } from '../lib/tsp-types';
-import type { ClassifiedNativeError } from '../lib/ussd-native';
+import { isAndroidNative, type ClassifiedNativeError } from '../lib/ussd-native';
 
 interface SimPickerModalProps {
   open: boolean;
@@ -72,7 +72,9 @@ export const SimPickerModal: React.FC<SimPickerModalProps> = ({
 
         {!loading && !error && sims.length === 0 && (
           <div className="rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-4 text-center text-sm text-[var(--tsp-text-muted)]">
-            SIM diyaar u ah wicitaanka lama helin. Hubi in SIM-ku ku jiro qalabka kadib taabo Cusboonaysii SIM-yada.
+            {isAndroidNative()
+              ? 'SIM diyaar u ah wicitaanka lama helin. Hubi in SIM-ku ku jiro qalabka kadib taabo Cusboonaysii SIM-yada.'
+              : 'Doorashada SIM card-ka dhabta ah waxay si buuxda u shaqaysaa marka aad app-ka ku furto Android APK-ga taleefankaaga.'}
           </div>
         )}
 
