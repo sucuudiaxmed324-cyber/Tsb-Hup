@@ -23372,6 +23372,13 @@ function getApp(name = DEFAULT_ENTRY_NAME) {
 	return app;
 }
 /**
+* A (read-only) array of all initialized apps.
+* @public
+*/
+function getApps() {
+	return Array.from(_apps.values());
+}
+/**
 * Registers a library's name and version for platform logging purposes.
 * @param library - Name of 1p or 3p library (e.g. firestore, angularfire)
 * @param version - Current version of that library.
@@ -28186,6 +28193,9 @@ function signInWithEmailAndPassword(auth, email, password) {
 * See the License for the specific language governing permissions and
 * limitations under the License.
 */
+async function createAuthUri(auth, request) {
+	return _performApiRequest(auth, "POST", "/v1/accounts:createAuthUri", _addTidIfNecessary(auth, request));
+}
 /**
 * @license
 * Copyright 2020 Google LLC
@@ -28202,6 +28212,34 @@ function signInWithEmailAndPassword(auth, email, password) {
 * See the License for the specific language governing permissions and
 * limitations under the License.
 */
+/**
+* Gets the list of possible sign in methods for the given email address. This method returns an
+* empty list when
+* {@link https://cloud.google.com/identity-platform/docs/admin/email-enumeration-protection | Email Enumeration Protection}
+* is enabled, irrespective of the number of authentication methods available for the given email.
+*
+* @remarks
+* This is useful to differentiate methods of sign-in for the same provider, eg.
+* {@link EmailAuthProvider} which has 2 methods of sign-in,
+* {@link SignInMethod}.EMAIL_PASSWORD and
+* {@link SignInMethod}.EMAIL_LINK.
+*
+* @param auth - The {@link Auth} instance.
+* @param email - The user's email address.
+*
+* Deprecated. Migrating off of this method is recommended as a security best-practice.
+* Learn more in the Identity Platform documentation for
+* {@link https://cloud.google.com/identity-platform/docs/admin/email-enumeration-protection | Email Enumeration Protection}.
+* @public
+*/
+async function fetchSignInMethodsForEmail(auth, email) {
+	const request = {
+		identifier: email,
+		continueUri: _isHttpOrHttps() ? _getCurrentUrl() : "http://localhost"
+	};
+	const { signinMethods } = await createAuthUri(getModularInstance(auth), request);
+	return signinMethods || [];
+}
 /**
 * Sends a verification email to a user.
 *
@@ -31520,12 +31558,49 @@ var createLucideIcon = (iconName, iconNode) => {
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var ArrowLeftRight = createLucideIcon("arrow-left-right", [
+	["path", {
+		d: "M8 3 4 7l4 4",
+		key: "9rb6wj"
+	}],
+	["path", {
+		d: "M4 7h16",
+		key: "6tx8e3"
+	}],
+	["path", {
+		d: "m16 21 4-4-4-4",
+		key: "siv7j2"
+	}],
+	["path", {
+		d: "M20 17H4",
+		key: "h6l3hr"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var ArrowLeft = createLucideIcon("arrow-left", [["path", {
 	d: "m12 19-7-7 7-7",
 	key: "1l729n"
 }], ["path", {
 	d: "M19 12H5",
 	key: "x3x0zl"
+}]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var ArrowRight = createLucideIcon("arrow-right", [["path", {
+	d: "M5 12h14",
+	key: "1ays0h"
+}], ["path", {
+	d: "m12 5 7 7-7 7",
+	key: "xquz4c"
 }]]);
 /**
 * @license lucide-react v0.546.0 - ISC
@@ -31651,6 +31726,43 @@ var CircleCheck = createLucideIcon("circle-check", [["circle", {
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var CircleX = createLucideIcon("circle-x", [
+	["circle", {
+		cx: "12",
+		cy: "12",
+		r: "10",
+		key: "1mglay"
+	}],
+	["path", {
+		d: "m15 9-6 6",
+		key: "1uzhvr"
+	}],
+	["path", {
+		d: "m9 9 6 6",
+		key: "z0biqf"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var Clock = createLucideIcon("clock", [["path", {
+	d: "M12 6v6l4 2",
+	key: "mmk7yg"
+}], ["circle", {
+	cx: "12",
+	cy: "12",
+	r: "10",
+	key: "1mglay"
+}]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var Coins = createLucideIcon("coins", [
 	["circle", {
 		cx: "8",
@@ -31768,6 +31880,50 @@ var FileSpreadsheet = createLucideIcon("file-spreadsheet", [
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var Film = createLucideIcon("film", [
+	["rect", {
+		width: "18",
+		height: "18",
+		x: "3",
+		y: "3",
+		rx: "2",
+		key: "afitv7"
+	}],
+	["path", {
+		d: "M7 3v18",
+		key: "bbkbws"
+	}],
+	["path", {
+		d: "M3 7.5h4",
+		key: "zfgn84"
+	}],
+	["path", {
+		d: "M3 12h18",
+		key: "1i2n21"
+	}],
+	["path", {
+		d: "M3 16.5h4",
+		key: "1230mu"
+	}],
+	["path", {
+		d: "M17 3v18",
+		key: "in4fa5"
+	}],
+	["path", {
+		d: "M17 7.5h4",
+		key: "myr1c1"
+	}],
+	["path", {
+		d: "M17 16.5h4",
+		key: "go4c1d"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var Globe = createLucideIcon("globe", [
 	["circle", {
 		cx: "12",
@@ -31784,6 +31940,16 @@ var Globe = createLucideIcon("globe", [
 		key: "9i4pu4"
 	}]
 ]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var Headphones = createLucideIcon("headphones", [["path", {
+	d: "M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3",
+	key: "1xhozi"
+}]]);
 /**
 * @license lucide-react v0.546.0 - ISC
 *
@@ -31958,9 +32124,64 @@ var MessageSquare = createLucideIcon("message-square", [["path", {
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var Mic = createLucideIcon("mic", [
+	["path", {
+		d: "M12 19v3",
+		key: "npa21l"
+	}],
+	["path", {
+		d: "M19 10v2a7 7 0 0 1-14 0v-2",
+		key: "1vc78b"
+	}],
+	["rect", {
+		x: "9",
+		y: "2",
+		width: "6",
+		height: "13",
+		rx: "3",
+		key: "s6n7sd"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var Minus = createLucideIcon("minus", [["path", {
 	d: "M5 12h14",
 	key: "1ays0h"
+}]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var Moon = createLucideIcon("moon", [["path", {
+	d: "M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401",
+	key: "kfwtm"
+}]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var Pause = createLucideIcon("pause", [["rect", {
+	x: "14",
+	y: "3",
+	width: "5",
+	height: "18",
+	rx: "1",
+	key: "kaeet6"
+}], ["rect", {
+	x: "5",
+	y: "3",
+	width: "5",
+	height: "18",
+	rx: "1",
+	key: "1wsw3u"
 }]]);
 /**
 * @license lucide-react v0.546.0 - ISC
@@ -31995,6 +32216,16 @@ var PhoneCall = createLucideIcon("phone-call", [
 		key: "9njp5v"
 	}]
 ]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var Play = createLucideIcon("play", [["path", {
+	d: "M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z",
+	key: "10ikf1"
+}]]);
 /**
 * @license lucide-react v0.546.0 - ISC
 *
@@ -32054,6 +32285,47 @@ var RefreshCw = createLucideIcon("refresh-cw", [
 	["path", {
 		d: "M8 16H3v5",
 		key: "1cv678"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var RotateCw = createLucideIcon("rotate-cw", [["path", {
+	d: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8",
+	key: "1p45f6"
+}], ["path", {
+	d: "M21 3v5h-5",
+	key: "1q7to0"
+}]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var ScanLine = createLucideIcon("scan-line", [
+	["path", {
+		d: "M3 7V5a2 2 0 0 1 2-2h2",
+		key: "aa7l1z"
+	}],
+	["path", {
+		d: "M17 3h2a2 2 0 0 1 2 2v2",
+		key: "4qcy5o"
+	}],
+	["path", {
+		d: "M21 17v2a2 2 0 0 1-2 2h-2",
+		key: "6vwrx8"
+	}],
+	["path", {
+		d: "M7 21H5a2 2 0 0 1-2-2v-2",
+		key: "ioqczr"
+	}],
+	["path", {
+		d: "M7 12h10",
+		key: "b7w52i"
 	}]
 ]);
 /**
@@ -32336,6 +32608,43 @@ var Users = createLucideIcon("users", [
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var Video = createLucideIcon("video", [["path", {
+	d: "m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5",
+	key: "ftymec"
+}], ["rect", {
+	x: "2",
+	y: "6",
+	width: "14",
+	height: "12",
+	rx: "2",
+	key: "158x01"
+}]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var Volume2 = createLucideIcon("volume-2", [
+	["path", {
+		d: "M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z",
+		key: "uqj9uw"
+	}],
+	["path", {
+		d: "M16 9a5 5 0 0 1 0 6",
+		key: "1q6k2b"
+	}],
+	["path", {
+		d: "M19.364 18.364a9 9 0 0 0 0-12.728",
+		key: "ijwkga"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var Wallet = createLucideIcon("wallet", [["path", {
 	d: "M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1",
 	key: "18etb6"
@@ -32426,6 +32735,69 @@ var X$1 = createLucideIcon("x", [["path", {
 	d: "m6 6 12 12",
 	key: "d8bk6v"
 }]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var ZoomIn = createLucideIcon("zoom-in", [
+	["circle", {
+		cx: "11",
+		cy: "11",
+		r: "8",
+		key: "4ej97u"
+	}],
+	["line", {
+		x1: "21",
+		x2: "16.65",
+		y1: "21",
+		y2: "16.65",
+		key: "13gj7c"
+	}],
+	["line", {
+		x1: "11",
+		x2: "11",
+		y1: "8",
+		y2: "14",
+		key: "1vmskp"
+	}],
+	["line", {
+		x1: "8",
+		x2: "14",
+		y1: "11",
+		y2: "11",
+		key: "durymu"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var ZoomOut = createLucideIcon("zoom-out", [
+	["circle", {
+		cx: "11",
+		cy: "11",
+		r: "8",
+		key: "4ej97u"
+	}],
+	["line", {
+		x1: "21",
+		x2: "16.65",
+		y1: "21",
+		y2: "16.65",
+		key: "13gj7c"
+	}],
+	["line", {
+		x1: "8",
+		x2: "14",
+		y1: "11",
+		y2: "11",
+		key: "durymu"
+	}]
+]);
 // node_modules/firebase/app/dist/esm/index.esm.js
 /**
 * @license
@@ -59892,12 +60264,12 @@ var firebase_applet_config_default = {
 	recaptchaSiteKey: ""
 };
 // src/lib/app-version.ts
-var APP_BUILTIN_VERSION = "2.4.0";
-var BUILTIN_RELEASE_TITLE = "TSP Exchange v2.4.0 — Nidaamka Cusub";
+var APP_BUILTIN_VERSION = "2.9.0";
+var BUILTIN_RELEASE_TITLE = "TSP HUp v2.9.0 — Midabka & Icon-ka Qayb Kasta";
 var BUILTIN_RELEASE_NOTES = [
-	"• Ogaanshaha tooska ah ee updates-ka iyo fariin-gelinta moobilka (Update Alerts).",
-	"• Qaybta cusub ee Updates si users-ku ula socdaan uguna daraan isbeddellada ugu dambeeyey.",
-	"• Hagaajinta xawaaraha, hubinta lacag-bixinta diiwaangelinta iyo wada-shaqaynta sariflaysha."
+	"• Qayb kasta (TELESOM, SOMTEL, SOLTELCO, iyo CAAWIMO) waxaa lagu daray icon-keeda iyo midabkeeda u gaarka ah.",
+	"• Midabka iyo icon-ka waxaa si fudud looga arkaa madaxa bogga, tab-ka firfircoon, kaararka waaweyn iyo badhamada.",
+	"• Qaybta CAAWIMO (qoraal, cod, sawir iyo video) iyo dhammaan adeegyada kale sidoodii ayay u shaqaynayaan."
 ].join("\n");
 var APPLIED_VERSION_STORAGE_KEY = "tsp_applied_app_version_v1";
 var NOTIFIED_UPDATE_VERSION_PREFIX = "tsp_notified_update_v1_";
@@ -59911,9 +60283,6 @@ function normalizeSemver(raw) {
 	const match = trimmed.replace(/^v/i, "").match(/^([0-9]+)\.([0-9]+)(?:\.([0-9]+))?$/);
 	if (!match) return "1.0.0";
 	return `${Number(match[1]) || 0}.${Number(match[2]) || 0}.${Number(match[3] || 0) || 0}`;
-}
-function isValidSemverInput(raw) {
-	return /^[0-9]+\.[0-9]+(\.[0-9]+)?$/.test(raw.trim().replace(/^v/i, ""));
 }
 function formatVersionBadge(raw) {
 	return `v${normalizeSemver(raw)}`;
@@ -59948,17 +60317,17 @@ function setAppliedAppVersion(version) {
 function getEffectiveAppVersion() {
 	const stored = readStoredAppliedVersion();
 	if (!stored) return APP_BUILTIN_VERSION;
-	return compareSemver(stored, "2.4.0") > 0 ? stored : APP_BUILTIN_VERSION;
+	return compareSemver(stored, "2.9.0") > 0 ? stored : APP_BUILTIN_VERSION;
 }
 function getDefaultBaselineUpdate() {
 	return {
-		id: "builtin_2_4_0",
+		id: "builtin_2_9_0",
 		version: APP_BUILTIN_VERSION,
 		title: BUILTIN_RELEASE_TITLE,
 		notes: BUILTIN_RELEASE_NOTES,
-		is_mandatory: false,
+		is_mandatory: true,
 		created_by: "system",
-		created_at: "2026-12-18T00:00:00.000Z"
+		created_at: "2026-12-20T14:36:00.000Z"
 	};
 }
 // node_modules/@capacitor/core/dist/index.js
@@ -60556,18 +60925,196 @@ async function getClientDeviceTelemetry() {
 	};
 	return cachedTelemetry;
 }
+var MAX_SUPPORT_INLINE_VIDEO_DATA_URL_LEN = 72e4;
+var SUPPORT_VIDEO_CHUNK_CHAR_LEN = 5e5;
+var ALLOWED_VIDEO_MIMES = [
+	"video/mp4",
+	"video/webm",
+	"video/quicktime",
+	"video/3gpp",
+	"video/x-matroska"
+];
+function formatBytesCompact(bytes) {
+	if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return "";
+	if (bytes < 1024) return `${bytes} B`;
+	if (bytes < 1048576) return `${Math.round(bytes / 1024)} KB`;
+	return `${(bytes / 1048576).toFixed(1)} MB`;
+}
+function readBlobAsDataUrl(blob) {
+	return new Promise((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = () => {
+			if (typeof reader.result === "string") resolve(reader.result);
+			else reject(/* @__PURE__ */ new Error("Faylka lama akhriyi karin."));
+		};
+		reader.onerror = () => reject(/* @__PURE__ */ new Error("Faylka lama akhriyi karin."));
+		reader.readAsDataURL(blob);
+	});
+}
+function loadImageElement(src) {
+	return new Promise((resolve, reject) => {
+		const img = new Image();
+		img.onload = () => resolve(img);
+		img.onerror = () => reject(/* @__PURE__ */ new Error("Sawirka lama furi karin. Fadlan dooro sawir kale."));
+		img.src = src;
+	});
+}
+function normalizeVideoMime(rawMime, fileName) {
+	const cleaned = rawMime.trim().toLowerCase().split(";")[0];
+	if (ALLOWED_VIDEO_MIMES.includes(cleaned)) return cleaned;
+	const lowerName = fileName.toLowerCase();
+	if (lowerName.endsWith(".webm")) return "video/webm";
+	if (lowerName.endsWith(".mov")) return "video/quicktime";
+	if (lowerName.endsWith(".3gp") || lowerName.endsWith(".3gpp")) return "video/3gpp";
+	if (lowerName.endsWith(".mkv")) return "video/x-matroska";
+	return "video/mp4";
+}
+async function compressImageForSupport(file) {
+	if (!file.type.startsWith("image/")) throw new Error("Fadlan dooro fayl sawir ah (JPG, PNG ama WebP).");
+	if (file.size > 0xf00000) throw new Error("Sawirku aad buu u weyn yahay (ugu badnaan 15 MB).");
+	const img = await loadImageElement(await readBlobAsDataUrl(file));
+	const attempts = [
+		{
+			maxDim: 1200,
+			quality: .84
+		},
+		{
+			maxDim: 1024,
+			quality: .76
+		},
+		{
+			maxDim: 880,
+			quality: .68
+		},
+		{
+			maxDim: 720,
+			quality: .58
+		},
+		{
+			maxDim: 560,
+			quality: .48
+		}
+	];
+	const canvas = document.createElement("canvas");
+	const ctx = canvas.getContext("2d");
+	if (!ctx) throw new Error("Qalabku ma taageerayo diyaarinta sawirka.");
+	let lastResult = "";
+	for (const step of attempts) {
+		const scale = Math.min(1, step.maxDim / Math.max(img.width, img.height, 1));
+		const targetW = Math.max(1, Math.round(img.width * scale));
+		const targetH = Math.max(1, Math.round(img.height * scale));
+		canvas.width = targetW;
+		canvas.height = targetH;
+		ctx.fillStyle = "#FFFFFF";
+		ctx.fillRect(0, 0, targetW, targetH);
+		ctx.drawImage(img, 0, 0, targetW, targetH);
+		const out = canvas.toDataURL("image/jpeg", step.quality);
+		lastResult = out;
+		if (out.length <= 43e4) return out;
+	}
+	if (lastResult.length > 43e4) throw new Error("Sawirka lama yarayn karin si uu u galo chat-ka. Fadlan isku day sawir kale.");
+	return lastResult;
+}
+async function extractVideoMetadataAndPoster(file) {
+	if (typeof document === "undefined" || typeof URL === "undefined") return {};
+	const objectUrl = URL.createObjectURL(file);
+	const video = document.createElement("video");
+	video.preload = "metadata";
+	video.muted = true;
+	video.playsInline = true;
+	video.crossOrigin = "anonymous";
+	try {
+		if (!await new Promise((resolve) => {
+			const timer = window.setTimeout(() => resolve(false), 4e3);
+			video.onloadeddata = () => {
+				window.clearTimeout(timer);
+				resolve(true);
+			};
+			video.onerror = () => {
+				window.clearTimeout(timer);
+				resolve(false);
+			};
+			video.src = objectUrl;
+		})) return {};
+		const rawDuration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : void 0;
+		const durationSec = rawDuration ? Math.min(600, Math.max(1, Math.round(rawDuration))) : void 0;
+		if (video.duration && video.duration > .35) await new Promise((resolve) => {
+			const timer = window.setTimeout(() => resolve(), 1500);
+			const done = () => {
+				window.clearTimeout(timer);
+				resolve();
+			};
+			video.onseeked = done;
+			video.onerror = done;
+			try {
+				video.currentTime = Math.min(.6, video.duration * .15);
+			} catch {
+				done();
+			}
+		});
+		if (video.videoWidth > 0 && video.videoHeight > 0) {
+			const canvas = document.createElement("canvas");
+			const scale = Math.min(1, 480 / Math.max(video.videoWidth, video.videoHeight));
+			canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+			canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+			const ctx = canvas.getContext("2d");
+			if (ctx) {
+				ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+				const thumb = canvas.toDataURL("image/jpeg", .65);
+				if (thumb.length <= 11e4) return {
+					durationSec,
+					thumbnailDataUrl: thumb
+				};
+			}
+		}
+		return { durationSec };
+	} catch {
+		return {};
+	} finally {
+		video.pause();
+		video.removeAttribute("src");
+		video.load();
+		URL.revokeObjectURL(objectUrl);
+	}
+}
+async function prepareVideoForSupport(file) {
+	if (!(file.type.startsWith("video/") || /\.(mp4|webm|mov|3gp|3gpp|mkv)$/i.test(file.name))) throw new Error("Fadlan dooro fayl muuqaal ah (MP4, WebM ama MOV).");
+	if (file.size <= 0) throw new Error("Muuqaalkan wuu madhan yahay.");
+	if (file.size > 8388608) throw new Error(`Muuqaalku aad buu u weyn yahay (${formatBytesCompact(file.size)}). Fadlan soo dir muuqaal gaaban oo ka yar 8 MB.`);
+	const mimeType = normalizeVideoMime(file.type, file.name);
+	const [rawDataUrl, meta] = await Promise.all([readBlobAsDataUrl(file), extractVideoMetadataAndPoster(file)]);
+	const base64Idx = rawDataUrl.indexOf(";base64,");
+	if (base64Idx === -1) throw new Error("Muuqaalka lama diyaarin karin. Fadlan isku day muuqaal kale.");
+	const base64Payload = rawDataUrl.slice(base64Idx + 8).replace(/\s+/g, "");
+	if (!base64Payload) throw new Error("Muuqaalka lama diyaarin karin.");
+	const dataUrl = `data:${mimeType};base64,${base64Payload}`;
+	const isInline = dataUrl.length <= MAX_SUPPORT_INLINE_VIDEO_DATA_URL_LEN;
+	return {
+		mimeType,
+		base64Payload,
+		dataUrl,
+		sizeBytes: file.size,
+		durationSec: meta.durationSec,
+		thumbnailDataUrl: meta.thumbnailDataUrl,
+		isInline
+	};
+}
+function base64ToBlobUrl(base64Payload, mimeType) {
+	const binaryStr = atob(base64Payload);
+	const len = binaryStr.length;
+	const bytes = new Uint8Array(len);
+	for (let i = 0; i < len; i += 1) bytes[i] = binaryStr.charCodeAt(i);
+	const blob = new Blob([bytes], { type: mimeType || "video/mp4" });
+	return URL.createObjectURL(blob);
+}
 // src/lib/firebase.ts
-var app = initializeApp(firebase_applet_config_default);
-var db = getFirestore(app, firebase_applet_config_default.firestoreDatabaseId);
+var app = getApps().length > 0 ? getApp() : initializeApp(firebase_applet_config_default);
 var auth = getAuth(app);
-var googleProvider = new GoogleAuthProvider();
-var ADMIN_EMAIL = "axamedadpifatax@gmail.com";
-var ADMIN_EMAILS = /* @__PURE__ */ new Set(["axamedadpifatax@gmail.com", "axmedapdifatax@gmail.com"]);
+var db = firebase_applet_config_default.firestoreDatabaseId ? getFirestore(app, firebase_applet_config_default.firestoreDatabaseId) : getFirestore(app);
+var ADMIN_EMAILS = ["axmedapdifatax@gmail.com", "axamedadpifatax@gmail.com"];
 var REGISTRATION_PAYMENT_RECIPIENT = "51134045";
 var REGISTRATION_PAYMENT_AMOUNT = 4e3;
-function isAdminEmail(email) {
-	return ADMIN_EMAILS.has((email ?? "").trim().toLowerCase());
-}
+var DEFAULT_MAINTENANCE_MESSAGE = "App-ka waxaa ku socda dayactir iyo hagaajin kooban. Fadlan dib u soo noqo wax yar kadib.";
 var OperationType = /* @__PURE__ */ function(OperationType) {
 	OperationType["CREATE"] = "create";
 	OperationType["UPDATE"] = "update";
@@ -60597,28 +61144,30 @@ function handleFirestoreError(error, operationType, path) {
 	console.error("Firestore Error: ", JSON.stringify(errInfo));
 	throw new Error(JSON.stringify(errInfo));
 }
-function isPermissionDeniedError(err) {
-	const msg = err instanceof Error ? err.message : String(err);
-	return msg.includes("Missing or insufficient permissions") || msg.includes("permission-denied") || msg.includes("PERMISSION_DENIED");
+function isPermissionDeniedError(error) {
+	if (!error) return false;
+	if (error.code === "permission-denied") return true;
+	const msg = error instanceof Error ? error.message : String(error);
+	return /permission[-_\s]?denied|missing or insufficient permissions/i.test(msg);
 }
-function isNetworkOrOfflineError(err) {
-	const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
-	return typeof navigator !== "undefined" && !navigator.onLine || msg.includes("offline") || msg.includes("unavailable") || msg.includes("network") || msg.includes("failed to get document because the client is offline");
+function isNetworkOrOfflineError(error) {
+	if (!error) return false;
+	const code = error.code;
+	if (code === "unavailable" || code === "network-request-failed" || code === "deadline-exceeded") return true;
+	const msg = error instanceof Error ? error.message : String(error);
+	return /offline|network|failed to fetch|unavailable|connection|timeout/i.test(msg);
 }
-function formatAuthError(err) {
-	const code = err?.code || "";
-	const msg = err instanceof Error ? err.message : String(err);
-	if (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found") return "Email-ka ama lambarka sirta ah (password) waa khalad.";
-	if (code === "auth/email-already-in-use") return "Email-kan hore ayaa akoon loogu sameeyey. Fadlan soo gal (Login).";
-	if (code === "auth/weak-password") return "Password-ku waa inuu ka koobnaadaa ugu yaraan 6 xaraf/tiro.";
-	if (code === "auth/invalid-email") return "Fadlan geli cinwaan email ah oo sax ah.";
-	if (code === "auth/operation-not-allowed" || msg.includes("PASSWORD_LOGIN_DISABLED")) return "Adeegga Email/Password lama darin. Fadlan hubi Firebase Authentication.";
-	if (code === "auth/unauthorized-domain") return "Google Sign-In lagama oggola APK-ga. Fadlan isticmaal Email iyo Password.";
-	if (code === "auth/too-many-requests") return "Isku dayo badan ayaa la sameeyey. Fadlan sug daqiiqad kadib mar kale isku day.";
-	if (code === "auth/popup-closed-by-user") return "Daaqadda Google Sign-In waa la xidhay ka hor intaan la dhammaystirin.";
-	if (code === "auth/popup-blocked") return "Browser-ku wuu xannibay daaqadda Google Sign-In. Fadlan isticmaal Email iyo Password.";
-	if (code === "auth/network-request-failed") return "Internet-ka ayaan jirin ama lama gaari karo adeegga gelitaanka.";
-	return msg || "Khalad ayaa ka dhacay gelitaanka.";
+async function testConnection() {
+	try {
+		await getDocFromServer(Ye(db, "test", "connection"));
+	} catch (error) {
+		if (error instanceof Error && error.message.includes("the client is offline")) console.error("Please check your Firebase configuration.");
+	}
+}
+testConnection();
+function makeDocId$1(prefix) {
+	if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return `${prefix}_${crypto.randomUUID().replace(/-/g, "")}`;
+	return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
 function toIsoTimestamp$1(value) {
 	if (value instanceof Timestamp) return value.toDate().toISOString();
@@ -60626,241 +61175,287 @@ function toIsoTimestamp$1(value) {
 	if (value && typeof value.toDate === "function") return value.toDate().toISOString();
 	return "";
 }
-function makeDocId$1(prefix) {
-	if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return `${prefix}_${crypto.randomUUID().replace(/-/g, "")}`;
-	return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+function isAdminEmail(email) {
+	if (!email) return false;
+	const normalized = email.trim().toLowerCase();
+	return ADMIN_EMAILS.includes(normalized);
 }
-/**
-* Preflight check so users are warned BEFORE paying 4000 SLSH if Email/Password
-* provider isn't available. Does not create any user.
-*/
+function isPrimaryOrVerifiedAdminUser(user) {
+	if (!user) return false;
+	if (user.uid === "NLodc9DaPdNllvY4ETU5SgAQgtk1") return true;
+	return isAdminEmail(user.email) && user.emailVerified;
+}
+function parseVerificationMethod(value) {
+	if (value === "sms" || value === "screenshot" || value === "sms_and_screenshot" || value === "admin_manual") return value;
+}
+function parsePaymentReviewStatus(value) {
+	if (value === "pending" || value === "verified" || value === "rejected") return value;
+}
+function normalizeScreenshotProofDataUrl(raw) {
+	if (!raw) return void 0;
+	const trimmed = raw.trim();
+	const base64Idx = trimmed.indexOf(";base64,");
+	if (base64Idx === -1 || !trimmed.startsWith("data:image/")) return;
+	const clean = `${trimmed.slice(0, base64Idx).toLowerCase().replace(/\s+/g, "")};base64,${trimmed.slice(base64Idx + 8).replace(/\s+/g, "")}`;
+	if (clean.length < 50 || clean.length > 35e4 || !/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(clean)) return;
+	return clean;
+}
+function sanitizeSmsForRules(raw) {
+	return raw.trim().replace(/\s+/g, " ").slice(0, 600);
+}
+function sanitizeTxRef(raw) {
+	if (!raw) return void 0;
+	const clean = raw.trim().replace(/[^A-Za-z0-9\-_]/g, "").slice(0, 64);
+	return clean.length >= 1 ? clean : void 0;
+}
+function formatAuthError(error) {
+	switch (error?.code ?? "") {
+		case "auth/invalid-credential":
+		case "auth/wrong-password":
+		case "auth/user-not-found": return "Email-ka ama Password-ka waa khaldan yahay. Fadlan dib u hubi.";
+		case "auth/invalid-email": return "Cinwaanka email-ku ma saxna.";
+		case "auth/email-already-in-use": return "Email-kan horay ayaa akoon loogu sameeyey. Fadlan dooro Login.";
+		case "auth/weak-password": return "Password-ku waa inuu ahaadaa ugu yaraan 6 xaraf ama tiro.";
+		case "auth/too-many-requests": return "Isku-dayo badan ayaa dhacay. Fadlan sug wax yar kadibna mar kale isku day.";
+		case "auth/popup-closed-by-user": return "Daaqaddii Google waa la xidhay ka hor inta aanad soo gelin.";
+		case "auth/network-request-failed": return "Internet-ku waa maqan yahay ama lama gaari karo server-ka.";
+		case "auth/operation-not-allowed": return "Adeegga gelitaanka ee Email/Password ma shaqaynayo hadda.";
+		default: {
+			if (isPermissionDeniedError(error)) return "Oggolaansho lama hayo si falkan loo fuliyo. Fadlan hubi xogtaada ama la xidhiidh Maamulka.";
+			const msg = error instanceof Error ? error.message : String(error);
+			if (msg.startsWith("{") && msg.includes("\"operationType\"")) return "Xogta lama kaydin karin sababo ammaan awgood. Fadlan hubi fariinta lacag-bixinta.";
+			return msg || "Khalad aan la filayn ayaa dhacay.";
+		}
+	}
+}
 async function checkEmailPasswordEnabled() {
-	if (typeof navigator !== "undefined" && !navigator.onLine) return {
-		enabled: false,
-		message: "Internet-ka ayaa maqan. Fadlan hubi khadka internet-ka ka hor diiwaangelinta."
-	};
 	try {
-		const errMsg = (await (await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(firebase_applet_config_default.apiKey)}`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({
-				email: "provider-preflight@tsp.invalid",
-				password: "PreflightCheckOnly_123",
-				returnSecureToken: false
-			})
-		})).json())?.error?.message || "";
-		if (errMsg.includes("PASSWORD_LOGIN_DISABLED") || errMsg.includes("OPERATION_NOT_ALLOWED")) return {
-			enabled: false,
-			message: formatAuthError({
-				code: "auth/operation-not-allowed",
-				message: errMsg
-			})
-		};
+		await fetchSignInMethodsForEmail(auth, "probe@tsp.local");
 		return { enabled: true };
-	} catch {
+	} catch (error) {
+		if ((error?.code ?? "") === "auth/operation-not-allowed") return {
+			enabled: false,
+			message: "Adeegga Email/Password weli lagama darin Firebase Console."
+		};
 		return { enabled: true };
 	}
 }
-var pendingSignupDisplayName = null;
-async function ensureUserProfileDoc(user, fallbackName) {
-	const path = `users/${user.uid}`;
-	const adminMatch = user.uid === "NLodc9DaPdNllvY4ETU5SgAQgtk1" || isAdminEmail(user.email);
-	const canBootstrapAdmin = user.uid === "NLodc9DaPdNllvY4ETU5SgAQgtk1" || isAdminEmail(user.email) && user.emailVerified;
-	const resolvedName = (fallbackName || pendingSignupDisplayName || user.displayName || (adminMatch ? "TSP Admin" : user.email?.split("@")[0]) || "TSP User").trim().slice(0, 100);
-	const resolvedEmail = (user.email || "user@tsp.local").trim().slice(0, 160);
-	const telemetry = await getClientDeviceTelemetry();
+async function signInWithEmail(email, password) {
+	return (await signInWithEmailAndPassword(auth, email.trim(), password)).user;
+}
+async function signInWithGoogle() {
+	const provider = new GoogleAuthProvider();
+	provider.setCustomParameters({ prompt: "select_account" });
+	return (await signInWithPopup(auth, provider)).user;
+}
+async function sendAdminVerificationEmail(user) {
+	await sendEmailVerification(user);
+}
+async function signOutUser() {
+	await signOut(auth);
+}
+async function ensureAdminDocIfEligible(user) {
+	if (!isPrimaryOrVerifiedAdminUser(user)) try {
+		return (await getDoc(Ye(db, "admins", user.uid))).exists();
+	} catch {
+		return false;
+	}
 	try {
-		let hasAdminDoc = false;
-		try {
-			hasAdminDoc = (await getDoc(Ye(db, "admins", user.uid))).exists();
-			if (!hasAdminDoc && canBootstrapAdmin) {
-				await setDoc(Ye(db, "admins", user.uid), {
-					uid: user.uid,
-					email: resolvedEmail,
-					name: resolvedName,
-					role: "admin",
-					created_at: serverTimestamp()
-				});
-				hasAdminDoc = true;
-			}
-		} catch {
-			hasAdminDoc = false;
-		}
-		const isVerifiedAdmin = hasAdminDoc || canBootstrapAdmin;
-		const ref = Ye(db, "users", user.uid);
-		const snap = await getDoc(ref);
+		const ref = Ye(db, "admins", user.uid);
+		if (!(await getDoc(ref)).exists()) await setDoc(ref, {
+			uid: user.uid,
+			email: (user.email || "axmedapdifatax@gmail.com").trim().slice(0, 160),
+			name: (user.displayName || "TSP Admin").trim().slice(0, 100),
+			role: "admin",
+			created_at: serverTimestamp()
+		});
+		return true;
+	} catch {
+		return user.uid === "NLodc9DaPdNllvY4ETU5SgAQgtk1" || isAdminEmail(user.email);
+	}
+}
+async function ensureUserProfileDoc(user, preferredName) {
+	const isAdminUser = await ensureAdminDocIfEligible(user);
+	const userRef = Ye(db, "users", user.uid);
+	const safeName = (preferredName || user.displayName || user.email?.split("@")[0] || "TSP User").trim().slice(0, 100) || "TSP User";
+	const safeEmail = (user.email || "user@tsp.local").trim().slice(0, 160);
+	try {
+		const snap = await getDoc(userRef);
 		if (!snap.exists()) {
-			await setDoc(ref, {
+			const telemetry = await getClientDeviceTelemetry().catch(() => null);
+			await setDoc(userRef, {
 				uid: user.uid,
-				name: resolvedName,
-				email: resolvedEmail,
-				role: isVerifiedAdmin ? "admin" : "user",
-				registration_paid: isVerifiedAdmin,
-				device_model: telemetry.device_model,
-				device_platform: telemetry.device_platform,
-				device_os: telemetry.device_os,
-				app_version: telemetry.app_version,
-				is_online: true,
-				last_seen_at: serverTimestamp(),
+				name: safeName,
+				email: safeEmail.length >= 3 ? safeEmail : "user@tsp.local",
+				role: isAdminUser ? "admin" : "user",
+				registration_paid: isAdminUser,
+				...telemetry ? {
+					device_model: telemetry.device_model,
+					device_platform: telemetry.device_platform,
+					device_os: telemetry.device_os,
+					app_version: telemetry.app_version,
+					is_online: true,
+					last_seen_at: serverTimestamp()
+				} : {},
 				created_at: serverTimestamp()
 			});
 			return {
 				uid: user.uid,
-				name: resolvedName,
-				email: resolvedEmail,
-				role: isVerifiedAdmin || adminMatch ? "admin" : "user",
-				is_admin: isVerifiedAdmin || adminMatch,
+				name: safeName,
+				email: safeEmail,
+				role: isAdminUser ? "admin" : "user",
+				is_admin: isAdminUser,
 				email_verified: user.emailVerified,
-				registration_paid: isVerifiedAdmin || adminMatch
+				registration_paid: isAdminUser,
+				is_blocked: false
 			};
 		}
 		const data = snap.data();
-		const effectiveAdmin = isVerifiedAdmin || data.role === "admin" || adminMatch;
-		if (isVerifiedAdmin && (!data.registration_paid || data.role !== "admin")) await updateDoc(ref, {
-			role: "admin",
-			registration_paid: true,
-			device_model: telemetry.device_model,
-			device_platform: telemetry.device_platform,
-			device_os: telemetry.device_os,
-			app_version: telemetry.app_version,
-			is_online: true,
-			last_seen_at: serverTimestamp()
-		});
+		const role = isAdminUser || data.role === "admin" ? "admin" : "user";
 		return {
 			uid: user.uid,
-			name: typeof data.name === "string" && data.name.trim() ? data.name : resolvedName,
-			email: typeof data.email === "string" && data.email.trim() ? data.email : resolvedEmail,
-			role: effectiveAdmin ? "admin" : "user",
-			is_admin: effectiveAdmin,
+			name: String(data.name ?? safeName),
+			email: String(data.email ?? safeEmail),
+			role,
+			is_admin: isAdminUser || role === "admin",
 			email_verified: user.emailVerified,
-			registration_paid: effectiveAdmin ? true : data.registration_paid === void 0 ? true : Boolean(data.registration_paid),
+			registration_paid: isAdminUser || Boolean(data.registration_paid),
 			registration_payer_name: typeof data.registration_payer_name === "string" ? data.registration_payer_name : void 0,
+			registration_payment_amount: typeof data.registration_payment_amount === "number" ? data.registration_payment_amount : void 0,
 			registration_payment_tx_ref: typeof data.registration_payment_tx_ref === "string" ? data.registration_payment_tx_ref : void 0,
 			registration_payment_sms: typeof data.registration_payment_sms === "string" ? data.registration_payment_sms : void 0,
-			is_blocked: effectiveAdmin ? false : Boolean(data.is_blocked),
+			registration_verification_method: parseVerificationMethod(data.registration_verification_method),
+			registration_payment_screenshot: typeof data.registration_payment_screenshot === "string" ? data.registration_payment_screenshot : void 0,
+			payment_review_status: parsePaymentReviewStatus(data.payment_review_status),
+			payment_reviewed_at: toIsoTimestamp$1(data.payment_reviewed_at) || void 0,
+			is_blocked: Boolean(data.is_blocked),
 			blocked_reason: typeof data.blocked_reason === "string" ? data.blocked_reason : void 0
 		};
 	} catch (error) {
-		if (isPermissionDeniedError(error)) handleFirestoreError(error, "write", path);
+		if (isPermissionDeniedError(error)) handleFirestoreError(error, "write", `users/${user.uid}`);
 		throw error;
 	}
 }
 async function fetchUserProfile(user) {
 	return ensureUserProfileDoc(user);
 }
-function sanitizeRegistrationFee(fee) {
-	if (typeof fee !== "number" || !Number.isFinite(fee)) return REGISTRATION_PAYMENT_AMOUNT;
-	const rounded = Math.round(fee);
-	if (rounded < 1 || rounded > 1e7) return REGISTRATION_PAYMENT_AMOUNT;
-	return rounded;
-}
-async function markRegistrationPaid(uid, payerName, proof, feeAmount = REGISTRATION_PAYMENT_AMOUNT) {
-	const path = `users/${uid}`;
-	const cleanName = payerName.trim().slice(0, 100) || "TSP User";
-	const cleanSms = proof.smsBody.trim().slice(0, 600);
-	const cleanTxRef = proof.txRef?.trim().slice(0, 64);
-	const cleanFee = sanitizeRegistrationFee(feeAmount);
-	try {
-		await updateDoc(Ye(db, "users", uid), {
-			registration_paid: true,
-			registration_payer_name: cleanName,
-			registration_payment_amount: cleanFee,
-			registration_payment_recipient: REGISTRATION_PAYMENT_RECIPIENT,
-			registration_payment_sms: cleanSms,
-			...cleanTxRef ? { registration_payment_tx_ref: cleanTxRef } : {},
-			registration_paid_at: serverTimestamp()
+function subscribeOwnUserProfile(user, onPatch) {
+	return onSnapshot(Ye(db, "users", user.uid), (snap) => {
+		if (!snap.exists() || snap.metadata.hasPendingWrites) return;
+		const data = snap.data();
+		const role = data.role === "admin" ? "admin" : "user";
+		onPatch({
+			name: typeof data.name === "string" ? data.name : void 0,
+			email: typeof data.email === "string" ? data.email : void 0,
+			role,
+			is_admin: role === "admin" || isPrimaryOrVerifiedAdminUser(user),
+			registration_paid: Boolean(data.registration_paid),
+			registration_payer_name: typeof data.registration_payer_name === "string" ? data.registration_payer_name : void 0,
+			registration_payment_amount: typeof data.registration_payment_amount === "number" ? data.registration_payment_amount : void 0,
+			registration_payment_tx_ref: typeof data.registration_payment_tx_ref === "string" ? data.registration_payment_tx_ref : void 0,
+			registration_payment_sms: typeof data.registration_payment_sms === "string" ? data.registration_payment_sms : void 0,
+			registration_verification_method: parseVerificationMethod(data.registration_verification_method),
+			registration_payment_screenshot: typeof data.registration_payment_screenshot === "string" ? data.registration_payment_screenshot : void 0,
+			payment_review_status: parsePaymentReviewStatus(data.payment_review_status),
+			payment_reviewed_at: toIsoTimestamp$1(data.payment_reviewed_at) || void 0,
+			is_blocked: Boolean(data.is_blocked),
+			blocked_reason: typeof data.blocked_reason === "string" ? data.blocked_reason : void 0
 		});
-	} catch (error) {
-		if (isPermissionDeniedError(error)) handleFirestoreError(error, "update", path);
-		throw error;
-	}
-}
-/**
-* Called ONLY after the registration payment SMS has been verified.
-* Creates the Firebase Auth user and saves the paid profile + device info + SMS proof to Firestore.
-*/
-async function completeSignupWithVerifiedPayment(draft, payerName, proof, feeAmount = REGISTRATION_PAYMENT_AMOUNT) {
-	const cleanName = (payerName || draft.name).trim().slice(0, 100) || "TSP User";
-	const cleanEmail = draft.email.trim().slice(0, 160);
-	const cleanSms = proof.smsBody.trim().slice(0, 600);
-	const cleanTxRef = proof.txRef?.trim().slice(0, 64);
-	const cleanFee = sanitizeRegistrationFee(feeAmount);
-	const telemetry = await getClientDeviceTelemetry();
-	let user;
-	try {
-		user = (await createUserWithEmailAndPassword(auth, cleanEmail, draft.password)).user;
-	} catch (err) {
-		if ((err?.code || "") === "auth/email-already-in-use") user = (await signInWithEmailAndPassword(auth, cleanEmail, draft.password)).user;
-		else throw err;
-	}
-	try {
-		if (cleanName && user.displayName !== cleanName) await updateProfile(user, { displayName: cleanName });
-	} catch {}
-	const path = `users/${user.uid}`;
-	try {
-		const ref = Ye(db, "users", user.uid);
-		const snap = await getDoc(ref);
-		if (!snap.exists()) await setDoc(ref, {
-			uid: user.uid,
-			name: cleanName,
-			email: cleanEmail,
-			role: "user",
-			registration_paid: true,
-			registration_payer_name: cleanName,
-			registration_payment_amount: cleanFee,
-			registration_payment_recipient: REGISTRATION_PAYMENT_RECIPIENT,
-			registration_payment_sms: cleanSms,
-			...cleanTxRef ? { registration_payment_tx_ref: cleanTxRef } : {},
-			registration_paid_at: serverTimestamp(),
-			device_model: telemetry.device_model,
-			device_platform: telemetry.device_platform,
-			device_os: telemetry.device_os,
-			app_version: telemetry.app_version,
-			is_online: true,
-			last_seen_at: serverTimestamp(),
-			created_at: serverTimestamp()
-		});
-		else if (!snap.data().registration_paid) await markRegistrationPaid(user.uid, cleanName, proof, cleanFee);
-	} catch (error) {
-		if (isPermissionDeniedError(error)) handleFirestoreError(error, "write", path);
-		throw error;
-	}
-	return {
-		user,
-		profile: {
-			uid: user.uid,
-			name: cleanName,
-			email: cleanEmail,
-			role: "user",
-			is_admin: false,
-			email_verified: user.emailVerified,
-			registration_paid: true,
-			registration_payer_name: cleanName,
-			registration_payment_sms: cleanSms,
-			registration_payment_tx_ref: cleanTxRef
-		}
-	};
+	}, () => {});
 }
 async function registerUnpaidUser(name, email, password) {
 	const cleanName = name.trim().slice(0, 100) || "TSP User";
-	const cleanEmail = email.trim().slice(0, 160);
-	pendingSignupDisplayName = cleanName;
+	const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+	await updateProfile(cred.user, { displayName: cleanName }).catch(() => void 0);
+	const profile = await ensureUserProfileDoc(cred.user, cleanName);
+	return {
+		user: cred.user,
+		profile
+	};
+}
+function buildPaymentProofUpdateFields(payerName, proof, amountSlsh) {
+	const cleanName = payerName.trim().slice(0, 100) || "TSP User";
+	const cleanFee = Math.max(1, Math.round(amountSlsh || 4e3));
+	const cleanSms = sanitizeSmsForRules(proof.smsBody);
+	const cleanTxRef = sanitizeTxRef(proof.txRef);
+	const cleanScreenshot = normalizeScreenshotProofDataUrl(proof.screenshotDataUrl);
+	if (!cleanScreenshot) throw new Error("Fadlan soo geli sawirka fariinta lacag-bixinta (Screenshot) si toos loogu baadho.");
+	return {
+		registration_paid: true,
+		registration_payer_name: cleanName,
+		registration_payment_amount: cleanFee,
+		registration_payment_recipient: REGISTRATION_PAYMENT_RECIPIENT,
+		registration_payment_sms: cleanSms,
+		registration_verification_method: proof.verificationMethod === "sms_and_screenshot" ? "sms_and_screenshot" : "screenshot",
+		registration_payment_screenshot: cleanScreenshot,
+		payment_review_status: "pending",
+		...cleanTxRef ? { registration_payment_tx_ref: cleanTxRef } : {},
+		registration_paid_at: serverTimestamp()
+	};
+}
+async function markRegistrationPaid(uid, payerName, proof, amountSlsh = REGISTRATION_PAYMENT_AMOUNT) {
+	const paymentFields = {
+		...buildPaymentProofUpdateFields(payerName, proof, amountSlsh),
+		payment_reviewed_at: deleteField()
+	};
 	try {
-		const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
-		try {
-			await updateProfile(cred.user, { displayName: cleanName });
-		} catch {}
-		const profile = await ensureUserProfileDoc(cred.user, cleanName);
+		await updateDoc(Ye(db, "users", uid), paymentFields);
+	} catch (error) {
+		if (isPermissionDeniedError(error)) handleFirestoreError(error, "update", `users/${uid}`);
+		throw error;
+	}
+}
+async function completeSignupWithVerifiedPayment(draft, payerName, proof, amountSlsh = REGISTRATION_PAYMENT_AMOUNT) {
+	const cleanName = (payerName || draft.name).trim().slice(0, 100) || "TSP User";
+	const cleanEmail = draft.email.trim();
+	const cred = await createUserWithEmailAndPassword(auth, cleanEmail, draft.password);
+	await updateProfile(cred.user, { displayName: cleanName }).catch(() => void 0);
+	const paymentFields = buildPaymentProofUpdateFields(cleanName, proof, amountSlsh);
+	const telemetry = await getClientDeviceTelemetry().catch(() => null);
+	try {
+		await setDoc(Ye(db, "users", cred.user.uid), {
+			uid: cred.user.uid,
+			name: cleanName,
+			email: cleanEmail.slice(0, 160),
+			role: "user",
+			...paymentFields,
+			...telemetry ? {
+				device_model: telemetry.device_model,
+				device_platform: telemetry.device_platform,
+				device_os: telemetry.device_os,
+				app_version: telemetry.app_version,
+				is_online: true,
+				last_seen_at: serverTimestamp()
+			} : {},
+			created_at: serverTimestamp()
+		});
 		return {
 			user: cred.user,
-			profile
+			profile: {
+				uid: cred.user.uid,
+				name: cleanName,
+				email: cleanEmail,
+				role: "user",
+				is_admin: false,
+				email_verified: cred.user.emailVerified,
+				registration_paid: true,
+				registration_payer_name: cleanName,
+				registration_payment_amount: paymentFields.registration_payment_amount,
+				registration_payment_tx_ref: paymentFields.registration_payment_tx_ref,
+				registration_payment_sms: paymentFields.registration_payment_sms,
+				registration_verification_method: paymentFields.registration_verification_method,
+				registration_payment_screenshot: paymentFields.registration_payment_screenshot,
+				payment_review_status: "pending",
+				is_blocked: false
+			}
 		};
-	} finally {
-		pendingSignupDisplayName = null;
+	} catch (error) {
+		if (isPermissionDeniedError(error)) handleFirestoreError(error, "create", `users/${cred.user.uid}`);
+		throw error;
 	}
 }
 async function reportDevicePresence(uid, isOnline) {
-	if (!uid || !auth.currentUser || auth.currentUser.uid !== uid) return;
+	if (!uid) return;
 	try {
 		const telemetry = await getClientDeviceTelemetry();
 		await updateDoc(Ye(db, "users", uid), {
@@ -60882,23 +61477,28 @@ function subscribeAllUsersForAdmin(onData, onError) {
 				name: String(data.name ?? "TSP User"),
 				email: String(data.email ?? ""),
 				role: data.role === "admin" ? "admin" : "user",
-				registration_paid: data.registration_paid === void 0 ? true : Boolean(data.registration_paid),
+				registration_paid: Boolean(data.registration_paid),
 				registration_payer_name: typeof data.registration_payer_name === "string" ? data.registration_payer_name : void 0,
 				registration_payment_amount: typeof data.registration_payment_amount === "number" ? data.registration_payment_amount : void 0,
 				registration_payment_tx_ref: typeof data.registration_payment_tx_ref === "string" ? data.registration_payment_tx_ref : void 0,
-				registration_paid_at: data.registration_paid_at ? toIsoTimestamp$1(data.registration_paid_at) : void 0,
+				registration_payment_sms: typeof data.registration_payment_sms === "string" ? data.registration_payment_sms : void 0,
+				registration_verification_method: parseVerificationMethod(data.registration_verification_method),
+				registration_payment_screenshot: typeof data.registration_payment_screenshot === "string" ? data.registration_payment_screenshot : void 0,
+				registration_paid_at: toIsoTimestamp$1(data.registration_paid_at) || void 0,
+				payment_review_status: parsePaymentReviewStatus(data.payment_review_status),
+				payment_reviewed_at: toIsoTimestamp$1(data.payment_reviewed_at) || void 0,
 				is_blocked: Boolean(data.is_blocked),
 				blocked_reason: typeof data.blocked_reason === "string" ? data.blocked_reason : void 0,
-				device_model: typeof data.device_model === "string" ? data.device_model : "Unknown device",
-				device_platform: typeof data.device_platform === "string" ? data.device_platform : "unknown",
-				device_os: typeof data.device_os === "string" ? data.device_os : "",
-				app_version: typeof data.app_version === "string" ? data.app_version : "",
+				device_model: typeof data.device_model === "string" ? data.device_model : void 0,
+				device_platform: typeof data.device_platform === "string" ? data.device_platform : void 0,
+				device_os: typeof data.device_os === "string" ? data.device_os : void 0,
+				app_version: typeof data.app_version === "string" ? data.app_version : void 0,
 				is_online: Boolean(data.is_online),
-				last_seen_at: data.last_seen_at ? toIsoTimestamp$1(data.last_seen_at) : void 0,
+				last_seen_at: toIsoTimestamp$1(data.last_seen_at) || void 0,
 				created_at: toIsoTimestamp$1(data.created_at) || (/* @__PURE__ */ new Date()).toISOString()
 			};
 		});
-		rows.sort((a, b) => (b.last_seen_at || b.created_at).localeCompare(a.last_seen_at || a.created_at));
+		rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
 		onData(rows);
 	}, (error) => {
 		if (isPermissionDeniedError(error)) {
@@ -60912,56 +61512,70 @@ function subscribeAllUsersForAdmin(onData, onError) {
 		onError?.(error instanceof Error ? error : new Error(String(error)));
 	});
 }
-function subscribeOwnUserProfile(user, onProfile) {
-	const adminMatch = user.uid === "NLodc9DaPdNllvY4ETU5SgAQgtk1" || isAdminEmail(user.email);
-	return onSnapshot(Ye(db, "users", user.uid), (snap) => {
-		if (!snap.exists()) return;
-		const data = snap.data();
-		const effectiveAdmin = data.role === "admin" || adminMatch;
-		onProfile({
-			role: effectiveAdmin ? "admin" : "user",
-			is_admin: effectiveAdmin,
-			registration_paid: effectiveAdmin ? true : data.registration_paid === void 0 ? true : Boolean(data.registration_paid),
-			is_blocked: effectiveAdmin ? false : Boolean(data.is_blocked),
-			blocked_reason: typeof data.blocked_reason === "string" ? data.blocked_reason : void 0
-		});
-	}, () => {});
-}
 async function adminSetUserBlocked(targetUid, blocked, reason) {
-	if (!targetUid || targetUid === auth.currentUser?.uid) throw new Error("Ma xidhi kartid akoonkaaga Admin-ka.");
-	const path = `users/${targetUid}`;
-	const cleanReason = (reason ?? "").trim().slice(0, 240);
+	const cleanReason = (reason || "").trim().slice(0, 240);
 	try {
 		await updateDoc(Ye(db, "users", targetUid), {
 			is_blocked: blocked,
-			...blocked && cleanReason ? { blocked_reason: cleanReason } : {}
+			blocked_reason: blocked && cleanReason ? cleanReason : deleteField()
 		});
 	} catch (error) {
-		if (isPermissionDeniedError(error)) handleFirestoreError(error, "update", path);
+		if (isPermissionDeniedError(error)) handleFirestoreError(error, "update", `users/${targetUid}`);
 		throw error;
 	}
 }
-async function adminApproveUserPayment(targetUid, payerName, feeAmount = REGISTRATION_PAYMENT_AMOUNT) {
-	if (!targetUid) return;
-	const path = `users/${targetUid}`;
-	const cleanName = (payerName ?? "").trim().slice(0, 100) || "Admin Approved";
-	const cleanFee = sanitizeRegistrationFee(feeAmount);
+async function adminApproveUserPayment(targetUid, payerName, amountSlsh = REGISTRATION_PAYMENT_AMOUNT) {
+	const cleanName = payerName.trim().slice(0, 100) || "TSP User";
+	const cleanFee = Math.max(1, Math.round(amountSlsh || 4e3));
 	try {
 		await updateDoc(Ye(db, "users", targetUid), {
 			registration_paid: true,
 			registration_payer_name: cleanName,
 			registration_payment_amount: cleanFee,
 			registration_payment_recipient: REGISTRATION_PAYMENT_RECIPIENT,
-			registration_payment_tx_ref: "ADMIN_APPROVED",
-			registration_paid_at: serverTimestamp()
+			registration_payment_tx_ref: "ADMIN_MANUAL",
+			registration_verification_method: "admin_manual",
+			registration_paid_at: serverTimestamp(),
+			payment_review_status: "verified",
+			payment_reviewed_at: serverTimestamp(),
+			is_blocked: false,
+			blocked_reason: deleteField()
 		});
 	} catch (error) {
-		if (isPermissionDeniedError(error)) handleFirestoreError(error, "update", path);
+		if (isPermissionDeniedError(error)) handleFirestoreError(error, "update", `users/${targetUid}`);
 		throw error;
 	}
 }
-function subscribeAdminBroadcasts(onData, onError) {
-	return onSnapshot(query(collection(db, "admin_broadcasts"), where("published_by_admin", "==", true), limit(25)), (snap) => {
+async function adminSetPaymentReviewStatus(targetUid, status, rejectReason) {
+	try {
+		if (status === "verified") {
+			await updateDoc(Ye(db, "users", targetUid), {
+				payment_review_status: "verified",
+				payment_reviewed_at: serverTimestamp()
+			});
+			return;
+		}
+		if (status === "pending") {
+			await updateDoc(Ye(db, "users", targetUid), {
+				payment_review_status: "pending",
+				payment_reviewed_at: deleteField()
+			});
+			return;
+		}
+		const cleanReason = (rejectReason || "").trim().slice(0, 240) || "Sawirka lacag-bixinta lama aqbalin ama ma saxna.";
+		await updateDoc(Ye(db, "users", targetUid), {
+			payment_review_status: "rejected",
+			payment_reviewed_at: serverTimestamp(),
+			is_blocked: true,
+			blocked_reason: cleanReason
+		});
+	} catch (error) {
+		if (isPermissionDeniedError(error)) handleFirestoreError(error, "update", `users/${targetUid}`);
+		throw error;
+	}
+}
+function subscribeAdminBroadcasts(onData) {
+	return onSnapshot(query(collection(db, "admin_broadcasts"), where("published_by_admin", "==", true), limit(100)), (snap) => {
 		const rows = snap.docs.map((d) => {
 			const data = d.data();
 			return {
@@ -60969,144 +61583,98 @@ function subscribeAdminBroadcasts(onData, onError) {
 				title: String(data.title ?? ""),
 				body: String(data.body ?? ""),
 				sender_uid: String(data.sender_uid ?? ""),
-				sender_name: String(data.sender_name ?? "Admin"),
+				sender_name: String(data.sender_name ?? "TSP Admin"),
 				created_at: toIsoTimestamp$1(data.created_at) || (/* @__PURE__ */ new Date()).toISOString()
 			};
 		});
 		rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
 		onData(rows);
-	}, (error) => {
-		if (isPermissionDeniedError(error)) {
-			try {
-				handleFirestoreError(error, "list", "admin_broadcasts");
-			} catch (wrapped) {
-				onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-			}
-			return;
-		}
-		onError?.(error instanceof Error ? error : new Error(String(error)));
-	});
+	}, () => {});
 }
 async function sendAdminBroadcast(title, body, sender) {
 	const cleanTitle = title.trim().slice(0, 120);
 	const cleanBody = body.trim().slice(0, 1e3);
-	const cleanSenderName = (sender.name || "TSP Admin").trim().slice(0, 100);
-	if (!cleanTitle || !cleanBody) throw new Error("Fadlan qor cinwaanka (Title) iyo nuxurka fariinta labadaba.");
-	const broadcastId = makeDocId$1("bc");
+	if (!cleanTitle || !cleanBody) throw new Error("Cinwaanka iyo fariinta waa khasab.");
+	const id = makeDocId$1("bc");
 	try {
-		await setDoc(Ye(db, "admin_broadcasts", broadcastId), {
+		await setDoc(Ye(db, "admin_broadcasts", id), {
 			title: cleanTitle,
 			body: cleanBody,
 			published_by_admin: true,
 			sender_uid: sender.uid,
-			sender_name: cleanSenderName,
+			sender_name: sender.name.trim().slice(0, 100) || "TSP Admin",
 			created_at: serverTimestamp()
 		});
-		return broadcastId;
+		return id;
 	} catch (error) {
-		if (isPermissionDeniedError(error)) handleFirestoreError(error, "create", `admin_broadcasts/${broadcastId}`);
+		if (isPermissionDeniedError(error)) handleFirestoreError(error, "create", `admin_broadcasts/${id}`);
 		throw error;
 	}
 }
-async function deleteAdminBroadcast(broadcastId) {
+async function deleteAdminBroadcast(id) {
 	try {
-		await deleteDoc(Ye(db, "admin_broadcasts", broadcastId));
+		await deleteDoc(Ye(db, "admin_broadcasts", id));
 	} catch (error) {
-		if (isPermissionDeniedError(error)) handleFirestoreError(error, "delete", `admin_broadcasts/${broadcastId}`);
+		if (isPermissionDeniedError(error)) handleFirestoreError(error, "delete", `admin_broadcasts/${id}`);
 		throw error;
 	}
+}
+function mapDirectMessageDoc(id, data) {
+	return {
+		id,
+		target_uid: String(data.target_uid ?? ""),
+		target_email: typeof data.target_email === "string" ? data.target_email : void 0,
+		title: String(data.title ?? ""),
+		body: String(data.body ?? ""),
+		sender_uid: String(data.sender_uid ?? ""),
+		sender_name: String(data.sender_name ?? "TSP Admin"),
+		created_at: toIsoTimestamp$1(data.created_at) || (/* @__PURE__ */ new Date()).toISOString()
+	};
+}
+function subscribeMyDirectMessages(uid, onData) {
+	return onSnapshot(query(collection(db, "user_direct_messages"), where("target_uid", "==", uid), limit(100)), (snap) => {
+		const rows = snap.docs.map((d) => mapDirectMessageDoc(d.id, d.data()));
+		rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
+		onData(rows);
+	}, () => {});
+}
+function subscribeAllDirectMessagesForAdmin(onData) {
+	return onSnapshot(query(collection(db, "user_direct_messages"), limit(200)), (snap) => {
+		const rows = snap.docs.map((d) => mapDirectMessageDoc(d.id, d.data()));
+		rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
+		onData(rows);
+	}, () => {});
 }
 async function sendDirectUserMessage(targetUid, targetEmail, title, body, sender) {
-	const cleanTarget = targetUid.trim();
 	const cleanTitle = title.trim().slice(0, 120);
 	const cleanBody = body.trim().slice(0, 1e3);
-	const cleanSenderName = (sender.name || "TSP Admin").trim().slice(0, 100);
-	const cleanEmail = (targetEmail || "").trim().slice(0, 160);
-	if (!cleanTarget || !cleanTitle || !cleanBody) throw new Error("Fadlan dooro user-ka, qorna cinwaanka iyo nuxurka fariinta.");
-	const msgId = makeDocId$1("dm");
+	const cleanEmail = targetEmail?.trim().slice(0, 160);
+	if (!targetUid || !cleanTitle || !cleanBody) throw new Error("Dooro user-ka, cinwaanka iyo fariinta.");
+	const id = makeDocId$1("dm");
 	try {
-		await setDoc(Ye(db, "user_direct_messages", msgId), {
-			target_uid: cleanTarget,
-			...cleanEmail.length >= 3 ? { target_email: cleanEmail } : {},
+		await setDoc(Ye(db, "user_direct_messages", id), {
+			target_uid: targetUid,
+			...cleanEmail && cleanEmail.length >= 3 ? { target_email: cleanEmail } : {},
 			title: cleanTitle,
 			body: cleanBody,
 			sender_uid: sender.uid,
-			sender_name: cleanSenderName,
+			sender_name: sender.name.trim().slice(0, 100) || "TSP Admin",
 			created_at: serverTimestamp()
 		});
-		return msgId;
+		return id;
 	} catch (error) {
-		if (isPermissionDeniedError(error)) handleFirestoreError(error, "create", `user_direct_messages/${msgId}`);
+		if (isPermissionDeniedError(error)) handleFirestoreError(error, "create", `user_direct_messages/${id}`);
 		throw error;
 	}
 }
-function subscribeMyDirectMessages(uid, onData, onError) {
-	return onSnapshot(query(collection(db, "user_direct_messages"), where("target_uid", "==", uid), limit(25)), (snap) => {
-		const rows = snap.docs.map((d) => {
-			const data = d.data();
-			return {
-				id: d.id,
-				target_uid: String(data.target_uid ?? uid),
-				target_email: typeof data.target_email === "string" ? data.target_email : void 0,
-				title: String(data.title ?? ""),
-				body: String(data.body ?? ""),
-				sender_uid: String(data.sender_uid ?? ""),
-				sender_name: String(data.sender_name ?? "Admin"),
-				created_at: toIsoTimestamp$1(data.created_at) || (/* @__PURE__ */ new Date()).toISOString()
-			};
-		});
-		rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
-		onData(rows);
-	}, (error) => {
-		if (isPermissionDeniedError(error)) {
-			try {
-				handleFirestoreError(error, "list", "user_direct_messages");
-			} catch (wrapped) {
-				onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-			}
-			return;
-		}
-		onError?.(error instanceof Error ? error : new Error(String(error)));
-	});
-}
-function subscribeAllDirectMessagesForAdmin(onData, onError) {
-	return onSnapshot(query(collection(db, "user_direct_messages"), limit(50)), (snap) => {
-		const rows = snap.docs.map((d) => {
-			const data = d.data();
-			return {
-				id: d.id,
-				target_uid: String(data.target_uid ?? ""),
-				target_email: typeof data.target_email === "string" ? data.target_email : void 0,
-				title: String(data.title ?? ""),
-				body: String(data.body ?? ""),
-				sender_uid: String(data.sender_uid ?? ""),
-				sender_name: String(data.sender_name ?? "Admin"),
-				created_at: toIsoTimestamp$1(data.created_at) || (/* @__PURE__ */ new Date()).toISOString()
-			};
-		});
-		rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
-		onData(rows);
-	}, (error) => {
-		if (isPermissionDeniedError(error)) {
-			try {
-				handleFirestoreError(error, "list", "user_direct_messages");
-			} catch (wrapped) {
-				onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-			}
-			return;
-		}
-		onError?.(error instanceof Error ? error : new Error(String(error)));
-	});
-}
-async function deleteDirectUserMessage(msgId) {
+async function deleteDirectUserMessage(id) {
 	try {
-		await deleteDoc(Ye(db, "user_direct_messages", msgId));
+		await deleteDoc(Ye(db, "user_direct_messages", id));
 	} catch (error) {
-		if (isPermissionDeniedError(error)) handleFirestoreError(error, "delete", `user_direct_messages/${msgId}`);
+		if (isPermissionDeniedError(error)) handleFirestoreError(error, "delete", `user_direct_messages/${id}`);
 		throw error;
 	}
 }
-var DEFAULT_MAINTENANCE_MESSAGE = "App-ka waxaa ku socda dayactir iyo hagaajin kooban. Fadlan dib u soo noqo daqiiqado kadib.";
 function subscribeSystemConfig(onData) {
 	return onSnapshot(Ye(db, "app_config", "system"), (snap) => {
 		if (!snap.exists()) {
@@ -61118,31 +61686,24 @@ function subscribeSystemConfig(onData) {
 			return;
 		}
 		const data = snap.data();
-		const rawFee = data.registration_fee_slsh;
-		const resolvedFee = typeof rawFee === "number" && Number.isFinite(rawFee) && rawFee >= 1 && rawFee <= 1e7 ? Math.round(rawFee) : REGISTRATION_PAYMENT_AMOUNT;
+		const fee = typeof data.registration_fee_slsh === "number" && Number.isFinite(data.registration_fee_slsh) && data.registration_fee_slsh >= 1 ? Math.round(data.registration_fee_slsh) : REGISTRATION_PAYMENT_AMOUNT;
 		onData({
 			maintenance_mode: Boolean(data.maintenance_mode),
 			maintenance_message: typeof data.maintenance_message === "string" && data.maintenance_message.trim() ? data.maintenance_message : DEFAULT_MAINTENANCE_MESSAGE,
-			registration_fee_slsh: resolvedFee,
+			registration_fee_slsh: fee,
 			updated_by: typeof data.updated_by === "string" ? data.updated_by : void 0,
-			updated_at: data.updated_at ? toIsoTimestamp$1(data.updated_at) : void 0
+			updated_at: toIsoTimestamp$1(data.updated_at) || void 0
 		});
-	}, () => {
-		onData({
-			maintenance_mode: false,
-			maintenance_message: DEFAULT_MAINTENANCE_MESSAGE,
-			registration_fee_slsh: REGISTRATION_PAYMENT_AMOUNT
-		});
-	});
+	}, () => {});
 }
 async function setMaintenanceMode(enabled, message, adminUid, registrationFeeSlsh = REGISTRATION_PAYMENT_AMOUNT) {
-	const cleanMessage = message.trim().slice(0, 500) || "App-ka waxaa ku socda dayactir iyo hagaajin kooban. Fadlan dib u soo noqo daqiiqado kadib.";
-	const cleanFee = sanitizeRegistrationFee(registrationFeeSlsh);
+	const cleanMsg = message.trim().slice(0, 500) || "App-ka waxaa ku socda dayactir iyo hagaajin kooban. Fadlan dib u soo noqo wax yar kadib.";
+	const cleanFee = Math.min(1e7, Math.max(1, Math.round(registrationFeeSlsh)));
 	try {
 		await setDoc(Ye(db, "app_config", "system"), {
 			config_key: "system",
-			maintenance_mode: enabled,
-			maintenance_message: cleanMessage,
+			maintenance_mode: Boolean(enabled),
+			maintenance_message: cleanMsg,
 			registration_fee_slsh: cleanFee,
 			updated_by: adminUid,
 			updated_at: serverTimestamp()
@@ -61152,80 +61713,64 @@ async function setMaintenanceMode(enabled, message, adminUid, registrationFeeSls
 		throw error;
 	}
 }
-async function setRegistrationFeeSlsh(feeSlsh, currentConfig, adminUid) {
-	const rounded = Math.round(feeSlsh);
-	if (!Number.isFinite(feeSlsh) || rounded < 1 || rounded > 1e7) throw new Error("Fadlan geli qaddar lacag ah oo u dhexeeya 1 ilaa 10,000,000 SLSH.");
-	const cleanMessage = (currentConfig.maintenance_message || "").trim().slice(0, 500) || "App-ka waxaa ku socda dayactir iyo hagaajin kooban. Fadlan dib u soo noqo daqiiqado kadib.";
+async function setRegistrationFeeSlsh(nextFeeSlsh, currentConfig, adminUid) {
+	const cleanFee = Math.round(nextFeeSlsh);
+	if (!Number.isFinite(cleanFee) || cleanFee < 1 || cleanFee > 1e7) throw new Error("Lacagta diiwaangelintu waa inay u dhexaysaa 1 iyo 10,000,000 SLSH.");
+	const cleanMsg = currentConfig.maintenance_message.trim().slice(0, 500) || "App-ka waxaa ku socda dayactir iyo hagaajin kooban. Fadlan dib u soo noqo wax yar kadib.";
 	try {
 		await setDoc(Ye(db, "app_config", "system"), {
 			config_key: "system",
 			maintenance_mode: Boolean(currentConfig.maintenance_mode),
-			maintenance_message: cleanMessage,
-			registration_fee_slsh: rounded,
+			maintenance_message: cleanMsg,
+			registration_fee_slsh: cleanFee,
 			updated_by: adminUid,
 			updated_at: serverTimestamp()
 		});
-		return rounded;
 	} catch (error) {
 		if (isPermissionDeniedError(error)) handleFirestoreError(error, "write", "app_config/system");
 		throw error;
 	}
 }
-function subscribeAppUpdates(onData, onError) {
-	return onSnapshot(query(collection(db, "app_updates"), where("published_by_admin", "==", true), limit(30)), (snap) => {
+function subscribeAppUpdates(onData) {
+	return onSnapshot(query(collection(db, "app_updates"), where("published_by_admin", "==", true), limit(100)), (snap) => {
 		const rows = snap.docs.map((d) => {
 			const data = d.data();
 			return {
 				id: d.id,
-				version: normalizeSemver(typeof data.version === "string" ? data.version : "1.0.0"),
+				version: normalizeSemver(String(data.version ?? "1.0.0")),
 				title: String(data.title ?? ""),
 				notes: String(data.notes ?? ""),
-				download_url: typeof data.download_url === "string" && data.download_url.trim() ? data.download_url.trim() : void 0,
+				download_url: typeof data.download_url === "string" && data.download_url.trim() ? data.download_url : void 0,
 				is_mandatory: Boolean(data.is_mandatory),
 				created_by: String(data.created_by ?? ""),
 				created_at: toIsoTimestamp$1(data.created_at) || (/* @__PURE__ */ new Date()).toISOString()
 			};
 		});
-		rows.sort((a, b) => {
-			const verCmp = compareSemver(b.version, a.version);
-			if (verCmp !== 0) return verCmp;
-			return b.created_at.localeCompare(a.created_at);
-		});
+		rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
 		onData(rows);
-	}, (error) => {
-		if (isPermissionDeniedError(error)) {
-			try {
-				handleFirestoreError(error, "list", "app_updates");
-			} catch (wrapped) {
-				onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-			}
-			return;
-		}
-		onError?.(error instanceof Error ? error : new Error(String(error)));
-	});
+	}, () => {});
 }
-function validateAppUpdatePayload(input) {
-	const rawVersion = input.version.trim().replace(/^v/i, "");
-	if (!isValidSemverInput(rawVersion)) throw new Error("Fadlan geli number-ka nooca oo sax ah (tusaale: 2.5.0).");
-	const cleanVersion = normalizeSemver(rawVersion);
+function sanitizeAppUpdateInput(input) {
+	const cleanVersion = input.version.trim().replace(/^v/i, "");
+	if (!/^[0-9]+\.[0-9]+(\.[0-9]+)?$/.test(cleanVersion)) throw new Error("Version-ku waa inuu la mid yahay tusaale: 2.5.0");
 	const cleanTitle = input.title.trim().slice(0, 120);
 	const cleanNotes = input.notes.trim().slice(0, 1500);
-	if (!cleanTitle || !cleanNotes) throw new Error("Fadlan qor cinwaanka update-ka iyo faahfaahinta waxyaabaha cusub.");
-	const rawUrl = (input.download_url || "").trim().slice(0, 500);
-	if (rawUrl && (!/^https?:\/\/.+/i.test(rawUrl) || rawUrl.length < 8)) throw new Error("Link-ga soo dejinta APK waa inuu ku bilaabmaa https:// ama http://");
+	if (!cleanTitle || !cleanNotes) throw new Error("Cinwaanka iyo faahfaahinta update-ka waa khasab.");
+	const cleanUrl = input.download_url?.trim().slice(0, 500);
+	if (cleanUrl && !/^https?:\/\/.+/i.test(cleanUrl)) throw new Error("Link-ga soo-dejintu waa inuu ku bilaabmaa https:// ama http://");
 	return {
 		version: cleanVersion,
 		title: cleanTitle,
 		notes: cleanNotes,
-		download_url: rawUrl || void 0,
+		download_url: cleanUrl && cleanUrl.length >= 8 ? cleanUrl : void 0,
 		is_mandatory: Boolean(input.is_mandatory)
 	};
 }
 async function publishAppUpdate(input, adminUid) {
-	const clean = validateAppUpdatePayload(input);
-	const updateId = makeDocId$1("upd");
+	const clean = sanitizeAppUpdateInput(input);
+	const id = makeDocId$1("upd");
 	try {
-		await setDoc(Ye(db, "app_updates", updateId), {
+		await setDoc(Ye(db, "app_updates", id), {
 			version: clean.version,
 			title: clean.title,
 			notes: clean.notes,
@@ -61235,16 +61780,16 @@ async function publishAppUpdate(input, adminUid) {
 			created_by: adminUid,
 			created_at: serverTimestamp()
 		});
-		return updateId;
+		return id;
 	} catch (error) {
-		if (isPermissionDeniedError(error)) handleFirestoreError(error, "create", `app_updates/${updateId}`);
+		if (isPermissionDeniedError(error)) handleFirestoreError(error, "create", `app_updates/${id}`);
 		throw error;
 	}
 }
-async function updateAppUpdate(updateId, input) {
-	const clean = validateAppUpdatePayload(input);
+async function updateAppUpdate(id, input) {
+	const clean = sanitizeAppUpdateInput(input);
 	try {
-		await updateDoc(Ye(db, "app_updates", updateId), {
+		await updateDoc(Ye(db, "app_updates", id), {
 			version: clean.version,
 			title: clean.title,
 			notes: clean.notes,
@@ -61252,91 +61797,1834 @@ async function updateAppUpdate(updateId, input) {
 			is_mandatory: clean.is_mandatory
 		});
 	} catch (error) {
-		if (isPermissionDeniedError(error)) handleFirestoreError(error, "update", `app_updates/${updateId}`);
+		if (isPermissionDeniedError(error)) handleFirestoreError(error, "update", `app_updates/${id}`);
 		throw error;
 	}
 }
-async function deleteAppUpdate(updateId) {
+async function deleteAppUpdate(id) {
 	try {
-		await deleteDoc(Ye(db, "app_updates", updateId));
+		await deleteDoc(Ye(db, "app_updates", id));
 	} catch (error) {
-		if (isPermissionDeniedError(error)) handleFirestoreError(error, "delete", `app_updates/${updateId}`);
+		if (isPermissionDeniedError(error)) handleFirestoreError(error, "delete", `app_updates/${id}`);
 		throw error;
 	}
 }
 async function sendUpdateReminderToOutdatedUsers(targets, title, body, sender) {
-	const cleanTitle = title.trim().slice(0, 120);
+	const cleanTitle = title.trim().slice(0, 120) || "App-ka Update Garee";
 	const cleanBody = body.trim().slice(0, 1e3);
-	const cleanSenderName = (sender.name || "TSP Admin").trim().slice(0, 100);
-	if (!cleanTitle || !cleanBody) throw new Error("Fadlan qor cinwaanka iyo nuxurka fariinta update-ka.");
-	const validTargets = targets.filter((t) => Boolean(t.uid && t.uid.trim()));
-	if (validTargets.length === 0) return 0;
-	const CHUNK_SIZE = 100;
-	let sentCount = 0;
+	if (!cleanBody) throw new Error("Fadlan qor fariinta xasuusinta update-ka.");
+	const seen = /* @__PURE__ */ new Set();
+	const uniqueTargets = targets.filter((t) => {
+		const uid = (t.uid || "").trim();
+		if (!/^[a-zA-Z0-9_-]{1,128}$/.test(uid) || seen.has(uid)) return false;
+		seen.add(uid);
+		return true;
+	});
+	if (uniqueTargets.length === 0) return 0;
+	const CHUNK_SIZE = 200;
+	let sent = 0;
 	try {
-		for (let i = 0; i < validTargets.length; i += CHUNK_SIZE) {
-			const slice = validTargets.slice(i, i + CHUNK_SIZE);
+		for (let i = 0; i < uniqueTargets.length; i += CHUNK_SIZE) {
+			const chunk = uniqueTargets.slice(i, i + CHUNK_SIZE);
 			const batch = writeBatch(db);
-			for (const target of slice) {
+			for (const target of chunk) {
 				const msgId = makeDocId$1("upd_dm");
-				const cleanEmail = (target.email || "").trim().slice(0, 160);
+				const cleanUid = target.uid.trim();
+				const cleanEmail = target.email?.trim().slice(0, 160);
 				batch.set(Ye(db, "user_direct_messages", msgId), {
-					target_uid: target.uid.trim(),
-					...cleanEmail.length >= 3 ? { target_email: cleanEmail } : {},
+					target_uid: cleanUid,
+					...cleanEmail && cleanEmail.length >= 3 ? { target_email: cleanEmail } : {},
 					title: cleanTitle,
 					body: cleanBody,
 					sender_uid: sender.uid,
-					sender_name: cleanSenderName,
+					sender_name: sender.name.trim().slice(0, 100) || "TSP Admin",
 					created_at: serverTimestamp()
 				});
 			}
 			await batch.commit();
-			sentCount += slice.length;
+			sent += chunk.length;
 		}
-		return sentCount;
+		return sent;
 	} catch (error) {
-		if (isPermissionDeniedError(error)) handleFirestoreError(error, "write", "user_direct_messages");
+		if (isPermissionDeniedError(error)) handleFirestoreError(error, "create", "user_direct_messages");
 		throw error;
 	}
 }
-async function signInWithEmail(email, password) {
-	const cleanEmail = email.trim();
-	const normalized = cleanEmail.toLowerCase();
-	try {
-		const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
-		await ensureUserProfileDoc(cred.user);
-		return cred.user;
-	} catch (err) {
-		const code = err?.code || "";
-		if ((code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found") && ADMIN_EMAILS.has(normalized) && normalized !== "axamedadpifatax@gmail.com") {
-			const cred = await signInWithEmailAndPassword(auth, ADMIN_EMAIL, password);
-			await ensureUserProfileDoc(cred.user);
-			return cred.user;
+function sanitizeAudioDataUrl(raw) {
+	const trimmed = raw.trim();
+	const base64Idx = trimmed.indexOf(";base64,");
+	if (base64Idx === -1 || !trimmed.startsWith("data:audio/")) throw new Error("Codka la duubay qaabkiisu ma saxna.");
+	const clean = `${trimmed.slice(0, base64Idx).replace(/\s+/g, "")};base64,${trimmed.slice(base64Idx + 8).replace(/\s+/g, "")}`;
+	if (clean.length < 20 || clean.length > 65e4 || !/^data:audio\/[a-zA-Z0-9.+\-]+(?:;[a-zA-Z0-9=+\-.]+)*;base64,[A-Za-z0-9+/=]+$/.test(clean)) throw new Error("Codku aad buu u dheer yahay ama lama kaydin karo. Fadlan ka soo gaabi 50 ilbiriqsi.");
+	return clean;
+}
+function mapSupportThreadDoc(id, data) {
+	return {
+		id,
+		user_uid: String(data.user_uid ?? id),
+		user_name: String(data.user_name ?? "TSP User"),
+		user_email: String(data.user_email ?? ""),
+		last_message: String(data.last_message ?? ""),
+		last_sender_role: data.last_sender_role === "admin" ? "admin" : "user",
+		unread_by_admin: Boolean(data.unread_by_admin),
+		unread_by_user: Boolean(data.unread_by_user),
+		updated_at: toIsoTimestamp$1(data.updated_at) || (/* @__PURE__ */ new Date()).toISOString(),
+		created_at: toIsoTimestamp$1(data.created_at) || (/* @__PURE__ */ new Date()).toISOString()
+	};
+}
+function subscribeMySupportThread(uid, onData) {
+	return onSnapshot(Ye(db, "support_threads", uid), (snap) => {
+		if (!snap.exists()) {
+			onData(null);
+			return;
 		}
-		throw err;
+		onData(mapSupportThreadDoc(snap.id, snap.data()));
+	}, () => {});
+}
+function subscribeAllSupportThreadsForAdmin(onData, onError) {
+	return onSnapshot(query(collection(db, "support_threads"), limit(200)), (snap) => {
+		const threads = snap.docs.map((d) => mapSupportThreadDoc(d.id, d.data()));
+		threads.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+		onData(threads);
+	}, (error) => {
+		if (isPermissionDeniedError(error)) {
+			try {
+				handleFirestoreError(error, "list", "support_threads");
+			} catch (wrapped) {
+				onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+			}
+			return;
+		}
+		onError?.(error instanceof Error ? error : new Error(String(error)));
+	});
+}
+function subscribeSupportMessages(threadUid, onData, onError) {
+	if (!threadUid) {
+		onData([]);
+		return () => void 0;
 	}
+	return onSnapshot(query(collection(db, "support_threads", threadUid, "messages"), limit(200)), (snap) => {
+		const rows = snap.docs.map((d) => {
+			const data = d.data();
+			const rawKind = data.kind;
+			const kind = rawKind === "audio" || rawKind === "image" || rawKind === "video" ? rawKind : "text";
+			return {
+				id: d.id,
+				sender_uid: String(data.sender_uid ?? ""),
+				sender_name: String(data.sender_name ?? "User"),
+				sender_role: data.sender_role === "admin" ? "admin" : "user",
+				kind,
+				text: typeof data.text === "string" ? data.text : void 0,
+				audio_data: typeof data.audio_data === "string" ? data.audio_data : void 0,
+				audio_duration_sec: typeof data.audio_duration_sec === "number" ? data.audio_duration_sec : void 0,
+				image_data: typeof data.image_data === "string" ? data.image_data : void 0,
+				video_data: typeof data.video_data === "string" ? data.video_data : void 0,
+				video_mime: typeof data.video_mime === "string" ? data.video_mime : void 0,
+				video_size_bytes: typeof data.video_size_bytes === "number" ? data.video_size_bytes : void 0,
+				video_duration_sec: typeof data.video_duration_sec === "number" ? data.video_duration_sec : void 0,
+				video_chunk_count: typeof data.video_chunk_count === "number" ? data.video_chunk_count : void 0,
+				video_thumbnail: typeof data.video_thumbnail === "string" ? data.video_thumbnail : void 0,
+				created_at: toIsoTimestamp$1(data.created_at) || (/* @__PURE__ */ new Date()).toISOString()
+			};
+		});
+		rows.sort((a, b) => a.created_at.localeCompare(b.created_at));
+		onData(rows);
+	}, (error) => {
+		if (isPermissionDeniedError(error)) {
+			try {
+				handleFirestoreError(error, "list", `support_threads/${threadUid}/messages`);
+			} catch (wrapped) {
+				onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+			}
+			return;
+		}
+		onError?.(error instanceof Error ? error : new Error(String(error)));
+	});
 }
-async function signInWithGoogle() {
-	const cred = await signInWithPopup(auth, googleProvider);
-	await ensureUserProfileDoc(cred.user);
-	return cred.user;
-}
-async function sendAdminVerificationEmail(user) {
-	await sendEmailVerification(user);
-}
-async function signOutUser() {
-	const currentUid = auth.currentUser?.uid;
-	if (currentUid) await reportDevicePresence(currentUid, false);
-	await signOut(auth);
-}
-async function testConnection() {
+async function sendSupportMessageInternal(params) {
+	const cleanThreadUid = params.threadUid.trim();
+	const cleanThreadUserName = params.threadUserName.trim().slice(0, 100) || "TSP User";
+	const cleanThreadUserEmail = params.threadUserEmail.trim().slice(0, 160) || "user@tsp.local";
+	const cleanSenderName = params.senderName.trim().slice(0, 100) || "TSP User";
+	const msgId = makeDocId$1("sup");
+	const threadRef = Ye(db, "support_threads", cleanThreadUid);
+	const msgRef = Ye(db, "support_threads", cleanThreadUid, "messages", msgId);
+	let lastPreview = "";
+	let cleanText = "";
+	let cleanAudio = "";
+	let cleanDuration;
+	if (params.kind === "text") {
+		cleanText = (params.text || "").trim().slice(0, 2e3);
+		if (!cleanText) throw new Error("Fadlan qor fariintaada ka hor intaadan dirin.");
+		lastPreview = cleanText.slice(0, 280);
+	} else {
+		cleanAudio = sanitizeAudioDataUrl(params.audioDataUrl || "");
+		if (typeof params.audioDurationSec === "number" && Number.isFinite(params.audioDurationSec)) cleanDuration = Math.min(180, Math.max(1, Math.round(params.audioDurationSec)));
+		lastPreview = cleanDuration ? `Fariin cod ah (${cleanDuration} ilbiriqsi)` : "Fariin cod ah";
+	}
 	try {
-		await getDocFromServer(Ye(db, "test", "connection"));
+		const existingSnap = await getDoc(threadRef);
+		const batch = writeBatch(db);
+		if (!existingSnap.exists()) batch.set(threadRef, {
+			user_uid: cleanThreadUid,
+			user_name: cleanThreadUserName,
+			user_email: cleanThreadUserEmail.length >= 3 ? cleanThreadUserEmail : "user@tsp.local",
+			last_message: lastPreview,
+			last_sender_role: params.senderRole,
+			unread_by_admin: params.senderRole === "user",
+			unread_by_user: params.senderRole === "admin",
+			created_at: serverTimestamp(),
+			updated_at: serverTimestamp()
+		});
+		else batch.update(threadRef, {
+			user_name: cleanThreadUserName,
+			user_email: cleanThreadUserEmail.length >= 3 ? cleanThreadUserEmail : "user@tsp.local",
+			last_message: lastPreview,
+			last_sender_role: params.senderRole,
+			unread_by_admin: params.senderRole === "user",
+			unread_by_user: params.senderRole === "admin",
+			updated_at: serverTimestamp()
+		});
+		batch.set(msgRef, {
+			sender_uid: params.senderUid,
+			sender_name: cleanSenderName,
+			sender_role: params.senderRole,
+			kind: params.kind,
+			...params.kind === "text" ? { text: cleanText } : {
+				audio_data: cleanAudio,
+				...cleanDuration ? { audio_duration_sec: cleanDuration } : {}
+			},
+			created_at: serverTimestamp()
+		});
+		await batch.commit();
+		return msgId;
 	} catch (error) {
-		if (error instanceof Error && error.message.includes("the client is offline")) console.error("Please check your Firebase configuration.");
+		if (isPermissionDeniedError(error)) handleFirestoreError(error, "write", `support_threads/${cleanThreadUid}`);
+		throw error;
 	}
 }
-testConnection();
+async function sendSupportTextMessage(params) {
+	return sendSupportMessageInternal({
+		...params,
+		kind: "text"
+	});
+}
+async function sendSupportAudioMessage(params) {
+	return sendSupportMessageInternal({
+		...params,
+		kind: "audio"
+	});
+}
+async function sendSupportImageMessage(params) {
+	const cleanThreadUid = params.threadUid.trim();
+	const cleanThreadUserName = params.threadUserName.trim().slice(0, 100) || "TSP User";
+	const cleanThreadUserEmail = params.threadUserEmail.trim().slice(0, 160) || "user@tsp.local";
+	const cleanSenderName = params.senderName.trim().slice(0, 100) || "TSP User";
+	const cleanImage = params.imageDataUrl.trim();
+	if (cleanImage.length < 50 || cleanImage.length > 46e4 || !/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(cleanImage.slice(0, 30))) throw new Error("Sawirka qaabkiisu ma saxna ama aad buu u weyn yahay.");
+	const cleanCaption = (params.caption || "").trim().slice(0, 500);
+	const lastPreview = cleanCaption ? `Sawir: ${cleanCaption}`.slice(0, 280) : "Sawir la soo diray";
+	const msgId = makeDocId$1("sup_img");
+	const threadRef = Ye(db, "support_threads", cleanThreadUid);
+	const msgRef = Ye(db, "support_threads", cleanThreadUid, "messages", msgId);
+	try {
+		const existingSnap = await getDoc(threadRef);
+		const batch = writeBatch(db);
+		if (!existingSnap.exists()) batch.set(threadRef, {
+			user_uid: cleanThreadUid,
+			user_name: cleanThreadUserName,
+			user_email: cleanThreadUserEmail.length >= 3 ? cleanThreadUserEmail : "user@tsp.local",
+			last_message: lastPreview,
+			last_sender_role: params.senderRole,
+			unread_by_admin: params.senderRole === "user",
+			unread_by_user: params.senderRole === "admin",
+			created_at: serverTimestamp(),
+			updated_at: serverTimestamp()
+		});
+		else batch.update(threadRef, {
+			user_name: cleanThreadUserName,
+			user_email: cleanThreadUserEmail.length >= 3 ? cleanThreadUserEmail : "user@tsp.local",
+			last_message: lastPreview,
+			last_sender_role: params.senderRole,
+			unread_by_admin: params.senderRole === "user",
+			unread_by_user: params.senderRole === "admin",
+			updated_at: serverTimestamp()
+		});
+		batch.set(msgRef, {
+			sender_uid: params.senderUid,
+			sender_name: cleanSenderName,
+			sender_role: params.senderRole,
+			kind: "image",
+			image_data: cleanImage,
+			...cleanCaption ? { text: cleanCaption } : {},
+			created_at: serverTimestamp()
+		});
+		await batch.commit();
+		return msgId;
+	} catch (error) {
+		if (isPermissionDeniedError(error)) handleFirestoreError(error, "write", `support_threads/${cleanThreadUid}`);
+		throw error;
+	}
+}
+async function sendSupportVideoMessage(params) {
+	const cleanThreadUid = params.threadUid.trim();
+	const cleanThreadUserName = params.threadUserName.trim().slice(0, 100) || "TSP User";
+	const cleanThreadUserEmail = params.threadUserEmail.trim().slice(0, 160) || "user@tsp.local";
+	const cleanSenderName = params.senderName.trim().slice(0, 100) || "TSP User";
+	const cleanCaption = (params.caption || "").trim().slice(0, 500);
+	const { video } = params;
+	const lastPreview = cleanCaption ? `Muuqaal: ${cleanCaption}`.slice(0, 280) : video.durationSec ? `Muuqaal (${video.durationSec} ilbiriqsi)` : "Muuqaal (Video)";
+	const msgId = makeDocId$1("sup_vid");
+	const threadRef = Ye(db, "support_threads", cleanThreadUid);
+	const msgRef = Ye(db, "support_threads", cleanThreadUid, "messages", msgId);
+	const safeThumb = video.thumbnailDataUrl && video.thumbnailDataUrl.length >= 50 && video.thumbnailDataUrl.length <= 13e4 && /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(video.thumbnailDataUrl.slice(0, 30)) ? video.thumbnailDataUrl : void 0;
+	try {
+		const existingSnap = await getDoc(threadRef);
+		const threadBase = {
+			user_name: cleanThreadUserName,
+			user_email: cleanThreadUserEmail.length >= 3 ? cleanThreadUserEmail : "user@tsp.local",
+			last_message: lastPreview,
+			last_sender_role: params.senderRole,
+			unread_by_admin: params.senderRole === "user",
+			unread_by_user: params.senderRole === "admin",
+			updated_at: serverTimestamp()
+		};
+		if (video.isInline) {
+			params.onProgress?.(40);
+			const batch = writeBatch(db);
+			if (!existingSnap.exists()) batch.set(threadRef, {
+				user_uid: cleanThreadUid,
+				...threadBase,
+				created_at: serverTimestamp()
+			});
+			else batch.update(threadRef, threadBase);
+			batch.set(msgRef, {
+				sender_uid: params.senderUid,
+				sender_name: cleanSenderName,
+				sender_role: params.senderRole,
+				kind: "video",
+				video_data: video.dataUrl,
+				video_mime: video.mimeType,
+				video_size_bytes: video.sizeBytes,
+				...video.durationSec ? { video_duration_sec: video.durationSec } : {},
+				...safeThumb ? { video_thumbnail: safeThumb } : {},
+				...cleanCaption ? { text: cleanCaption } : {},
+				created_at: serverTimestamp()
+			});
+			await batch.commit();
+			params.onProgress?.(100);
+			return msgId;
+		}
+		if (!existingSnap.exists()) await setDoc(threadRef, {
+			user_uid: cleanThreadUid,
+			...threadBase,
+			created_at: serverTimestamp()
+		});
+		const chunks = [];
+		for (let offset = 0; offset < video.base64Payload.length; offset += SUPPORT_VIDEO_CHUNK_CHAR_LEN) chunks.push(video.base64Payload.slice(offset, offset + SUPPORT_VIDEO_CHUNK_CHAR_LEN));
+		if (chunks.length === 0 || chunks.length > 30) throw new Error("Muuqaalku aad buu u weyn yahay. Fadlan soo dir muuqaal ka yar 8 MB.");
+		params.onProgress?.(8);
+		const BATCH_CHUNK_COUNT = 2;
+		for (let i = 0; i < chunks.length; i += BATCH_CHUNK_COUNT) {
+			const batch = writeBatch(db);
+			const end = Math.min(i + BATCH_CHUNK_COUNT, chunks.length);
+			for (let idx = i; idx < end; idx += 1) {
+				const chunkDocRef = Ye(db, "support_threads", cleanThreadUid, "messages", msgId, "chunks", `c_${idx}`);
+				batch.set(chunkDocRef, {
+					index: idx,
+					data: chunks[idx],
+					sender_uid: params.senderUid,
+					created_at: serverTimestamp()
+				});
+			}
+			await batch.commit();
+			const pct = Math.min(92, Math.round(8 + end / chunks.length * 84));
+			params.onProgress?.(pct);
+		}
+		const finalBatch = writeBatch(db);
+		finalBatch.set(msgRef, {
+			sender_uid: params.senderUid,
+			sender_name: cleanSenderName,
+			sender_role: params.senderRole,
+			kind: "video",
+			video_chunk_count: chunks.length,
+			video_mime: video.mimeType,
+			video_size_bytes: video.sizeBytes,
+			...video.durationSec ? { video_duration_sec: video.durationSec } : {},
+			...safeThumb ? { video_thumbnail: safeThumb } : {},
+			...cleanCaption ? { text: cleanCaption } : {},
+			created_at: serverTimestamp()
+		});
+		finalBatch.update(threadRef, threadBase);
+		await finalBatch.commit();
+		params.onProgress?.(100);
+		return msgId;
+	} catch (error) {
+		if (isPermissionDeniedError(error)) handleFirestoreError(error, "write", `support_threads/${cleanThreadUid}`);
+		throw error;
+	}
+}
+async function fetchSupportVideoBlobUrl(threadUid, message) {
+	const mime = message.video_mime || "video/mp4";
+	if (message.video_data) {
+		const idx = message.video_data.indexOf(";base64,");
+		if (idx !== -1) return base64ToBlobUrl(message.video_data.slice(idx + 8), mime);
+		return message.video_data;
+	}
+	const snap = await getDocs(query(collection(db, "support_threads", threadUid, "messages", message.id, "chunks"), limit(32)));
+	if (snap.empty) throw new Error("Muuqaalka lama heli karin ama waa la tirtiray.");
+	const joined = snap.docs.map((d) => {
+		const data = d.data();
+		return {
+			index: typeof data.index === "number" ? data.index : 0,
+			data: typeof data.data === "string" ? data.data : ""
+		};
+	}).sort((a, b) => a.index - b.index).map((c) => c.data).join("");
+	if (!joined) throw new Error("Xogta muuqaalku way maqan tahay.");
+	return base64ToBlobUrl(joined, mime);
+}
+async function markSupportThreadRead(threadUid, readerRole) {
+	if (!threadUid) return;
+	try {
+		const ref = Ye(db, "support_threads", threadUid);
+		const snap = await getDoc(ref);
+		if (!snap.exists()) return;
+		const data = snap.data();
+		const field = readerRole === "admin" ? "unread_by_admin" : "unread_by_user";
+		if (data[field] !== true) return;
+		await updateDoc(ref, {
+			[field]: false,
+			updated_at: serverTimestamp()
+		});
+	} catch {}
+}
+// src/components/ServiceBrandBadge.tsx
+var SERVICE_THEMES = {
+	telesom: {
+		label: "TELESOM",
+		subtitle: "TELESOM Apps",
+		badgeStyle: {
+			background: "linear-gradient(145deg, #0038D6 0%, #02329E 65%, #00219E 100%)",
+			boxShadow: "0 6px 18px rgba(6, 60, 164, 0.28)"
+		},
+		accentColor: "#063CA4",
+		accentDarkClass: "text-[#063CA4] dark:text-[#12C9F3]",
+		accentButtonStyle: {
+			background: "linear-gradient(135deg, #063CA4 0%, #0B5FE0 100%)",
+			color: "#FFFFFF",
+			boxShadow: "0 8px 20px rgba(6, 60, 164, 0.25)"
+		},
+		cardBorderClass: "border-[#063CA4]/20 dark:border-[#12C9F3]/25",
+		headerBorderClass: "border-[#063CA4]/20 dark:border-[#12C9F3]/25",
+		ambientGlowColor: "rgba(6, 60, 164, 0.08)",
+		underlineColor: "#FFD600"
+	},
+	somtel: {
+		label: "SOMTEL",
+		subtitle: "SOMTEL Apps",
+		badgeStyle: {
+			background: "linear-gradient(145deg, #02329E 0%, #053DB8 70%, #0A2E8A 100%)",
+			boxShadow: "0 6px 18px rgba(2, 50, 158, 0.28), inset 0 -2px 0 #FFE000"
+		},
+		accentColor: "#02329E",
+		accentDarkClass: "text-[#02329E] dark:text-[#FFE000]",
+		accentButtonStyle: {
+			background: "linear-gradient(135deg, #02329E 0%, #0B47CC 100%)",
+			color: "#FFFFFF",
+			boxShadow: "0 8px 20px rgba(2, 50, 158, 0.28), inset 0 -2px 0 #FFE000"
+		},
+		cardBorderClass: "border-[#EAB308]/45 dark:border-[#FFE000]/30",
+		headerBorderClass: "border-[#EAB308]/45 dark:border-[#FFE000]/30",
+		ambientGlowColor: "rgba(255, 224, 0, 0.09)",
+		underlineColor: "#FFE000"
+	},
+	soltelco: {
+		label: "SOLTELCO",
+		subtitle: "SOLTELCO Apps",
+		badgeStyle: {
+			background: "radial-gradient(circle at 50% 24%, #A826FF 0%, #4C1D95 62%, #2E1065 100%)",
+			boxShadow: "0 6px 18px rgba(109, 40, 217, 0.34), inset 0 -2px 0 #F0ABFC"
+		},
+		accentColor: "#6D28D9",
+		accentDarkClass: "text-[#6D28D9] dark:text-[#E879F9]",
+		accentButtonStyle: {
+			background: "linear-gradient(135deg, #6D28D9 0%, #9333EA 100%)",
+			color: "#FFFFFF",
+			boxShadow: "0 8px 20px rgba(109, 40, 217, 0.30)"
+		},
+		cardBorderClass: "border-purple-400/45 dark:border-fuchsia-400/35",
+		headerBorderClass: "border-purple-400/45 dark:border-fuchsia-400/35",
+		ambientGlowColor: "rgba(147, 51, 234, 0.10)",
+		underlineColor: "#E879F9"
+	},
+	caawimo: {
+		label: "CAAWIMO",
+		subtitle: "CAAWIMO — Caawimaad",
+		badgeStyle: {
+			background: "linear-gradient(145deg, #0038D6 0%, #02329E 68%, #00219E 100%)",
+			boxShadow: "0 6px 18px rgba(0, 56, 214, 0.28)"
+		},
+		accentColor: "#0038D6",
+		accentDarkClass: "text-[#0038D6] dark:text-[#38BDF8]",
+		accentButtonStyle: {
+			background: "linear-gradient(135deg, #0038D6 0%, #0284C7 100%)",
+			color: "#FFFFFF",
+			boxShadow: "0 8px 20px rgba(0, 56, 214, 0.25)"
+		},
+		cardBorderClass: "border-sky-400/40 dark:border-sky-400/30",
+		headerBorderClass: "border-sky-400/40 dark:border-sky-400/30",
+		ambientGlowColor: "rgba(14, 165, 233, 0.08)",
+		underlineColor: "#38BDF8"
+	}
+};
+var ServiceBrandIcon = ({ service, className = "h-7 w-7" }) => {
+	if (service === "somtel") return /* @__PURE__ */ import_jsx_runtime.jsxs("svg", {
+		viewBox: "0 0 64 64",
+		className,
+		fill: "none",
+		"aria-hidden": "true",
+		children: [/* @__PURE__ */ import_jsx_runtime.jsx("path", {
+			d: "M36 8 C35 20, 17 24, 16 38 C16 42, 18 46, 20 48 C20 38, 32 32, 38 22 C41 17, 40 11, 36 8 Z",
+			fill: "#FFE000"
+		}), /* @__PURE__ */ import_jsx_runtime.jsx("path", {
+			d: "M45 20 C44 30, 26 36, 24 49 C23 53, 24 55, 25 57 C30 50, 44 44, 48 33 C50 28, 49 23, 45 20 Z",
+			fill: "#FFD000"
+		})]
+	});
+	if (service === "soltelco") return /* @__PURE__ */ import_jsx_runtime.jsxs("svg", {
+		viewBox: "0 0 64 64",
+		className,
+		fill: "none",
+		"aria-hidden": "true",
+		children: [
+			/* @__PURE__ */ import_jsx_runtime.jsx("path", {
+				d: "M39 7 L19 35 H31 L25 57 L47 28 H34 L39 7 Z",
+				fill: "#FFFFFF",
+				stroke: "#FFFFFF",
+				strokeWidth: "1.5",
+				strokeLinejoin: "round"
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
+				cx: "44",
+				cy: "11",
+				r: "1.8",
+				fill: "#FFFFFF",
+				opacity: "0.9"
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
+				cx: "48",
+				cy: "16",
+				r: "1.4",
+				fill: "#FFFFFF",
+				opacity: "0.75"
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
+				cx: "41",
+				cy: "15",
+				r: "1.3",
+				fill: "#FFFFFF",
+				opacity: "0.8"
+			})
+		]
+	});
+	if (service === "caawimo") return /* @__PURE__ */ import_jsx_runtime.jsxs("svg", {
+		viewBox: "0 0 80 64",
+		className,
+		fill: "none",
+		"aria-hidden": "true",
+		children: [
+			/* @__PURE__ */ import_jsx_runtime.jsx("path", {
+				d: "M10 16 C10 12.686 12.686 10 16 10 H30 L36 17 H60 C63.314 17 66 19.686 66 23 V31 C61.8 27.6 56.5 26 51 26 C38.3 26 28 36.3 28 49 C28 50.8 28.2 52.5 28.6 54 H16 C12.686 54 10 51.314 10 48 V16 Z",
+				fill: "#FFFFFF"
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
+				cx: "52",
+				cy: "44",
+				r: "14",
+				stroke: "#FFFFFF",
+				strokeWidth: "4.5",
+				fill: "none"
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsx("path", {
+				d: "M52 36 V44 L58 47.5",
+				stroke: "#FFFFFF",
+				strokeWidth: "4",
+				strokeLinecap: "round",
+				strokeLinejoin: "round"
+			})
+		]
+	});
+	return /* @__PURE__ */ import_jsx_runtime.jsxs("svg", {
+		viewBox: "0 0 110 80",
+		className,
+		fill: "none",
+		"aria-hidden": "true",
+		children: [
+			/* @__PURE__ */ import_jsx_runtime.jsx("path", {
+				d: "M56 12 L88 68 L22 68 Z",
+				fill: "#FFD600"
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsx("path", {
+				d: "M54 20 L69 49 L35 49 Z",
+				fill: "#063CA4"
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsx("path", {
+				d: "M12 52 C8 28, 38 6, 74 12 C96 16, 102 36, 86 52 C70 68, 30 74, 12 52 Z",
+				stroke: "#0094FF",
+				strokeWidth: "7",
+				strokeLinecap: "round"
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsx("path", {
+				d: "M28 58 C24 38, 48 18, 76 22 C94 24, 96 42, 82 54",
+				stroke: "#FFD600",
+				strokeWidth: "5",
+				strokeLinecap: "round"
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
+				cx: "48",
+				cy: "44",
+				r: "15",
+				fill: "#FFE000"
+			})
+		]
+	});
+};
+var ServiceBrandBadge = ({ service, size = "md" }) => {
+	const theme = SERVICE_THEMES[service];
+	const boxClass = size === "sm" ? "h-9 w-9 rounded-xl" : size === "xl" ? "h-16 w-16 rounded-2xl" : size === "lg" ? "h-14 w-14 rounded-2xl" : "h-11 w-11 rounded-xl";
+	const iconClass = size === "sm" ? "h-5 w-5" : size === "xl" ? service === "telesom" ? "h-11 w-12" : "h-10 w-10" : size === "lg" ? service === "telesom" ? "h-9 w-10" : "h-8 w-8" : service === "telesom" ? "h-7 w-8" : "h-7 w-7";
+	return /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+		className: `inline-flex shrink-0 items-center justify-center border border-white/25 select-none ${boxClass}`,
+		style: theme.badgeStyle,
+		"aria-hidden": "true",
+		children: /* @__PURE__ */ import_jsx_runtime.jsx(ServiceBrandIcon, {
+			service,
+			className: iconClass
+		})
+	});
+};
+// src/lib/tsp-notification-events.ts
+var listeners = /* @__PURE__ */ new Set();
+function subscribeTspNotifications(listener) {
+	listeners.add(listener);
+	return () => {
+		listeners.delete(listener);
+	};
+}
+function emitTspNotification(title, body, tone = "info") {
+	const payload = {
+		id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+		title,
+		body,
+		tone,
+		timestamp: Date.now()
+	};
+	listeners.forEach((listener) => {
+		try {
+			listener(payload);
+		} catch {}
+	});
+}
+// src/lib/tsp-notifications.ts
+var TspNotificationsNative = registerPlugin("TspNotifications");
+var initialized = false;
+var webAudioCtx = null;
+var cachedNotifyAudio = null;
+var lastSoundPlayedAt = 0;
+function playSynthesizedChime() {
+	if (typeof window === "undefined") return;
+	const AudioCtx = window.AudioContext || window.webkitAudioContext;
+	if (!AudioCtx) return;
+	try {
+		if (!webAudioCtx) webAudioCtx = new AudioCtx();
+		if (webAudioCtx.state === "suspended") webAudioCtx.resume().catch(() => void 0);
+		const now = webAudioCtx.currentTime;
+		[
+			987.77,
+			1318.51,
+			1975.53
+		].forEach((freq, idx) => {
+			if (!webAudioCtx) return;
+			const start = now + idx * .085;
+			const osc = webAudioCtx.createOscillator();
+			const gain = webAudioCtx.createGain();
+			osc.type = "sine";
+			osc.frequency.setValueAtTime(freq, start);
+			gain.gain.setValueAtTime(1e-4, start);
+			gain.gain.exponentialRampToValueAtTime(.11, start + .012);
+			gain.gain.exponentialRampToValueAtTime(1e-4, start + .34);
+			osc.connect(gain);
+			gain.connect(webAudioCtx.destination);
+			osc.start(start);
+			osc.stop(start + .36);
+		});
+	} catch {}
+}
+function playWebNotificationSound() {
+	if (typeof window === "undefined") return;
+	const now = Date.now();
+	if (now - lastSoundPlayedAt < 650) return;
+	lastSoundPlayedAt = now;
+	try {
+		if (!cachedNotifyAudio) {
+			cachedNotifyAudio = new Audio("/sounds/tsp_notify.wav");
+			cachedNotifyAudio.preload = "auto";
+			cachedNotifyAudio.volume = .72;
+		}
+		cachedNotifyAudio.currentTime = 0;
+		cachedNotifyAudio.play().catch(() => {
+			playSynthesizedChime();
+		});
+	} catch {
+		playSynthesizedChime();
+	}
+}
+async function requestMicrophonePermission() {
+	if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android") try {
+		const res = await TspNotificationsNative.requestAudioPermission();
+		return Boolean(res?.granted);
+	} catch {
+		return false;
+	}
+	return true;
+}
+async function initializeTspNotifications() {
+	if (initialized) return;
+	initialized = true;
+	if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") return;
+	try {
+		await TspNotificationsNative.initialize();
+	} catch {}
+}
+async function notifyTspActivity(title, body, tone = "info") {
+	emitTspNotification(title, body, tone);
+	if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android") {
+		try {
+			await initializeTspNotifications();
+			await TspNotificationsNative.notify({
+				title,
+				body,
+				id: Math.floor(Date.now() % 1e6)
+			});
+		} catch {}
+		return;
+	}
+	playWebNotificationSound();
+}
+// src/components/ImageZoomModal.tsx
+var MIN_ZOOM = 1;
+var MAX_ZOOM = 5;
+function clampZoom(z) {
+	return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number(z.toFixed(2))));
+}
+function getTouchDistance(a, b) {
+	return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+}
+var ImageZoomModal = ({ open, src, alt, title, subtitle, onClose }) => {
+	const [zoom, setZoom] = import_react$1.useState(1);
+	const [offset, setOffset] = import_react$1.useState({
+		x: 0,
+		y: 0
+	});
+	const [rotation, setRotation] = import_react$1.useState(0);
+	const [isInteracting, setIsInteracting] = import_react$1.useState(false);
+	const dragStartRef = import_react$1.useRef(null);
+	const pinchStartRef = import_react$1.useRef(null);
+	const lastTapRef = import_react$1.useRef(0);
+	const resetView = import_react$1.useCallback(() => {
+		setZoom(1);
+		setOffset({
+			x: 0,
+			y: 0
+		});
+		setRotation(0);
+	}, []);
+	import_react$1.useEffect(() => {
+		if (!open) {
+			resetView();
+			return;
+		}
+		const prevOverflow = document.body.style.overflow;
+		document.body.style.overflow = "hidden";
+		const onKeyDown = (e) => {
+			if (e.key === "Escape") {
+				e.stopPropagation();
+				onClose();
+			} else if (e.key === "+" || e.key === "=") setZoom((z) => clampZoom(z + .5));
+			else if (e.key === "-") setZoom((z) => {
+				const next = clampZoom(z - .5);
+				if (next <= 1) setOffset({
+					x: 0,
+					y: 0
+				});
+				return next;
+			});
+			else if (e.key === "0") resetView();
+		};
+		window.addEventListener("keydown", onKeyDown, true);
+		return () => {
+			document.body.style.overflow = prevOverflow;
+			window.removeEventListener("keydown", onKeyDown, true);
+		};
+	}, [
+		onClose,
+		open,
+		resetView
+	]);
+	if (!open || !src) return null;
+	const zoomBy = (delta) => {
+		setZoom((prev) => {
+			const next = clampZoom(prev + delta);
+			if (next <= 1) setOffset({
+				x: 0,
+				y: 0
+			});
+			return next;
+		});
+	};
+	const toggleDoubleTapZoom = () => {
+		if (zoom > 1.1) {
+			setZoom(1);
+			setOffset({
+				x: 0,
+				y: 0
+			});
+		} else setZoom(2.5);
+	};
+	const handleWheel = (e) => {
+		e.preventDefault();
+		zoomBy(e.deltaY < 0 ? .35 : -.35);
+	};
+	const handleMouseDown = (e) => {
+		if (zoom <= 1) return;
+		e.preventDefault();
+		setIsInteracting(true);
+		dragStartRef.current = {
+			x: e.clientX,
+			y: e.clientY,
+			origX: offset.x,
+			origY: offset.y
+		};
+	};
+	const handleMouseMove = (e) => {
+		const start = dragStartRef.current;
+		if (!start) return;
+		setOffset({
+			x: start.origX + (e.clientX - start.x),
+			y: start.origY + (e.clientY - start.y)
+		});
+	};
+	const handleMouseUp = () => {
+		dragStartRef.current = null;
+		setIsInteracting(false);
+	};
+	const handleTouchStart = (e) => {
+		if (e.touches.length === 2) {
+			dragStartRef.current = null;
+			setIsInteracting(true);
+			pinchStartRef.current = {
+				dist: getTouchDistance(e.touches[0], e.touches[1]),
+				startZoom: zoom
+			};
+			return;
+		}
+		if (e.touches.length === 1) {
+			const now = Date.now();
+			if (now - lastTapRef.current < 280) {
+				toggleDoubleTapZoom();
+				lastTapRef.current = 0;
+				return;
+			}
+			lastTapRef.current = now;
+			if (zoom > 1) {
+				setIsInteracting(true);
+				dragStartRef.current = {
+					x: e.touches[0].clientX,
+					y: e.touches[0].clientY,
+					origX: offset.x,
+					origY: offset.y
+				};
+			}
+		}
+	};
+	const handleTouchMove = (e) => {
+		if (e.touches.length === 2 && pinchStartRef.current) {
+			const dist = getTouchDistance(e.touches[0], e.touches[1]);
+			if (pinchStartRef.current.dist > 0) {
+				const next = clampZoom(dist / pinchStartRef.current.dist * pinchStartRef.current.startZoom);
+				setZoom(next);
+				if (next <= 1) setOffset({
+					x: 0,
+					y: 0
+				});
+			}
+			return;
+		}
+		if (e.touches.length === 1 && dragStartRef.current) setOffset({
+			x: dragStartRef.current.origX + (e.touches[0].clientX - dragStartRef.current.x),
+			y: dragStartRef.current.origY + (e.touches[0].clientY - dragStartRef.current.y)
+		});
+	};
+	const handleTouchEnd = () => {
+		pinchStartRef.current = null;
+		dragStartRef.current = null;
+		setIsInteracting(false);
+	};
+	const transformStyle = `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${zoom}) rotate(${rotation}deg)`;
+	return /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+		className: "fixed inset-0 z-[120] flex flex-col bg-black/95 text-white select-none",
+		role: "dialog",
+		"aria-modal": "true",
+		"aria-label": title || "Sawirka oo weyn",
+		onClick: (e) => {
+			if (e.target === e.currentTarget) onClose();
+		},
+		children: [
+			/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+				className: "flex items-center justify-between gap-3 border-b border-white/10 bg-black/70 px-4 py-3 backdrop-blur",
+				children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "min-w-0",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+						className: "truncate text-sm font-extrabold",
+						children: title || "Sawirka Lacag-Bixinta"
+					}), subtitle && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+						className: "truncate text-xs text-white/70",
+						children: subtitle
+					})]
+				}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "flex shrink-0 items-center gap-2",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+						className: "rounded-lg bg-white/10 px-2.5 py-1 font-mono text-xs font-bold tabular-nums",
+						children: [Math.round(zoom * 100), "%"]
+					}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+						type: "button",
+						onClick: onClose,
+						"aria-label": "Xidh sawirka weyn",
+						className: "inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-white hover:bg-white/20",
+						children: /* @__PURE__ */ import_jsx_runtime.jsx(X$1, { className: "h-5 w-5" })
+					})]
+				})]
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+				className: `relative flex flex-1 items-center justify-center overflow-hidden touch-none ${zoom > 1 ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in"}`,
+				onWheel: handleWheel,
+				onMouseDown: handleMouseDown,
+				onMouseMove: handleMouseMove,
+				onMouseUp: handleMouseUp,
+				onMouseLeave: handleMouseUp,
+				onTouchStart: handleTouchStart,
+				onTouchMove: handleTouchMove,
+				onTouchEnd: handleTouchEnd,
+				onTouchCancel: handleTouchEnd,
+				onDoubleClick: toggleDoubleTapZoom,
+				children: /* @__PURE__ */ import_jsx_runtime.jsx("img", {
+					src,
+					alt,
+					draggable: false,
+					style: { transform: transformStyle },
+					className: `max-h-[82vh] max-w-[96vw] object-contain will-change-transform ${isInteracting ? "" : "transition-transform duration-150 ease-out"}`
+				})
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+				className: "flex flex-col items-center gap-2 border-t border-white/10 bg-black/75 px-4 py-3 backdrop-blur",
+				children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "flex flex-wrap items-center justify-center gap-2",
+					children: [
+						/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+							type: "button",
+							onClick: () => zoomBy(-.5),
+							disabled: zoom <= MIN_ZOOM,
+							className: "inline-flex h-11 items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 text-xs font-bold hover:bg-white/20 disabled:opacity-40",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx(ZoomOut, { className: "h-4 w-4" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Yaree" })]
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsx("button", {
+							type: "button",
+							onClick: resetView,
+							className: "inline-flex h-11 items-center justify-center rounded-xl border border-white/20 bg-white/10 px-3.5 font-mono text-xs font-bold hover:bg-white/20",
+							children: "100%"
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+							type: "button",
+							onClick: () => zoomBy(.5),
+							disabled: zoom >= MAX_ZOOM,
+							className: "inline-flex h-11 items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 text-xs font-bold hover:bg-white/20 disabled:opacity-40",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx(ZoomIn, { className: "h-4 w-4" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Weynee" })]
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+							type: "button",
+							onClick: () => setRotation((r) => (r + 90) % 360),
+							className: "inline-flex h-11 items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 text-xs font-bold hover:bg-white/20",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx(RotateCw, { className: "h-4 w-4" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Wareeji" })]
+						})
+					]
+				}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+					className: "text-center text-[11px] text-white/65",
+					children: "Laba jeer taabo ama laba farood ku weynee / jiid si aad fariinta si cad u akhrido."
+				})]
+			})
+		]
+	});
+};
+// src/components/SupportChatView.tsx
+var MAX_RECORDING_SECONDS = 55;
+function formatDurationClock(sec) {
+	const safe = Math.max(0, Math.round(sec || 0));
+	const m = Math.floor(safe / 60);
+	const s = safe % 60;
+	return `${m}:${String(s).padStart(2, "0")}`;
+}
+function formatMessageTime(iso) {
+	if (!iso) return "";
+	const d = new Date(iso);
+	if (Number.isNaN(d.getTime())) return "";
+	return d.toLocaleTimeString(void 0, {
+		hour: "2-digit",
+		minute: "2-digit"
+	});
+}
+function pickSupportedAudioMime() {
+	if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") return;
+	return [
+		"audio/webm;codecs=opus",
+		"audio/webm",
+		"audio/mp4",
+		"audio/ogg;codecs=opus",
+		"audio/ogg"
+	].find((c) => MediaRecorder.isTypeSupported(c));
+}
+function blobToDataUrl(blob) {
+	return new Promise((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = () => {
+			if (typeof reader.result === "string") resolve(reader.result);
+			else reject(/* @__PURE__ */ new Error("Codka lama akhriyi karin."));
+		};
+		reader.onerror = () => reject(/* @__PURE__ */ new Error("Codka lama akhriyi karin."));
+		reader.readAsDataURL(blob);
+	});
+}
+var VoiceNoteBubble = ({ message, isOwn, playingId, onTogglePlay }) => {
+	const isPlaying = playingId === message.id;
+	return /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+		type: "button",
+		onClick: () => onTogglePlay(message),
+		className: `flex min-w-[190px] items-center gap-2.5 rounded-xl px-2 py-1 text-left transition ${isOwn ? "bg-white/15 text-white hover:bg-white/20" : "bg-[var(--tsp-surface-subtle)] text-[var(--tsp-text)] hover:opacity-90"}`,
+		children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+			className: `flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${isOwn ? "bg-white text-[#063CA4]" : "bg-[#063CA4] text-white dark:bg-[#12C9F3] dark:text-[#06143D]"}`,
+			children: isPlaying ? /* @__PURE__ */ import_jsx_runtime.jsx(Pause, { className: "h-4 w-4" }) : /* @__PURE__ */ import_jsx_runtime.jsx(Play, { className: "h-4 w-4 translate-x-0.5" })
+		}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+			className: "min-w-0 flex-1",
+			children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+				className: "flex items-center justify-between gap-2 text-xs font-bold",
+				children: [/* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+					className: "inline-flex items-center gap-1",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsx(Volume2, { className: "h-3.5 w-3.5 shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: isPlaying ? "Waa la dhagaysanayaa" : "Fariin Cod ah" })]
+				}), /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+					className: "font-mono text-[11px] tabular-nums opacity-90",
+					children: formatDurationClock(message.audio_duration_sec || 1)
+				})]
+			}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+				className: `mt-1.5 h-1.5 w-full overflow-hidden rounded-full ${isOwn ? "bg-white/30" : "bg-[var(--tsp-border)]"}`,
+				children: /* @__PURE__ */ import_jsx_runtime.jsx("div", { className: `h-full rounded-full transition-all duration-300 ${isPlaying ? isOwn ? "w-full animate-pulse bg-white" : "w-full animate-pulse bg-[#063CA4] dark:bg-[#12C9F3]" : isOwn ? "w-2/5 bg-white/75" : "w-2/5 bg-[#063CA4]/65 dark:bg-[#12C9F3]/75"}` })
+			})]
+		})]
+	});
+};
+var VideoBubble = ({ threadUid, message, isOwn, cachedUrl, onCacheUrl }) => {
+	const [loading, setLoading] = import_react$1.useState(false);
+	const [error, setError] = import_react$1.useState(null);
+	const handleLoadAndPlay = async () => {
+		if (cachedUrl || loading) return;
+		setLoading(true);
+		setError(null);
+		try {
+			const url = await fetchSupportVideoBlobUrl(threadUid, message);
+			onCacheUrl(message.id, url);
+		} catch (err) {
+			setError(err instanceof Error ? err.message : "Muuqaalka lama daari karin.");
+		} finally {
+			setLoading(false);
+		}
+	};
+	if (cachedUrl) return /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+		className: "space-y-1.5",
+		children: [/* @__PURE__ */ import_jsx_runtime.jsx("video", {
+			src: cachedUrl,
+			controls: true,
+			playsInline: true,
+			autoPlay: true,
+			className: "max-h-[300px] w-full min-w-[210px] rounded-xl bg-black object-contain"
+		}), message.text && /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+			className: "whitespace-pre-wrap break-words leading-relaxed",
+			children: message.text
+		})]
+	});
+	return /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+		className: "space-y-1.5",
+		children: [
+			/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+				type: "button",
+				onClick: () => void handleLoadAndPlay(),
+				disabled: loading,
+				className: `group relative flex h-[170px] w-full min-w-[220px] max-w-[280px] flex-col items-center justify-center overflow-hidden rounded-xl border ${isOwn ? "border-white/25 bg-black/35" : "border-[var(--tsp-border)] bg-black/80"}`,
+				children: [
+					message.video_thumbnail ? /* @__PURE__ */ import_jsx_runtime.jsx("img", {
+						src: message.video_thumbnail,
+						alt: "Horudhaca muuqaalka",
+						className: "h-full w-full object-cover opacity-85 transition group-hover:scale-[1.02]"
+					}) : /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "flex flex-col items-center gap-2 text-white/80",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsx(Film, { className: "h-9 w-9" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+							className: "text-xs font-bold",
+							children: "Muuqaal (Video)"
+						})]
+					}),
+					/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+						className: "absolute inset-0 flex items-center justify-center bg-black/25 transition group-hover:bg-black/35",
+						children: /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+							className: "flex h-12 w-12 items-center justify-center rounded-full bg-white/95 text-[#063CA4] shadow-lg",
+							children: loading ? /* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, { className: "h-6 w-6 animate-spin" }) : /* @__PURE__ */ import_jsx_runtime.jsx(Play, { className: "h-6 w-6 translate-x-0.5 fill-current" })
+						})
+					}),
+					/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "absolute right-2 bottom-2 left-2 flex items-center justify-between gap-2 text-[10px] font-bold text-white",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+							className: "rounded-md bg-black/65 px-2 py-0.5 tabular-nums",
+							children: message.video_duration_sec ? formatDurationClock(message.video_duration_sec) : "Video"
+						}), message.video_size_bytes && /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+							className: "rounded-md bg-black/65 px-2 py-0.5 tabular-nums",
+							children: formatBytesCompact(message.video_size_bytes)
+						})]
+					})
+				]
+			}),
+			error && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+				className: `text-[11px] font-semibold ${isOwn ? "text-amber-200" : "text-[#E53935]"}`,
+				children: error
+			}),
+			message.text && /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+				className: "whitespace-pre-wrap break-words leading-relaxed",
+				children: message.text
+			})
+		]
+	});
+};
+var SupportChatView = ({ threadUid, threadUserName, threadUserEmail, currentUserUid, currentUserName, senderRole, emptyTitle = "Weli wax fariin ah lama dirin", emptyBody = "Qor cabashadaada, soo dir sawir ama video, ama ku duub cod makarafoonka hoose." }) => {
+	const [messages, setMessages] = import_react$1.useState([]);
+	const [loading, setLoading] = import_react$1.useState(true);
+	const [chatError, setChatError] = import_react$1.useState(null);
+	const [textInput, setTextInput] = import_react$1.useState("");
+	const [sending, setSending] = import_react$1.useState(false);
+	const [preparingMedia, setPreparingMedia] = import_react$1.useState(null);
+	const [uploadProgress, setUploadProgress] = import_react$1.useState(null);
+	const [pendingMedia, setPendingMedia] = import_react$1.useState(null);
+	const [zoomImage, setZoomImage] = import_react$1.useState(null);
+	const [videoUrls, setVideoUrls] = import_react$1.useState({});
+	const videoUrlsRef = import_react$1.useRef({});
+	const [recording, setRecording] = import_react$1.useState(false);
+	const [recordSeconds, setRecordSeconds] = import_react$1.useState(0);
+	const mediaRecorderRef = import_react$1.useRef(null);
+	const mediaStreamRef = import_react$1.useRef(null);
+	const chunksRef = import_react$1.useRef([]);
+	const recordTimerRef = import_react$1.useRef(null);
+	const recordActionRef = import_react$1.useRef("cancel");
+	const recordStartedAtRef = import_react$1.useRef(0);
+	const [playingId, setPlayingId] = import_react$1.useState(null);
+	const activeAudioRef = import_react$1.useRef(null);
+	const scrollEndRef = import_react$1.useRef(null);
+	const imageInputRef = import_react$1.useRef(null);
+	const videoInputRef = import_react$1.useRef(null);
+	const stopStreamAndRecorder = import_react$1.useCallback(() => {
+		if (recordTimerRef.current !== null) {
+			window.clearInterval(recordTimerRef.current);
+			recordTimerRef.current = null;
+		}
+		if (mediaStreamRef.current) {
+			mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+			mediaStreamRef.current = null;
+		}
+		mediaRecorderRef.current = null;
+		setRecording(false);
+	}, []);
+	import_react$1.useEffect(() => {
+		videoUrlsRef.current = videoUrls;
+	}, [videoUrls]);
+	import_react$1.useEffect(() => {
+		return () => {
+			recordActionRef.current = "cancel";
+			if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") try {
+				mediaRecorderRef.current.stop();
+			} catch {}
+			stopStreamAndRecorder();
+			if (activeAudioRef.current) {
+				activeAudioRef.current.pause();
+				activeAudioRef.current = null;
+			}
+			Object.values(videoUrlsRef.current).forEach((u) => {
+				if (u.startsWith("blob:")) URL.revokeObjectURL(u);
+			});
+		};
+	}, [stopStreamAndRecorder]);
+	import_react$1.useEffect(() => {
+		if (!threadUid) {
+			setMessages([]);
+			setLoading(false);
+			return;
+		}
+		setLoading(true);
+		setChatError(null);
+		const unsub = subscribeSupportMessages(threadUid, (rows) => {
+			setMessages(rows);
+			setLoading(false);
+			markSupportThreadRead(threadUid, senderRole);
+		}, (err) => {
+			setLoading(false);
+			setChatError(formatAuthError(err));
+		});
+		return () => unsub();
+	}, [senderRole, threadUid]);
+	import_react$1.useEffect(() => {
+		scrollEndRef.current?.scrollIntoView({
+			behavior: "smooth",
+			block: "nearest"
+		});
+	}, [messages.length]);
+	const handleCacheVideoUrl = import_react$1.useCallback((msgId, url) => {
+		setVideoUrls((prev) => prev[msgId] ? prev : {
+			...prev,
+			[msgId]: url
+		});
+	}, []);
+	const clearPendingMedia = import_react$1.useCallback(() => {
+		setPendingMedia((prev) => {
+			if (prev && prev.previewUrl.startsWith("blob:")) URL.revokeObjectURL(prev.previewUrl);
+			return null;
+		});
+		setUploadProgress(null);
+	}, []);
+	const handleImagePicked = async (e) => {
+		const file = e.target.files?.[0];
+		e.target.value = "";
+		if (!file) return;
+		setChatError(null);
+		setPreparingMedia("image");
+		try {
+			const compressed = await compressImageForSupport(file);
+			clearPendingMedia();
+			setPendingMedia({
+				kind: "image",
+				imageDataUrl: compressed,
+				previewUrl: compressed,
+				label: file.name || "Sawir"
+			});
+		} catch (err) {
+			setChatError(err instanceof Error ? err.message : "Sawirka lama diyaarin karin.");
+		} finally {
+			setPreparingMedia(null);
+		}
+	};
+	const handleVideoPicked = async (e) => {
+		const file = e.target.files?.[0];
+		e.target.value = "";
+		if (!file) return;
+		setChatError(null);
+		setPreparingMedia("video");
+		try {
+			const prepared = await prepareVideoForSupport(file);
+			clearPendingMedia();
+			const previewUrl = prepared.thumbnailDataUrl || "";
+			setPendingMedia({
+				kind: "video",
+				video: prepared,
+				previewUrl,
+				label: `${file.name || "Muuqaal"} (${formatBytesCompact(prepared.sizeBytes)})`
+			});
+		} catch (err) {
+			setChatError(err instanceof Error ? err.message : "Muuqaalka lama diyaarin karin.");
+		} finally {
+			setPreparingMedia(null);
+		}
+	};
+	const handleTogglePlayAudio = (msg) => {
+		if (!msg.audio_data) return;
+		if (playingId === msg.id && activeAudioRef.current) {
+			activeAudioRef.current.pause();
+			activeAudioRef.current = null;
+			setPlayingId(null);
+			return;
+		}
+		if (activeAudioRef.current) {
+			activeAudioRef.current.pause();
+			activeAudioRef.current = null;
+		}
+		try {
+			const audio = new Audio(msg.audio_data);
+			activeAudioRef.current = audio;
+			setPlayingId(msg.id);
+			audio.onended = () => {
+				if (activeAudioRef.current === audio) activeAudioRef.current = null;
+				setPlayingId((prev) => prev === msg.id ? null : prev);
+			};
+			audio.onerror = () => {
+				if (activeAudioRef.current === audio) activeAudioRef.current = null;
+				setPlayingId((prev) => prev === msg.id ? null : prev);
+				setChatError("Codkan lama daari karin qalabkan.");
+			};
+			audio.play().catch(() => {
+				setPlayingId(null);
+				setChatError("Codkan lama daari karin.");
+			});
+		} catch {
+			setPlayingId(null);
+			setChatError("Codkan lama daari karin.");
+		}
+	};
+	const handleSendSubmit = async (e) => {
+		if (e) e.preventDefault();
+		if (sending || preparingMedia || !threadUid) return;
+		const cleanText = textInput.trim();
+		if (!pendingMedia && !cleanText) return;
+		setChatError(null);
+		setSending(true);
+		try {
+			if (pendingMedia?.kind === "image") {
+				await sendSupportImageMessage({
+					threadUid,
+					threadUserName,
+					threadUserEmail,
+					senderUid: currentUserUid,
+					senderName: currentUserName,
+					senderRole,
+					imageDataUrl: pendingMedia.imageDataUrl,
+					caption: cleanText || void 0
+				});
+				clearPendingMedia();
+				setTextInput("");
+			} else if (pendingMedia?.kind === "video") {
+				setUploadProgress(5);
+				await sendSupportVideoMessage({
+					threadUid,
+					threadUserName,
+					threadUserEmail,
+					senderUid: currentUserUid,
+					senderName: currentUserName,
+					senderRole,
+					video: pendingMedia.video,
+					caption: cleanText || void 0,
+					onProgress: (pct) => setUploadProgress(pct)
+				});
+				clearPendingMedia();
+				setTextInput("");
+			} else {
+				await sendSupportTextMessage({
+					threadUid,
+					threadUserName,
+					threadUserEmail,
+					senderUid: currentUserUid,
+					senderName: currentUserName,
+					senderRole,
+					text: cleanText
+				});
+				setTextInput("");
+			}
+		} catch (err) {
+			setChatError(formatAuthError(err));
+		} finally {
+			setSending(false);
+			setUploadProgress(null);
+		}
+	};
+	const finishRecordingAndSend = import_react$1.useCallback(() => {
+		const rec = mediaRecorderRef.current;
+		if (!rec || rec.state === "inactive") return;
+		recordActionRef.current = "send";
+		try {
+			rec.stop();
+		} catch {
+			stopStreamAndRecorder();
+		}
+	}, [stopStreamAndRecorder]);
+	const cancelRecording = import_react$1.useCallback(() => {
+		const rec = mediaRecorderRef.current;
+		recordActionRef.current = "cancel";
+		if (rec && rec.state !== "inactive") try {
+			rec.stop();
+		} catch {
+			stopStreamAndRecorder();
+		}
+		else stopStreamAndRecorder();
+		setRecordSeconds(0);
+	}, [stopStreamAndRecorder]);
+	const startVoiceRecording = async () => {
+		if (recording || sending || preparingMedia || !threadUid) return;
+		setChatError(null);
+		if (!await requestMicrophonePermission()) {
+			setChatError("Oggolaanshaha makarafoonka waa la diiday. Fadlan ka oggolow settings-ka si aad cod u duubto.");
+			return;
+		}
+		if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+			setChatError("Qalabkan kama duubi karo cod (Microphone lama helin).");
+			return;
+		}
+		try {
+			const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+			const mimeType = pickSupportedAudioMime();
+			const recorder = new MediaRecorder(stream, {
+				...mimeType ? { mimeType } : {},
+				audioBitsPerSecond: 24e3
+			});
+			chunksRef.current = [];
+			mediaStreamRef.current = stream;
+			mediaRecorderRef.current = recorder;
+			recordActionRef.current = "send";
+			recordStartedAtRef.current = Date.now();
+			setRecordSeconds(0);
+			setRecording(true);
+			recorder.ondataavailable = (ev) => {
+				if (ev.data && ev.data.size > 0) chunksRef.current.push(ev.data);
+			};
+			recorder.onstop = () => {
+				const shouldSend = recordActionRef.current === "send";
+				const duration = Math.max(1, Math.round((Date.now() - recordStartedAtRef.current) / 1e3));
+				const chunks = [...chunksRef.current];
+				const finalType = recorder.mimeType || mimeType || "audio/webm";
+				stopStreamAndRecorder();
+				setRecordSeconds(0);
+				if (!shouldSend || chunks.length === 0) return;
+				(async () => {
+					setSending(true);
+					try {
+						await sendSupportAudioMessage({
+							threadUid,
+							threadUserName,
+							threadUserEmail,
+							senderUid: currentUserUid,
+							senderName: currentUserName,
+							senderRole,
+							audioDataUrl: await blobToDataUrl(new Blob(chunks, { type: finalType })),
+							audioDurationSec: duration
+						});
+					} catch (err) {
+						setChatError(formatAuthError(err));
+					} finally {
+						setSending(false);
+					}
+				})();
+			};
+			recorder.start(250);
+			recordTimerRef.current = window.setInterval(() => {
+				const elapsed = Math.floor((Date.now() - recordStartedAtRef.current) / 1e3);
+				setRecordSeconds(elapsed);
+				if (elapsed >= MAX_RECORDING_SECONDS) finishRecordingAndSend();
+			}, 400);
+		} catch (err) {
+			stopStreamAndRecorder();
+			setChatError(err instanceof Error ? err.message : "Makarafoonka lama furi karin. Hubi oggolaanshaha cod-duubista.");
+		}
+	};
+	return /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+		className: "flex flex-col rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] overflow-hidden",
+		children: [
+			/* @__PURE__ */ import_jsx_runtime.jsx("input", {
+				ref: imageInputRef,
+				type: "file",
+				accept: "image/*",
+				className: "hidden",
+				onChange: (e) => void handleImagePicked(e)
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsx("input", {
+				ref: videoInputRef,
+				type: "file",
+				accept: "video/*",
+				className: "hidden",
+				onChange: (e) => void handleVideoPicked(e)
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+				className: "h-[360px] sm:h-[420px] overflow-y-auto p-3.5 sm:p-4 space-y-3",
+				children: [loading ? /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "flex h-full items-center justify-center gap-2 text-xs text-[var(--tsp-text-muted)]",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, { className: "h-4 w-4 animate-spin" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Wada-hadalka waa la soo akhrinayaa..." })]
+				}) : messages.length === 0 ? /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "flex h-full flex-col items-center justify-center text-center px-4",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+						className: "text-sm font-bold text-[var(--tsp-text)]",
+						children: emptyTitle
+					}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+						className: "mt-1 max-w-xs text-xs text-[var(--tsp-text-muted)]",
+						children: emptyBody
+					})]
+				}) : messages.map((msg) => {
+					const isOwn = msg.sender_role === senderRole;
+					const isFromAdmin = msg.sender_role === "admin";
+					return /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+						className: `flex flex-col ${isOwn ? "items-end" : "items-start"}`,
+						children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: `max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm shadow-xs ${isOwn ? "rounded-br-sm bg-[#063CA4] text-white" : "rounded-bl-sm border border-[var(--tsp-border)] bg-[var(--tsp-card)] text-[var(--tsp-text)]"}`,
+							children: [
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: `mb-1 flex items-center gap-1.5 text-[10px] font-bold ${isOwn ? "text-white/80" : "text-[var(--tsp-text-muted)]"}`,
+									children: [isFromAdmin && /* @__PURE__ */ import_jsx_runtime.jsx(ShieldCheck, { className: "h-3 w-3 shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: isFromAdmin ? "TSP Admin" : msg.sender_name })]
+								}),
+								msg.kind === "audio" ? /* @__PURE__ */ import_jsx_runtime.jsx(VoiceNoteBubble, {
+									message: msg,
+									isOwn,
+									playingId,
+									onTogglePlay: handleTogglePlayAudio
+								}) : msg.kind === "image" && msg.image_data ? /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "space-y-1.5",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx("button", {
+										type: "button",
+										onClick: () => setZoomImage({
+											src: msg.image_data || "",
+											subtitle: `${isFromAdmin ? "TSP Admin" : msg.sender_name} · ${formatMessageTime(msg.created_at)}`
+										}),
+										className: "block overflow-hidden rounded-xl focus:outline-none",
+										children: /* @__PURE__ */ import_jsx_runtime.jsx("img", {
+											src: msg.image_data,
+											alt: "Sawirka caawimada",
+											className: "max-h-[260px] w-full max-w-[260px] rounded-xl object-cover hover:opacity-95 transition"
+										})
+									}), msg.text && /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+										className: "whitespace-pre-wrap break-words leading-relaxed",
+										children: msg.text
+									})]
+								}) : msg.kind === "video" ? /* @__PURE__ */ import_jsx_runtime.jsx(VideoBubble, {
+									threadUid,
+									message: msg,
+									isOwn,
+									cachedUrl: videoUrls[msg.id],
+									onCacheUrl: handleCacheVideoUrl
+								}) : /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+									className: "whitespace-pre-wrap break-words leading-relaxed",
+									children: msg.text
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+									className: `mt-1 text-right text-[10px] tabular-nums ${isOwn ? "text-white/75" : "text-[var(--tsp-text-muted)]"}`,
+									children: formatMessageTime(msg.created_at)
+								})
+							]
+						})
+					}, msg.id);
+				}), /* @__PURE__ */ import_jsx_runtime.jsx("div", { ref: scrollEndRef })]
+			}),
+			chatError && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+				className: "mx-3 mb-2 flex items-start gap-2 rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3 py-2 text-xs text-[#E53935]",
+				children: [/* @__PURE__ */ import_jsx_runtime.jsx(CircleAlert, { className: "mt-0.5 h-4 w-4 shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: chatError })]
+			}),
+			(preparingMedia || pendingMedia) && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+				className: "border-t border-[var(--tsp-border)] bg-[var(--tsp-card)] px-3 py-2.5",
+				children: preparingMedia ? /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "flex items-center gap-2 text-xs font-semibold text-[#063CA4] dark:text-[#12C9F3]",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, { className: "h-4 w-4 animate-spin" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: preparingMedia === "image" ? "Sawirka waa la diyaarinayaa..." : "Muuqaalka waa la diyaarinayaa..." })]
+				}) : pendingMedia ? /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "space-y-2",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "flex items-center gap-3",
+						children: [
+							pendingMedia.previewUrl ? /* @__PURE__ */ import_jsx_runtime.jsx("img", {
+								src: pendingMedia.previewUrl,
+								alt: "Horudhac",
+								className: "h-14 w-14 shrink-0 rounded-xl border border-[var(--tsp-border)] object-cover"
+							}) : /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+								className: "flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] text-[#063CA4] dark:text-[#12C9F3]",
+								children: /* @__PURE__ */ import_jsx_runtime.jsx(Film, { className: "h-6 w-6" })
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "min-w-0 flex-1",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+									className: "text-xs font-extrabold text-[var(--tsp-text)]",
+									children: pendingMedia.kind === "image" ? "Sawir diyaar ah" : "Muuqaal (Video) diyaar ah"
+								}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+									className: "truncate text-[11px] text-[var(--tsp-text-muted)]",
+									children: pendingMedia.label
+								})]
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsx("button", {
+								type: "button",
+								disabled: sending,
+								onClick: clearPendingMedia,
+								"aria-label": "Ka saar faylka",
+								className: "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--tsp-border)] text-[#E53935] hover:bg-[#E53935]/10 disabled:opacity-40",
+								children: /* @__PURE__ */ import_jsx_runtime.jsx(X$1, { className: "h-4 w-4" })
+							})
+						]
+					}), uploadProgress !== null && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "space-y-1",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "flex items-center justify-between text-[11px] font-bold text-[#063CA4] dark:text-[#12C9F3]",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Muuqaalka waa la dirayaa..." }), /* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+								className: "tabular-nums",
+								children: [uploadProgress, "%"]
+							})]
+						}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+							className: "h-2 w-full overflow-hidden rounded-full bg-[var(--tsp-surface-subtle)]",
+							children: /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+								className: "h-full rounded-full bg-[#063CA4] dark:bg-[#12C9F3] transition-all duration-200",
+								style: { width: `${uploadProgress}%` }
+							})
+						})]
+					})]
+				}) : null
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+				className: "border-t border-[var(--tsp-border)] bg-[var(--tsp-card)] p-2.5 sm:p-3",
+				children: recording ? /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "flex items-center justify-between gap-2 rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3 py-2",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "flex items-center gap-2 min-w-0",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", { className: "h-2.5 w-2.5 rounded-full bg-[#E53935] animate-ping shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+							className: "text-xs font-extrabold text-[#E53935] tabular-nums",
+							children: [
+								"Cod waa la duubayaa... ",
+								formatDurationClock(recordSeconds),
+								" /",
+								" ",
+								formatDurationClock(MAX_RECORDING_SECONDS)
+							]
+						})]
+					}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "flex items-center gap-1.5 shrink-0",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+							type: "button",
+							onClick: cancelRecording,
+							"aria-label": "Jooji codka",
+							className: "inline-flex h-9 items-center gap-1 rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-2.5 text-xs font-bold text-[var(--tsp-text)] hover:opacity-90",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx(Trash2, { className: "h-3.5 w-3.5 text-[#E53935]" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Tirtir" })]
+						}), /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+							type: "button",
+							onClick: finishRecordingAndSend,
+							className: "inline-flex h-9 items-center gap-1 rounded-lg bg-[#12A150] px-3 text-xs font-bold text-white hover:opacity-95",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx(Send, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Dir Codka" })]
+						})]
+					})]
+				}) : /* @__PURE__ */ import_jsx_runtime.jsxs("form", {
+					onSubmit: (e) => void handleSendSubmit(e),
+					className: "flex items-center gap-1.5 sm:gap-2",
+					children: [
+						/* @__PURE__ */ import_jsx_runtime.jsx("button", {
+							type: "button",
+							disabled: sending || preparingMedia !== null,
+							onClick: () => imageInputRef.current?.click(),
+							"aria-label": "Soo dir sawir",
+							title: "Soo dir sawir",
+							className: "inline-flex h-11 w-10 sm:w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] text-[#063CA4] dark:text-[#12C9F3] hover:bg-[var(--tsp-surface-subtle)] disabled:opacity-50",
+							children: /* @__PURE__ */ import_jsx_runtime.jsx(ImagePlus, { className: "h-5 w-5" })
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsx("button", {
+							type: "button",
+							disabled: sending || preparingMedia !== null,
+							onClick: () => videoInputRef.current?.click(),
+							"aria-label": "Soo dir video",
+							title: "Soo dir video (ugu badnaan 8 MB)",
+							className: "inline-flex h-11 w-10 sm:w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] text-[#063CA4] dark:text-[#12C9F3] hover:bg-[var(--tsp-surface-subtle)] disabled:opacity-50",
+							children: /* @__PURE__ */ import_jsx_runtime.jsx(Video, { className: "h-5 w-5" })
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsx("input", {
+							type: "text",
+							maxLength: pendingMedia ? 500 : 2e3,
+							value: textInput,
+							onChange: (e) => setTextInput(e.target.value),
+							placeholder: pendingMedia ? "Faallo ku dar (ikhtiyaari)..." : "Qor fariin ama cabasho...",
+							disabled: sending,
+							className: "tsp-input flex-1 min-h-[44px] min-w-0 py-2 px-3 text-sm"
+						}),
+						!pendingMedia && /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+							type: "button",
+							disabled: sending || preparingMedia !== null,
+							onClick: () => void startVoiceRecording(),
+							"aria-label": "Duub fariin cod ah",
+							title: "Duub fariin cod ah",
+							className: "inline-flex h-11 w-10 sm:w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] text-[#063CA4] dark:text-[#12C9F3] hover:bg-[var(--tsp-surface-subtle)] disabled:opacity-50",
+							children: /* @__PURE__ */ import_jsx_runtime.jsx(Mic, { className: "h-5 w-5" })
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+							type: "submit",
+							disabled: sending || preparingMedia !== null || !pendingMedia && !textInput.trim(),
+							"aria-label": "Dir fariinta",
+							className: "inline-flex h-11 min-w-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#063CA4] px-3 text-xs font-bold text-white hover:opacity-95 disabled:opacity-45",
+							children: [sending ? /* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, { className: "h-4 w-4 animate-spin" }) : /* @__PURE__ */ import_jsx_runtime.jsx(Send, { className: "h-4 w-4" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+								className: "hidden sm:inline",
+								children: "Dir"
+							})]
+						})
+					]
+				})
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsx(ImageZoomModal, {
+				open: Boolean(zoomImage),
+				src: zoomImage?.src ?? null,
+				alt: "Sawirka caawimada",
+				title: "Sawirka Wada-Hadalka",
+				subtitle: zoomImage?.subtitle,
+				onClose: () => setZoomImage(null)
+			})
+		]
+	});
+};
+// src/components/AdminCaawimoView.tsx
+function formatShortDateTime$1(iso) {
+	if (!iso) return "—";
+	const d = new Date(iso);
+	if (Number.isNaN(d.getTime())) return "—";
+	return d.toLocaleString(void 0, {
+		month: "short",
+		day: "numeric",
+		hour: "2-digit",
+		minute: "2-digit"
+	});
+}
+var AdminCaawimoView = ({ user, onBack }) => {
+	const [threads, setThreads] = import_react$1.useState([]);
+	const [users, setUsers] = import_react$1.useState([]);
+	const [loading, setLoading] = import_react$1.useState(true);
+	const [error, setError] = import_react$1.useState(null);
+	const [selectedUid, setSelectedUid] = import_react$1.useState("");
+	import_react$1.useEffect(() => {
+		const unsubThreads = subscribeAllSupportThreadsForAdmin((rows) => {
+			setThreads(rows);
+			setLoading(false);
+			setError(null);
+			setSelectedUid((prev) => prev || rows[0]?.user_uid || "");
+		}, (err) => {
+			setLoading(false);
+			setError(err.message);
+		});
+		const unsubUsers = subscribeAllUsersForAdmin((rows) => setUsers(rows), () => void 0);
+		return () => {
+			unsubThreads();
+			unsubUsers();
+		};
+	}, []);
+	const regularUsers = import_react$1.useMemo(() => users.filter((u) => u.role !== "admin"), [users]);
+	const selectedThread = import_react$1.useMemo(() => threads.find((t) => t.user_uid === selectedUid) || null, [selectedUid, threads]);
+	const selectedUserFallback = import_react$1.useMemo(() => regularUsers.find((u) => u.uid === selectedUid) || null, [regularUsers, selectedUid]);
+	const theme = SERVICE_THEMES.caawimo;
+	return /* @__PURE__ */ import_jsx_runtime.jsxs("section", {
+		className: `tsp-card p-5 space-y-4 ${theme.cardBorderClass}`,
+		children: [
+			/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+				className: "flex flex-wrap items-center justify-between gap-3",
+				children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "flex items-center gap-3 min-w-0",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsx(ServiceBrandBadge, {
+						service: "caawimo",
+						size: "md"
+					}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "min-w-0",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsx("h1", {
+							className: "text-xl font-extrabold tracking-tight",
+							children: "CAAWIMO — Admin Chat"
+						}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+							className: "text-xs text-[var(--tsp-text-muted)]",
+							children: "Halkan ka arag fariimaha, sawirrada, video-yada, iyo codadka users-ka, toosna ugaga jawaab."
+						})]
+					})]
+				}), /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+					type: "button",
+					onClick: onBack,
+					className: "inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3.5 text-xs font-bold text-[var(--tsp-text)] hover:bg-[var(--tsp-surface-subtle)] active:scale-95 transition whitespace-nowrap",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsx(ArrowLeft, { className: "h-4 w-4" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Ku noqo TSP HUp" })]
+				})]
+			}),
+			regularUsers.length > 0 && /* @__PURE__ */ import_jsx_runtime.jsxs("select", {
+				"aria-label": "Dooro user aad la hadasho",
+				value: selectedUid,
+				onChange: (e) => setSelectedUid(e.target.value),
+				className: "tsp-select max-w-md py-2.5 text-xs",
+				children: [/* @__PURE__ */ import_jsx_runtime.jsx("option", {
+					value: "",
+					children: "-- Dooro User aad la hadasho --"
+				}), regularUsers.map((u) => /* @__PURE__ */ import_jsx_runtime.jsxs("option", {
+					value: u.uid,
+					children: [
+						u.name,
+						" (",
+						u.email,
+						")"
+					]
+				}, u.uid))]
+			}),
+			error && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+				className: "rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3.5 py-2.5 text-xs text-[#E53935]",
+				children: error
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+				className: "grid grid-cols-1 gap-4 md:grid-cols-[240px_1fr]",
+				children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-2 space-y-1.5 max-h-[420px] overflow-y-auto",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-[var(--tsp-text-muted)]",
+						children: [
+							"Wada-hadallada (",
+							threads.length,
+							")"
+						]
+					}), loading ? /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "flex items-center gap-2 px-2 py-4 text-xs text-[var(--tsp-text-muted)]",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, { className: "h-4 w-4 animate-spin" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Waa la soo akhrinayaa..." })]
+					}) : threads.length === 0 ? /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+						className: "px-2 py-4 text-xs text-[var(--tsp-text-muted)]",
+						children: "Weli wax cabasho ah lama soo dirin."
+					}) : threads.map((t) => {
+						const active = selectedUid === t.user_uid;
+						return /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+							type: "button",
+							onClick: () => setSelectedUid(t.user_uid),
+							className: `w-full rounded-xl p-2.5 text-left transition ${active ? "bg-[#063CA4] text-white shadow-xs" : "bg-[var(--tsp-card)] text-[var(--tsp-text)] hover:opacity-90"}`,
+							children: [
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "flex items-center justify-between gap-2",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+										className: "truncate text-xs font-extrabold",
+										children: t.user_name
+									}), t.unread_by_admin && /* @__PURE__ */ import_jsx_runtime.jsx("span", { className: `h-2.5 w-2.5 shrink-0 rounded-full ${active ? "bg-amber-300" : "bg-[#E53935]"}` })]
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+									className: `mt-0.5 truncate text-[11px] ${active ? "text-white/85" : "text-[var(--tsp-text-muted)]"}`,
+									children: t.last_message
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+									className: `mt-1 text-[10px] tabular-nums ${active ? "text-white/70" : "text-[var(--tsp-text-muted)]"}`,
+									children: formatShortDateTime$1(t.updated_at)
+								})
+							]
+						}, t.id);
+					})]
+				}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+					className: "min-w-0 space-y-2",
+					children: selectedUid ? /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3.5 py-2.5 text-xs",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "min-w-0",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+								className: "font-extrabold truncate",
+								children: selectedThread?.user_name || selectedUserFallback?.name || "TSP User"
+							}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+								className: "text-[var(--tsp-text-muted)] truncate",
+								children: selectedThread?.user_email || selectedUserFallback?.email || selectedUid
+							})]
+						}), /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+							className: "rounded-lg bg-[#063CA4]/10 px-2.5 py-1 text-[11px] font-bold text-[#063CA4] dark:bg-[#12C9F3]/15 dark:text-[#12C9F3]",
+							children: "Qoraal, Cod, Sawir & Video"
+						})]
+					}), /* @__PURE__ */ import_jsx_runtime.jsx(SupportChatView, {
+						threadUid: selectedUid,
+						threadUserName: selectedThread?.user_name || selectedUserFallback?.name || "TSP User",
+						threadUserEmail: selectedThread?.user_email || selectedUserFallback?.email || "user@tsp.local",
+						currentUserUid: user.uid,
+						currentUserName: user.displayName || "TSP Admin",
+						senderRole: "admin",
+						emptyTitle: "Wada-hadal cusub la bilow user-kan",
+						emptyBody: "Qor jawaabtaada, soo dir sawir ama video, ama ku duub cod."
+					})] }) : /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+						className: "flex h-[320px] items-center justify-center rounded-2xl border border-dashed border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-6 text-center text-xs text-[var(--tsp-text-muted)]",
+						children: "Dooro wada-hadal dhinaca bidix ka muuqda ama kor ka xulo user si aad ugaga jawaabto."
+					})
+				})]
+			})
+		]
+	});
+};
 // src/lib/ussd-native.ts
 var UssdNative = registerPlugin("Ussd");
 function isAndroidNative() {
@@ -61783,6 +64071,2042 @@ var ErrorBoundary = class extends import_react$1.Component {
 		return this.props.children;
 	}
 };
+// src/components/ForceUpdateModal.tsx
+function isOfflineBundledAndroidApk() {
+	if (!isAndroidNative() || typeof window === "undefined") return false;
+	const host = window.location.hostname.toLowerCase();
+	return host === "localhost" || host === "127.0.0.1" || window.location.protocol === "capacitor:";
+}
+var ForceUpdateModal = ({ open, appliedVersion, latestRelease, onApplyUpdate }) => {
+	const [stage, setStage] = import_react$1.useState("idle");
+	const [progress, setProgress] = import_react$1.useState(0);
+	const [statusText, setStatusText] = import_react$1.useState("");
+	const [errorMsg, setErrorMsg] = import_react$1.useState(null);
+	const [serverVersionFound, setServerVersionFound] = import_react$1.useState(null);
+	const aliveRef = import_react$1.useRef(true);
+	import_react$1.useEffect(() => {
+		aliveRef.current = true;
+		return () => {
+			aliveRef.current = false;
+		};
+	}, []);
+	import_react$1.useEffect(() => {
+		if (open) {
+			setStage("idle");
+			setProgress(0);
+			setStatusText("");
+			setErrorMsg(null);
+			setServerVersionFound(null);
+		}
+	}, [open, latestRelease.version]);
+	import_react$1.useEffect(() => {
+		if (!open || typeof document === "undefined") return;
+		const prevOverflow = document.body.style.overflow;
+		document.body.style.overflow = "hidden";
+		return () => {
+			document.body.style.overflow = prevOverflow;
+		};
+	}, [open]);
+	if (!open) return null;
+	const sleep = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
+	const handleStartUpdate = async () => {
+		if (stage === "updating") return;
+		setErrorMsg(null);
+		setStage("updating");
+		setProgress(5);
+		setStatusText("Waxaa la eegayaa nooca ugu dambeeyey ee system-ka...");
+		try {
+			let currentVal = 5;
+			const stepTo = async (target, delay = 35) => {
+				while (currentVal < target && aliveRef.current) {
+					currentVal = Math.min(target, currentVal + 5);
+					setProgress(currentVal);
+					await sleep(delay);
+				}
+			};
+			const checkUrls = [`/version.json?t=${Date.now()}`, `/api/app-version?t=${Date.now()}`];
+			for (const checkUrl of checkUrls) try {
+				const res = await fetch(checkUrl, { cache: "no-store" });
+				const contentType = res.headers.get("content-type") || "";
+				if (res.ok && contentType.includes("application/json")) {
+					const data = await res.json();
+					if (typeof data.version === "string" && data.version.trim()) {
+						setServerVersionFound(data.version.trim());
+						break;
+					}
+				}
+			} catch {}
+			await stepTo(25, 35);
+			if (!aliveRef.current) return;
+			setStatusText("Waxaa la cusboonaysiinayaa kaydka (cache) app-ka...");
+			if (typeof navigator !== "undefined" && "serviceWorker" in navigator) try {
+				const regs = await navigator.serviceWorker.getRegistrations();
+				await Promise.all(regs.map((reg) => reg.update()));
+				if (!isOfflineBundledAndroidApk()) await Promise.all(regs.map((reg) => reg.unregister()));
+			} catch {}
+			if (typeof window !== "undefined" && "caches" in window) try {
+				const keys = await window.caches.keys();
+				await Promise.all(keys.map((key) => window.caches.delete(key)));
+			} catch {}
+			await stepTo(50, 45);
+			if (!aliveRef.current) return;
+			setStatusText("50% — Waxaa la diyaarinayaa isbeddellada cusub ee app-ka...");
+			await sleep(220);
+			const offlineApk = isOfflineBundledAndroidApk();
+			if (offlineApk && latestRelease.download_url) {
+				await stepTo(100, 30);
+				if (!aliveRef.current) return;
+				setStatusText("100% — APK cusub ayaa diyaar ah (lama tirtirayo app-kaaga).");
+				setStage("done_apk");
+				return;
+			}
+			await stepTo(75, 35);
+			if (!aliveRef.current) return;
+			setStatusText("Waxaa la kaydinayaa update-ka cusub...");
+			await onApplyUpdate(latestRelease.version);
+			await stepTo(100, 30);
+			if (!aliveRef.current) return;
+			setStatusText("100% — Update-ku waa diyaar! App-ka ayaa dib u furmaya...");
+			setStage("done_reload");
+			await sleep(550);
+			if (typeof window !== "undefined" && !offlineApk) window.location.reload();
+		} catch (err) {
+			if (!aliveRef.current) return;
+			setStage("idle");
+			setProgress(0);
+			setErrorMsg(err instanceof Error ? err.message : "Cusboonaysiinta way fashilantay. Hubi internet-ka oo mar kale taabo NOW UPDATE.");
+		}
+	};
+	return /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+		className: "fixed inset-0 z-[120] flex items-center justify-center bg-[#06143D]/90 p-4 backdrop-blur-md",
+		role: "alertdialog",
+		"aria-modal": "true",
+		"aria-labelledby": "force-update-title",
+		"aria-describedby": "force-update-desc",
+		children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+			className: "tsp-card flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden p-5 sm:p-6 shadow-2xl border-2 border-amber-500/50",
+			children: [
+				/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "flex flex-col items-center text-center",
+					children: [
+						/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+							className: "flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-500",
+							children: stage === "done_reload" || stage === "done_apk" ? /* @__PURE__ */ import_jsx_runtime.jsx(CircleCheck, { className: "h-9 w-9 text-[#12A150]" }) : stage === "updating" ? /* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, { className: "h-9 w-9 animate-spin text-[#063CA4] dark:text-[#12C9F3]" }) : /* @__PURE__ */ import_jsx_runtime.jsx(CircleArrowUp, { className: "h-9 w-9" })
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsx("h2", {
+							id: "force-update-title",
+							className: "mt-4 text-xl font-extrabold tracking-tight",
+							children: "Fadlan Update-kan Cusub Qaado"
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsxs("p", {
+							id: "force-update-desc",
+							className: "mt-1 text-xs text-[var(--tsp-text-muted)]",
+							children: [
+								"Si aad u sii isticmaasho app-ka iyo waxyaabaha cusub, taabo badhanka",
+								" ",
+								/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "NOW UPDATE" }),
+								". App-ka lama tirtirayo xogtaaduna way badbaadaysaa."
+							]
+						})
+					]
+				}),
+				/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "mt-4 grid grid-cols-2 gap-2.5 text-center",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3 py-2",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+							className: "text-[11px] text-[var(--tsp-text-muted)]",
+							children: "Noocaaga Hadda"
+						}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+							className: "mt-0.5 font-mono text-base font-extrabold tabular-nums",
+							children: formatVersionBadge(appliedVersion)
+						})]
+					}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+							className: "text-[11px] text-amber-700 dark:text-amber-300",
+							children: "Nooca Cusub"
+						}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+							className: "mt-0.5 font-mono text-base font-extrabold text-amber-600 dark:text-amber-400 tabular-nums",
+							children: formatVersionBadge(latestRelease.version)
+						})]
+					})]
+				}),
+				/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "mt-4 min-h-0 flex-1 overflow-y-auto rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-4 space-y-2",
+					children: [
+						/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+							className: "text-sm font-extrabold text-[var(--tsp-text)]",
+							children: latestRelease.title
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsx("p", {
+							className: "text-xs leading-relaxed text-[var(--tsp-text)] whitespace-pre-wrap break-words",
+							children: latestRelease.notes
+						}),
+						serverVersionFound && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "pt-1 text-[11px] font-semibold text-[#12A150]",
+							children: ["Server Live Version: ", formatVersionBadge(serverVersionFound)]
+						})
+					]
+				}),
+				stage !== "idle" && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "mt-4 space-y-2",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "flex items-center justify-between text-xs font-bold",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+							className: "text-[var(--tsp-text-muted)] truncate pr-2",
+							children: statusText
+						}), /* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+							className: "font-mono text-sm text-[#063CA4] dark:text-[#12C9F3] tabular-nums shrink-0",
+							children: [progress, "%"]
+						})]
+					}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+						className: "h-3.5 w-full overflow-hidden rounded-full bg-[var(--tsp-surface-subtle)] border border-[var(--tsp-border)]",
+						children: /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+							className: `h-full rounded-full transition-all duration-150 ${progress >= 100 ? "bg-[#12A150]" : "bg-gradient-to-r from-[#063CA4] via-[#12C9F3] to-[#12A150]"}`,
+							style: { width: `${Math.max(4, Math.min(100, progress))}%` }
+						})
+					})]
+				}),
+				errorMsg && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+					className: "mt-3 rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3.5 py-2.5 text-xs font-medium text-[#E53935] break-words",
+					children: errorMsg
+				}),
+				/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+					className: "mt-5 space-y-2.5",
+					children: stage === "done_apk" && latestRelease.download_url ? /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ import_jsx_runtime.jsxs("a", {
+						href: latestRelease.download_url,
+						target: "_blank",
+						rel: "noopener noreferrer",
+						className: "flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[#12A150] px-5 text-base font-extrabold uppercase text-white shadow-lg hover:opacity-95",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsx(Download, { className: "h-5 w-5 shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsxs("span", { children: [
+							"Soo Deji APK (",
+							formatVersionBadge(latestRelease.version),
+							")"
+						] })]
+					}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+						className: "text-center text-[11px] text-[var(--tsp-text-muted)]",
+						children: "Marka uu soo dego, dul-ku-rakib app-kaaga (ha tirtirin app-ka hore — xogtaadu way jiraysaa)."
+					})] }) : stage === "done_reload" ? /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+						type: "button",
+						onClick: () => window.location.reload(),
+						className: "flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[#12A150] px-5 text-base font-extrabold uppercase text-white shadow-lg hover:opacity-95",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsx(RefreshCw, { className: "h-5 w-5 shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Fur App-ka Cusub" })]
+					}) : /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+						type: "button",
+						disabled: stage === "updating",
+						onClick: () => void handleStartUpdate(),
+						className: "tsp-btn-primary flex min-h-[54px] w-full items-center justify-center gap-2 px-5 text-base font-extrabold uppercase shadow-lg disabled:opacity-70",
+						children: [stage === "updating" ? /* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, { className: "h-5 w-5 animate-spin shrink-0" }) : /* @__PURE__ */ import_jsx_runtime.jsx(CircleArrowUp, { className: "h-5 w-5 shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: stage === "updating" ? `Waa la cusboonaysiinayaa (${progress}%)...` : "NOW UPDATE" })]
+					})
+				})
+			]
+		})
+	});
+};
+// src/components/HelpChatTab.tsx
+var HelpChatTab = ({ user, onBack }) => {
+	const displayName = user.displayName || user.email?.split("@")[0] || "TSP User";
+	const email = user.email || "user@tsp.local";
+	const theme = SERVICE_THEMES.caawimo;
+	return /* @__PURE__ */ import_jsx_runtime.jsxs("section", {
+		className: `tsp-card p-5 space-y-4 ${theme.cardBorderClass}`,
+		children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+			className: "flex flex-wrap items-start justify-between gap-3",
+			children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+				className: "flex items-start gap-3 min-w-0",
+				children: [/* @__PURE__ */ import_jsx_runtime.jsx(ServiceBrandBadge, {
+					service: "caawimo",
+					size: "md"
+				}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "min-w-0",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsx("h1", {
+						className: "text-xl font-extrabold tracking-tight",
+						children: "Caawimaad & Cabasho"
+					}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+						className: "mt-0.5 text-xs leading-relaxed text-[var(--tsp-text-muted)]",
+						children: "Halkaan toos ugala hadal Maamulka. Waxaad soo diri kartaa qoraal, sawir, video (ilaa 8 MB), ama cod (Microphone)."
+					})]
+				})]
+			}), onBack && /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+				type: "button",
+				onClick: onBack,
+				className: "inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3 text-xs font-bold text-[var(--tsp-text)] hover:bg-[var(--tsp-surface-subtle)] active:scale-95 transition whitespace-nowrap",
+				children: [/* @__PURE__ */ import_jsx_runtime.jsx(ArrowLeft, { className: "h-4 w-4" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Ku noqo" })]
+			})]
+		}), /* @__PURE__ */ import_jsx_runtime.jsx(SupportChatView, {
+			threadUid: user.uid,
+			threadUserName: displayName,
+			threadUserEmail: email,
+			currentUserUid: user.uid,
+			currentUserName: displayName,
+			senderRole: "user",
+			emptyTitle: "La xidhiidh Maamulka TSP",
+			emptyBody: "Soo dir fariin qoraal ah, sawir, video, ama ku duub cod si Maamulku si degdeg ah kaaga caawiyo."
+		})]
+	});
+};
+// node_modules/regenerator-runtime/runtime.js
+var require_runtime = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	/**
+	* Copyright (c) 2014-present, Facebook, Inc.
+	*
+	* This source code is licensed under the MIT license found in the
+	* LICENSE file in the root directory of this source tree.
+	*/
+	var runtime = function(exports) {
+		"use strict";
+		var Op = Object.prototype;
+		var hasOwn = Op.hasOwnProperty;
+		var defineProperty = Object.defineProperty || function(obj, key, desc) {
+			obj[key] = desc.value;
+		};
+		var undefined;
+		var $Symbol = typeof Symbol === "function" ? Symbol : {};
+		var iteratorSymbol = $Symbol.iterator || "@@iterator";
+		var asyncIteratorSymbol = $Symbol.asyncIterator || "@@asyncIterator";
+		var toStringTagSymbol = $Symbol.toStringTag || "@@toStringTag";
+		function define(obj, key, value) {
+			Object.defineProperty(obj, key, {
+				value,
+				enumerable: true,
+				configurable: true,
+				writable: true
+			});
+			return obj[key];
+		}
+		try {
+			define({}, "");
+		} catch (err) {
+			define = function(obj, key, value) {
+				return obj[key] = value;
+			};
+		}
+		function wrap(innerFn, outerFn, self, tryLocsList) {
+			var protoGenerator = outerFn && outerFn.prototype instanceof Generator ? outerFn : Generator;
+			var generator = Object.create(protoGenerator.prototype);
+			defineProperty(generator, "_invoke", { value: makeInvokeMethod(innerFn, self, new Context(tryLocsList || [])) });
+			return generator;
+		}
+		exports.wrap = wrap;
+		function tryCatch(fn, obj, arg) {
+			try {
+				return {
+					type: "normal",
+					arg: fn.call(obj, arg)
+				};
+			} catch (err) {
+				return {
+					type: "throw",
+					arg: err
+				};
+			}
+		}
+		var GenStateSuspendedStart = "suspendedStart";
+		var GenStateSuspendedYield = "suspendedYield";
+		var GenStateExecuting = "executing";
+		var GenStateCompleted = "completed";
+		var ContinueSentinel = {};
+		function Generator() {}
+		function GeneratorFunction() {}
+		function GeneratorFunctionPrototype() {}
+		var IteratorPrototype = {};
+		define(IteratorPrototype, iteratorSymbol, function() {
+			return this;
+		});
+		var getProto = Object.getPrototypeOf;
+		var NativeIteratorPrototype = getProto && getProto(getProto(values([])));
+		if (NativeIteratorPrototype && NativeIteratorPrototype !== Op && hasOwn.call(NativeIteratorPrototype, iteratorSymbol)) IteratorPrototype = NativeIteratorPrototype;
+		var Gp = GeneratorFunctionPrototype.prototype = Generator.prototype = Object.create(IteratorPrototype);
+		GeneratorFunction.prototype = GeneratorFunctionPrototype;
+		defineProperty(Gp, "constructor", {
+			value: GeneratorFunctionPrototype,
+			configurable: true
+		});
+		defineProperty(GeneratorFunctionPrototype, "constructor", {
+			value: GeneratorFunction,
+			configurable: true
+		});
+		GeneratorFunction.displayName = define(GeneratorFunctionPrototype, toStringTagSymbol, "GeneratorFunction");
+		function defineIteratorMethods(prototype) {
+			[
+				"next",
+				"throw",
+				"return"
+			].forEach(function(method) {
+				define(prototype, method, function(arg) {
+					return this._invoke(method, arg);
+				});
+			});
+		}
+		exports.isGeneratorFunction = function(genFun) {
+			var ctor = typeof genFun === "function" && genFun.constructor;
+			return ctor ? ctor === GeneratorFunction || (ctor.displayName || ctor.name) === "GeneratorFunction" : false;
+		};
+		exports.mark = function(genFun) {
+			if (Object.setPrototypeOf) Object.setPrototypeOf(genFun, GeneratorFunctionPrototype);
+			else {
+				genFun.__proto__ = GeneratorFunctionPrototype;
+				define(genFun, toStringTagSymbol, "GeneratorFunction");
+			}
+			genFun.prototype = Object.create(Gp);
+			return genFun;
+		};
+		exports.awrap = function(arg) {
+			return { __await: arg };
+		};
+		function AsyncIterator(generator, PromiseImpl) {
+			function invoke(method, arg, resolve, reject) {
+				var record = tryCatch(generator[method], generator, arg);
+				if (record.type === "throw") reject(record.arg);
+				else {
+					var result = record.arg;
+					var value = result.value;
+					if (value && typeof value === "object" && hasOwn.call(value, "__await")) return PromiseImpl.resolve(value.__await).then(function(value) {
+						invoke("next", value, resolve, reject);
+					}, function(err) {
+						invoke("throw", err, resolve, reject);
+					});
+					return PromiseImpl.resolve(value).then(function(unwrapped) {
+						result.value = unwrapped;
+						resolve(result);
+					}, function(error) {
+						return invoke("throw", error, resolve, reject);
+					});
+				}
+			}
+			var previousPromise;
+			function enqueue(method, arg) {
+				function callInvokeWithMethodAndArg() {
+					return new PromiseImpl(function(resolve, reject) {
+						invoke(method, arg, resolve, reject);
+					});
+				}
+				return previousPromise = previousPromise ? previousPromise.then(callInvokeWithMethodAndArg, callInvokeWithMethodAndArg) : callInvokeWithMethodAndArg();
+			}
+			defineProperty(this, "_invoke", { value: enqueue });
+		}
+		defineIteratorMethods(AsyncIterator.prototype);
+		define(AsyncIterator.prototype, asyncIteratorSymbol, function() {
+			return this;
+		});
+		exports.AsyncIterator = AsyncIterator;
+		exports.async = function(innerFn, outerFn, self, tryLocsList, PromiseImpl) {
+			if (PromiseImpl === void 0) PromiseImpl = Promise;
+			var iter = new AsyncIterator(wrap(innerFn, outerFn, self, tryLocsList), PromiseImpl);
+			return exports.isGeneratorFunction(outerFn) ? iter : iter.next().then(function(result) {
+				return result.done ? result.value : iter.next();
+			});
+		};
+		function makeInvokeMethod(innerFn, self, context) {
+			var state = GenStateSuspendedStart;
+			return function invoke(method, arg) {
+				if (state === GenStateExecuting) throw new Error("Generator is already running");
+				if (state === GenStateCompleted) {
+					if (method === "throw") throw arg;
+					return doneResult();
+				}
+				context.method = method;
+				context.arg = arg;
+				while (true) {
+					var delegate = context.delegate;
+					if (delegate) {
+						var delegateResult = maybeInvokeDelegate(delegate, context);
+						if (delegateResult) {
+							if (delegateResult === ContinueSentinel) continue;
+							return delegateResult;
+						}
+					}
+					if (context.method === "next") context.sent = context._sent = context.arg;
+					else if (context.method === "throw") {
+						if (state === GenStateSuspendedStart) {
+							state = GenStateCompleted;
+							throw context.arg;
+						}
+						context.dispatchException(context.arg);
+					} else if (context.method === "return") context.abrupt("return", context.arg);
+					state = GenStateExecuting;
+					var record = tryCatch(innerFn, self, context);
+					if (record.type === "normal") {
+						state = context.done ? GenStateCompleted : GenStateSuspendedYield;
+						if (record.arg === ContinueSentinel) continue;
+						return {
+							value: record.arg,
+							done: context.done
+						};
+					} else if (record.type === "throw") {
+						state = GenStateCompleted;
+						context.method = "throw";
+						context.arg = record.arg;
+					}
+				}
+			};
+		}
+		function maybeInvokeDelegate(delegate, context) {
+			var methodName = context.method;
+			var method = delegate.iterator[methodName];
+			if (method === undefined) {
+				context.delegate = null;
+				if (methodName === "throw" && delegate.iterator["return"]) {
+					context.method = "return";
+					context.arg = undefined;
+					maybeInvokeDelegate(delegate, context);
+					if (context.method === "throw") return ContinueSentinel;
+				}
+				if (methodName !== "return") {
+					context.method = "throw";
+					context.arg = /* @__PURE__ */ new TypeError("The iterator does not provide a '" + methodName + "' method");
+				}
+				return ContinueSentinel;
+			}
+			var record = tryCatch(method, delegate.iterator, context.arg);
+			if (record.type === "throw") {
+				context.method = "throw";
+				context.arg = record.arg;
+				context.delegate = null;
+				return ContinueSentinel;
+			}
+			var info = record.arg;
+			if (!info) {
+				context.method = "throw";
+				context.arg = /* @__PURE__ */ new TypeError("iterator result is not an object");
+				context.delegate = null;
+				return ContinueSentinel;
+			}
+			if (info.done) {
+				context[delegate.resultName] = info.value;
+				context.next = delegate.nextLoc;
+				if (context.method !== "return") {
+					context.method = "next";
+					context.arg = undefined;
+				}
+			} else return info;
+			context.delegate = null;
+			return ContinueSentinel;
+		}
+		defineIteratorMethods(Gp);
+		define(Gp, toStringTagSymbol, "Generator");
+		define(Gp, iteratorSymbol, function() {
+			return this;
+		});
+		define(Gp, "toString", function() {
+			return "[object Generator]";
+		});
+		function pushTryEntry(locs) {
+			var entry = { tryLoc: locs[0] };
+			if (1 in locs) entry.catchLoc = locs[1];
+			if (2 in locs) {
+				entry.finallyLoc = locs[2];
+				entry.afterLoc = locs[3];
+			}
+			this.tryEntries.push(entry);
+		}
+		function resetTryEntry(entry) {
+			var record = entry.completion || {};
+			record.type = "normal";
+			delete record.arg;
+			entry.completion = record;
+		}
+		function Context(tryLocsList) {
+			this.tryEntries = [{ tryLoc: "root" }];
+			tryLocsList.forEach(pushTryEntry, this);
+			this.reset(true);
+		}
+		exports.keys = function(val) {
+			var object = Object(val);
+			var keys = [];
+			for (var key in object) keys.push(key);
+			keys.reverse();
+			return function next() {
+				while (keys.length) {
+					var key = keys.pop();
+					if (key in object) {
+						next.value = key;
+						next.done = false;
+						return next;
+					}
+				}
+				next.done = true;
+				return next;
+			};
+		};
+		function values(iterable) {
+			if (iterable) {
+				var iteratorMethod = iterable[iteratorSymbol];
+				if (iteratorMethod) return iteratorMethod.call(iterable);
+				if (typeof iterable.next === "function") return iterable;
+				if (!isNaN(iterable.length)) {
+					var i = -1, next = function next() {
+						while (++i < iterable.length) if (hasOwn.call(iterable, i)) {
+							next.value = iterable[i];
+							next.done = false;
+							return next;
+						}
+						next.value = undefined;
+						next.done = true;
+						return next;
+					};
+					return next.next = next;
+				}
+			}
+			return { next: doneResult };
+		}
+		exports.values = values;
+		function doneResult() {
+			return {
+				value: undefined,
+				done: true
+			};
+		}
+		Context.prototype = {
+			constructor: Context,
+			reset: function(skipTempReset) {
+				this.prev = 0;
+				this.next = 0;
+				this.sent = this._sent = undefined;
+				this.done = false;
+				this.delegate = null;
+				this.method = "next";
+				this.arg = undefined;
+				this.tryEntries.forEach(resetTryEntry);
+				if (!skipTempReset) {
+					for (var name in this) if (name.charAt(0) === "t" && hasOwn.call(this, name) && !isNaN(+name.slice(1))) this[name] = undefined;
+				}
+			},
+			stop: function() {
+				this.done = true;
+				var rootRecord = this.tryEntries[0].completion;
+				if (rootRecord.type === "throw") throw rootRecord.arg;
+				return this.rval;
+			},
+			dispatchException: function(exception) {
+				if (this.done) throw exception;
+				var context = this;
+				function handle(loc, caught) {
+					record.type = "throw";
+					record.arg = exception;
+					context.next = loc;
+					if (caught) {
+						context.method = "next";
+						context.arg = undefined;
+					}
+					return !!caught;
+				}
+				for (var i = this.tryEntries.length - 1; i >= 0; --i) {
+					var entry = this.tryEntries[i];
+					var record = entry.completion;
+					if (entry.tryLoc === "root") return handle("end");
+					if (entry.tryLoc <= this.prev) {
+						var hasCatch = hasOwn.call(entry, "catchLoc");
+						var hasFinally = hasOwn.call(entry, "finallyLoc");
+						if (hasCatch && hasFinally) {
+							if (this.prev < entry.catchLoc) return handle(entry.catchLoc, true);
+							else if (this.prev < entry.finallyLoc) return handle(entry.finallyLoc);
+						} else if (hasCatch) {
+							if (this.prev < entry.catchLoc) return handle(entry.catchLoc, true);
+						} else if (hasFinally) {
+							if (this.prev < entry.finallyLoc) return handle(entry.finallyLoc);
+						} else throw new Error("try statement without catch or finally");
+					}
+				}
+			},
+			abrupt: function(type, arg) {
+				for (var i = this.tryEntries.length - 1; i >= 0; --i) {
+					var entry = this.tryEntries[i];
+					if (entry.tryLoc <= this.prev && hasOwn.call(entry, "finallyLoc") && this.prev < entry.finallyLoc) {
+						var finallyEntry = entry;
+						break;
+					}
+				}
+				if (finallyEntry && (type === "break" || type === "continue") && finallyEntry.tryLoc <= arg && arg <= finallyEntry.finallyLoc) finallyEntry = null;
+				var record = finallyEntry ? finallyEntry.completion : {};
+				record.type = type;
+				record.arg = arg;
+				if (finallyEntry) {
+					this.method = "next";
+					this.next = finallyEntry.finallyLoc;
+					return ContinueSentinel;
+				}
+				return this.complete(record);
+			},
+			complete: function(record, afterLoc) {
+				if (record.type === "throw") throw record.arg;
+				if (record.type === "break" || record.type === "continue") this.next = record.arg;
+				else if (record.type === "return") {
+					this.rval = this.arg = record.arg;
+					this.method = "return";
+					this.next = "end";
+				} else if (record.type === "normal" && afterLoc) this.next = afterLoc;
+				return ContinueSentinel;
+			},
+			finish: function(finallyLoc) {
+				for (var i = this.tryEntries.length - 1; i >= 0; --i) {
+					var entry = this.tryEntries[i];
+					if (entry.finallyLoc === finallyLoc) {
+						this.complete(entry.completion, entry.afterLoc);
+						resetTryEntry(entry);
+						return ContinueSentinel;
+					}
+				}
+			},
+			"catch": function(tryLoc) {
+				for (var i = this.tryEntries.length - 1; i >= 0; --i) {
+					var entry = this.tryEntries[i];
+					if (entry.tryLoc === tryLoc) {
+						var record = entry.completion;
+						if (record.type === "throw") {
+							var thrown = record.arg;
+							resetTryEntry(entry);
+						}
+						return thrown;
+					}
+				}
+				throw new Error("illegal catch attempt");
+			},
+			delegateYield: function(iterable, resultName, nextLoc) {
+				this.delegate = {
+					iterator: values(iterable),
+					resultName,
+					nextLoc
+				};
+				if (this.method === "next") this.arg = undefined;
+				return ContinueSentinel;
+			}
+		};
+		return exports;
+	}(typeof module === "object" ? module.exports : {});
+	try {
+		regeneratorRuntime = runtime;
+	} catch (accidentalStrictMode) {
+		if (typeof globalThis === "object") globalThis.regeneratorRuntime = runtime;
+		else Function("r", "regeneratorRuntime = r")(runtime);
+	}
+}));
+// node_modules/tesseract.js/src/utils/getId.js
+var require_getId = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	module.exports = (prefix, cnt) => `${prefix}-${cnt}-${Math.random().toString(16).slice(3, 8)}`;
+}));
+// node_modules/tesseract.js/src/createJob.js
+var require_createJob = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	var getId = require_getId();
+	var jobCounter = 0;
+	module.exports = ({ id: _id, action, payload = {} }) => {
+		let id = _id;
+		if (typeof id === "undefined") {
+			id = getId("Job", jobCounter);
+			jobCounter += 1;
+		}
+		return {
+			id,
+			action,
+			payload
+		};
+	};
+}));
+// node_modules/tesseract.js/src/utils/log.js
+var require_log = /* @__PURE__ */ __commonJSMin(((exports, module, this$2) => {
+	var logging = false;
+	exports.logging = logging;
+	exports.setLogging = (_logging) => {
+		logging = _logging;
+	};
+	exports.log = (...args) => logging ? console.log.apply(this$2, args) : null;
+}));
+// node_modules/tesseract.js/src/createScheduler.js
+var require_createScheduler = /* @__PURE__ */ __commonJSMin(((exports, module, this$1) => {
+	var createJob = require_createJob();
+	var { log } = require_log();
+	var getId = require_getId();
+	var schedulerCounter = 0;
+	module.exports = () => {
+		const id = getId("Scheduler", schedulerCounter);
+		const workers = {};
+		const runningWorkers = {};
+		let jobQueue = [];
+		schedulerCounter += 1;
+		const getQueueLen = () => jobQueue.length;
+		const getNumWorkers = () => Object.keys(workers).length;
+		const dequeue = () => {
+			if (jobQueue.length !== 0) {
+				const wIds = Object.keys(workers);
+				for (let i = 0; i < wIds.length; i += 1) if (typeof runningWorkers[wIds[i]] === "undefined") {
+					jobQueue[0](workers[wIds[i]]);
+					break;
+				}
+			}
+		};
+		const queue = (action, payload) => new Promise((resolve, reject) => {
+			const job = createJob({
+				action,
+				payload
+			});
+			jobQueue.push(async (w) => {
+				jobQueue.shift();
+				runningWorkers[w.id] = job;
+				try {
+					resolve(await w[action].apply(this$1, [...payload, job.id]));
+				} catch (err) {
+					reject(err);
+				} finally {
+					delete runningWorkers[w.id];
+					dequeue();
+				}
+			});
+			log(`[${id}]: Add ${job.id} to JobQueue`);
+			log(`[${id}]: JobQueue length=${jobQueue.length}`);
+			dequeue();
+		});
+		const addWorker = (w) => {
+			workers[w.id] = w;
+			log(`[${id}]: Add ${w.id}`);
+			log(`[${id}]: Number of workers=${getNumWorkers()}`);
+			dequeue();
+			return w.id;
+		};
+		const addJob = async (action, ...payload) => {
+			if (getNumWorkers() === 0) throw Error(`[${id}]: You need to have at least one worker before adding jobs`);
+			return queue(action, payload);
+		};
+		const terminate = async () => {
+			Object.keys(workers).forEach(async (wid) => {
+				await workers[wid].terminate();
+			});
+			jobQueue = [];
+		};
+		return {
+			addWorker,
+			addJob,
+			terminate,
+			getQueueLen,
+			getNumWorkers
+		};
+	};
+}));
+// node_modules/tesseract.js/src/utils/getEnvironment.js
+var require_getEnvironment = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	module.exports = (key) => {
+		const env = {};
+		if (typeof WorkerGlobalScope !== "undefined") env.type = "webworker";
+		else if (typeof document === "object") env.type = "browser";
+		else if (typeof process === "object" && typeof __require === "function") env.type = "node";
+		if (typeof key === "undefined") return env;
+		return env[key];
+	};
+}));
+// node_modules/tesseract.js/src/utils/resolvePaths.js
+var require_resolvePaths = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	var resolveURL = require_getEnvironment()("type") === "browser" ? (s) => new URL(s, window.location.href).href : (s) => s;
+	module.exports = (options) => {
+		const opts = { ...options };
+		[
+			"corePath",
+			"workerPath",
+			"langPath"
+		].forEach((key) => {
+			if (options[key]) opts[key] = resolveURL(opts[key]);
+		});
+		return opts;
+	};
+}));
+// node_modules/tesseract.js/src/constants/OEM.js
+var require_OEM = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	module.exports = {
+		TESSERACT_ONLY: 0,
+		LSTM_ONLY: 1,
+		TESSERACT_LSTM_COMBINED: 2,
+		DEFAULT: 3
+	};
+}));
+// node_modules/tesseract.js/package.json
+var package_exports = /* @__PURE__ */ __exportAll({
+	author: () => "",
+	browser: () => browser$1,
+	bugs: () => bugs,
+	collective: () => collective,
+	contributors: () => contributors,
+	default: () => package_default,
+	dependencies: () => dependencies,
+	description: () => description,
+	devDependencies: () => devDependencies,
+	homepage: () => homepage,
+	jsdelivr: () => jsdelivr,
+	license: () => license,
+	main: () => main,
+	name: () => name,
+	overrides: () => overrides,
+	repository: () => repository,
+	scripts: () => scripts,
+	type: () => type,
+	types: () => types,
+	unpkg: () => unpkg,
+	version: () => version$1
+}), name, version$1, description, main, type, types, unpkg, jsdelivr, scripts, browser$1, contributors, license, devDependencies, dependencies, overrides, repository, bugs, homepage, collective, package_default;
+var init_package = __esmMin((() => {
+	name = "tesseract.js";
+	version$1 = "7.0.0";
+	description = "Pure Javascript Multilingual OCR";
+	main = "src/index.js";
+	type = "commonjs";
+	types = "src/index.d.ts";
+	unpkg = "dist/tesseract.min.js";
+	jsdelivr = "dist/tesseract.min.js";
+	scripts = {
+		"start": "node scripts/server.js",
+		"build": "rimraf dist && webpack --config scripts/webpack.config.prod.js && rollup -c scripts/rollup.esm.mjs",
+		"profile:tesseract": "webpack-bundle-analyzer dist/tesseract-stats.json",
+		"profile:worker": "webpack-bundle-analyzer dist/worker-stats.json",
+		"prepublishOnly": "npm run build",
+		"wait": "rimraf dist && wait-on http://localhost:3000/dist/tesseract.min.js",
+		"test": "npm-run-all -p -r start test:all",
+		"test:all": "npm-run-all wait test:browser test:node:all",
+		"test:browser": "karma start karma.conf.js",
+		"test:node": "nyc mocha --exit --bail --require ./scripts/test-helper.mjs",
+		"test:node:all": "npm run test:node -- ./tests/*.test.mjs",
+		"lint": "eslint src",
+		"lint:fix": "eslint --fix src",
+		"postinstall": "opencollective-postinstall || true"
+	};
+	browser$1 = { "./src/worker/node/index.js": "./src/worker/browser/index.js" };
+	contributors = ["jeromewu"];
+	license = "Apache-2.0";
+	devDependencies = {
+		"@babel/core": "^7.21.4",
+		"@babel/eslint-parser": "^7.21.3",
+		"@babel/preset-env": "^7.21.4",
+		"@rollup/plugin-commonjs": "^24.1.0",
+		"acorn": "^8.8.2",
+		"babel-loader": "^9.1.2",
+		"buffer": "^6.0.3",
+		"cors": "^2.8.5",
+		"eslint": "^7.32.0",
+		"eslint-config-airbnb-base": "^14.2.1",
+		"eslint-plugin-import": "^2.27.5",
+		"expect.js": "^0.3.1",
+		"express": "^4.18.2",
+		"mocha": "^10.2.0",
+		"npm-run-all": "^4.1.5",
+		"karma": "^6.4.2",
+		"karma-chrome-launcher": "^3.2.0",
+		"karma-firefox-launcher": "^2.1.2",
+		"karma-mocha": "^2.0.1",
+		"karma-webpack": "^5.0.0",
+		"nyc": "^15.1.0",
+		"rimraf": "^5.0.0",
+		"rollup": "^3.20.7",
+		"wait-on": "^7.0.1",
+		"webpack": "^5.79.0",
+		"webpack-bundle-analyzer": "^4.8.0",
+		"webpack-cli": "^5.0.1",
+		"webpack-dev-middleware": "^6.0.2",
+		"rollup-plugin-sourcemaps": "^0.6.3"
+	};
+	dependencies = {
+		"bmp-js": "^0.1.0",
+		"idb-keyval": "^6.2.0",
+		"is-url": "^1.2.4",
+		"node-fetch": "^2.6.9",
+		"opencollective-postinstall": "^2.0.3",
+		"regenerator-runtime": "^0.13.3",
+		"tesseract.js-core": "^7.0.0",
+		"wasm-feature-detect": "^1.8.0",
+		"zlibjs": "^0.3.1"
+	};
+	overrides = { "@rollup/pluginutils": "^5.0.2" };
+	repository = {
+		"type": "git",
+		"url": "https://github.com/naptha/tesseract.js.git"
+	};
+	bugs = { "url": "https://github.com/naptha/tesseract.js/issues" };
+	homepage = "https://github.com/naptha/tesseract.js";
+	collective = {
+		"type": "opencollective",
+		"url": "https://opencollective.com/tesseractjs"
+	};
+	package_default = {
+		name,
+		version: version$1,
+		description,
+		main,
+		type,
+		types,
+		unpkg,
+		jsdelivr,
+		scripts,
+		browser: browser$1,
+		author: "",
+		contributors,
+		license,
+		devDependencies,
+		dependencies,
+		overrides,
+		repository,
+		bugs,
+		homepage,
+		collective
+	};
+}));
+// node_modules/tesseract.js/src/constants/defaultOptions.js
+var require_defaultOptions$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	module.exports = {
+		workerBlobURL: true,
+		logger: () => {}
+	};
+}));
+// node_modules/tesseract.js/src/worker/browser/defaultOptions.js
+var require_defaultOptions = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	var version = (init_package(), __toCommonJS(package_exports).default).version;
+	module.exports = {
+		...require_defaultOptions$1(),
+		workerPath: `https://cdn.jsdelivr.net/npm/tesseract.js@v${version}/dist/worker.min.js`
+	};
+}));
+// node_modules/tesseract.js/src/worker/browser/spawnWorker.js
+var require_spawnWorker = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	/**
+	* spawnWorker
+	*
+	* @name spawnWorker
+	* @function create a new Worker in browser
+	* @access public
+	*/
+	module.exports = ({ workerPath, workerBlobURL }) => {
+		let worker;
+		if (Blob && URL && workerBlobURL) {
+			const blob = new Blob([`importScripts("${workerPath}");`], { type: "application/javascript" });
+			worker = new Worker(URL.createObjectURL(blob));
+		} else worker = new Worker(workerPath);
+		return worker;
+	};
+}));
+// node_modules/tesseract.js/src/worker/browser/terminateWorker.js
+var require_terminateWorker = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	/**
+	* terminateWorker
+	*
+	* @name terminateWorker
+	* @function terminate worker
+	* @access public
+	*/
+	module.exports = (worker) => {
+		worker.terminate();
+	};
+}));
+// node_modules/tesseract.js/src/worker/browser/onMessage.js
+var require_onMessage = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	module.exports = (worker, handler) => {
+		worker.onmessage = ({ data }) => {
+			handler(data);
+		};
+	};
+}));
+// node_modules/tesseract.js/src/worker/browser/send.js
+var require_send = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	/**
+	* send
+	*
+	* @name send
+	* @function send packet to worker and create a job
+	* @access public
+	*/
+	module.exports = async (worker, packet) => {
+		worker.postMessage(packet);
+	};
+}));
+// node_modules/tesseract.js/src/worker/browser/loadImage.js
+var require_loadImage = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	/**
+	* readFromBlobOrFile
+	*
+	* @name readFromBlobOrFile
+	* @function
+	* @access private
+	*/
+	var readFromBlobOrFile = (blob) => new Promise((resolve, reject) => {
+		const fileReader = new FileReader();
+		fileReader.onload = () => {
+			resolve(fileReader.result);
+		};
+		fileReader.onerror = ({ target: { error: { code } } }) => {
+			reject(Error(`File could not be read! Code=${code}`));
+		};
+		fileReader.readAsArrayBuffer(blob);
+	});
+	/**
+	* loadImage
+	*
+	* @name loadImage
+	* @function load image from different source
+	* @access private
+	*/
+	var loadImage = async (image) => {
+		let data = image;
+		if (typeof image === "undefined") return "undefined";
+		if (typeof image === "string") {
+			if (/data:image\/([a-zA-Z]*);base64,([^"]*)/.test(image)) data = atob(image.split(",")[1]).split("").map((c) => c.charCodeAt(0));
+			else data = await (await fetch(image)).arrayBuffer();
+		} else if (typeof HTMLElement !== "undefined" && image instanceof HTMLElement) {
+			if (image.tagName === "IMG") data = await loadImage(image.src);
+			if (image.tagName === "VIDEO") data = await loadImage(image.poster);
+			if (image.tagName === "CANVAS") await new Promise((resolve) => {
+				image.toBlob(async (blob) => {
+					data = await readFromBlobOrFile(blob);
+					resolve();
+				});
+			});
+		} else if (typeof OffscreenCanvas !== "undefined" && image instanceof OffscreenCanvas) data = await readFromBlobOrFile(await image.convertToBlob());
+		else if (image instanceof File || image instanceof Blob) data = await readFromBlobOrFile(image);
+		return new Uint8Array(data);
+	};
+	module.exports = loadImage;
+}));
+// node_modules/tesseract.js/src/worker/browser/index.js
+var require_browser = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	module.exports = {
+		defaultOptions: require_defaultOptions(),
+		spawnWorker: require_spawnWorker(),
+		terminateWorker: require_terminateWorker(),
+		onMessage: require_onMessage(),
+		send: require_send(),
+		loadImage: require_loadImage()
+	};
+}));
+// node_modules/tesseract.js/src/createWorker.js
+var require_createWorker = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	var resolvePaths = require_resolvePaths();
+	var createJob = require_createJob();
+	var { log } = require_log();
+	var getId = require_getId();
+	var OEM = require_OEM();
+	var { defaultOptions, spawnWorker, terminateWorker, onMessage, loadImage, send } = require_browser();
+	var workerCounter = 0;
+	module.exports = async (langs = "eng", oem = OEM.LSTM_ONLY, _options = {}, config = {}) => {
+		const id = getId("Worker", workerCounter);
+		const { logger, errorHandler, ...options } = resolvePaths({
+			...defaultOptions,
+			..._options
+		});
+		const promises = {};
+		const currentLangs = typeof langs === "string" ? langs.split("+") : langs;
+		let currentOem = oem;
+		let currentConfig = config;
+		const lstmOnlyCore = [OEM.DEFAULT, OEM.LSTM_ONLY].includes(oem) && !options.legacyCore;
+		let workerResReject;
+		let workerResResolve;
+		const workerRes = new Promise((resolve, reject) => {
+			workerResResolve = resolve;
+			workerResReject = reject;
+		});
+		const workerError = (event) => {
+			workerResReject(event.message);
+		};
+		let worker = spawnWorker(options);
+		worker.onerror = workerError;
+		workerCounter += 1;
+		const startJob = ({ id: jobId, action, payload }) => new Promise((resolve, reject) => {
+			log(`[${id}]: Start ${jobId}, action=${action}`);
+			const promiseId = `${action}-${jobId}`;
+			promises[promiseId] = {
+				resolve,
+				reject
+			};
+			send(worker, {
+				workerId: id,
+				jobId,
+				action,
+				payload
+			});
+		});
+		const load = () => console.warn("`load` is depreciated and should be removed from code (workers now come pre-loaded)");
+		const loadInternal = (jobId) => startJob(createJob({
+			id: jobId,
+			action: "load",
+			payload: { options: {
+				lstmOnly: lstmOnlyCore,
+				corePath: options.corePath,
+				logging: options.logging
+			} }
+		}));
+		const writeText = (path, text, jobId) => startJob(createJob({
+			id: jobId,
+			action: "FS",
+			payload: {
+				method: "writeFile",
+				args: [path, text]
+			}
+		}));
+		const readText = (path, jobId) => startJob(createJob({
+			id: jobId,
+			action: "FS",
+			payload: {
+				method: "readFile",
+				args: [path, { encoding: "utf8" }]
+			}
+		}));
+		const removeFile = (path, jobId) => startJob(createJob({
+			id: jobId,
+			action: "FS",
+			payload: {
+				method: "unlink",
+				args: [path]
+			}
+		}));
+		const FS = (method, args, jobId) => startJob(createJob({
+			id: jobId,
+			action: "FS",
+			payload: {
+				method,
+				args
+			}
+		}));
+		const loadLanguageInternal = (_langs, jobId) => startJob(createJob({
+			id: jobId,
+			action: "loadLanguage",
+			payload: {
+				langs: _langs,
+				options: {
+					langPath: options.langPath,
+					dataPath: options.dataPath,
+					cachePath: options.cachePath,
+					cacheMethod: options.cacheMethod,
+					gzip: options.gzip,
+					lstmOnly: [OEM.DEFAULT, OEM.LSTM_ONLY].includes(currentOem) && !options.legacyLang
+				}
+			}
+		}));
+		const initializeInternal = (_langs, _oem, _config, jobId) => startJob(createJob({
+			id: jobId,
+			action: "initialize",
+			payload: {
+				langs: _langs,
+				oem: _oem,
+				config: _config
+			}
+		}));
+		const reinitialize = (langs = "eng", oem, config, jobId) => {
+			if (lstmOnlyCore && [OEM.TESSERACT_ONLY, OEM.TESSERACT_LSTM_COMBINED].includes(oem)) throw Error("Legacy model requested but code missing.");
+			const _oem = oem || currentOem;
+			currentOem = _oem;
+			const _config = config || currentConfig;
+			currentConfig = _config;
+			const _langs = (typeof langs === "string" ? langs.split("+") : langs).filter((x) => !currentLangs.includes(x));
+			currentLangs.push(..._langs);
+			if (_langs.length > 0) return loadLanguageInternal(_langs, jobId).then(() => initializeInternal(langs, _oem, _config, jobId));
+			return initializeInternal(langs, _oem, _config, jobId);
+		};
+		const setParameters = (params = {}, jobId) => startJob(createJob({
+			id: jobId,
+			action: "setParameters",
+			payload: { params }
+		}));
+		const recognize = async (image, opts = {}, output = { text: true }, jobId) => startJob(createJob({
+			id: jobId,
+			action: "recognize",
+			payload: {
+				image: await loadImage(image),
+				options: opts,
+				output
+			}
+		}));
+		const detect = async (image, jobId) => {
+			if (lstmOnlyCore) throw Error("`worker.detect` requires Legacy model, which was not loaded.");
+			return startJob(createJob({
+				id: jobId,
+				action: "detect",
+				payload: { image: await loadImage(image) }
+			}));
+		};
+		const terminate = async () => {
+			if (worker !== null) {
+				terminateWorker(worker);
+				worker = null;
+			}
+			return Promise.resolve();
+		};
+		onMessage(worker, ({ workerId, jobId, status, action, data }) => {
+			const promiseId = `${action}-${jobId}`;
+			if (status === "resolve") {
+				log(`[${workerId}]: Complete ${jobId}`);
+				promises[promiseId].resolve({
+					jobId,
+					data
+				});
+				delete promises[promiseId];
+			} else if (status === "reject") {
+				promises[promiseId].reject(data);
+				delete promises[promiseId];
+				if (action === "load") workerResReject(data);
+				if (errorHandler) errorHandler(data);
+				else throw Error(data);
+			} else if (status === "progress") logger({
+				...data,
+				userJobId: jobId
+			});
+		});
+		const resolveObj = {
+			id,
+			worker,
+			load,
+			writeText,
+			readText,
+			removeFile,
+			FS,
+			reinitialize,
+			setParameters,
+			recognize,
+			detect,
+			terminate
+		};
+		loadInternal().then(() => loadLanguageInternal(langs)).then(() => initializeInternal(langs, oem, config)).then(() => workerResResolve(resolveObj)).catch(() => {});
+		return workerRes;
+	};
+}));
+// node_modules/tesseract.js/src/Tesseract.js
+var require_Tesseract = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	var createWorker = require_createWorker();
+	var recognize = async (image, langs, options) => {
+		const worker = await createWorker(langs, 1, options);
+		return worker.recognize(image).finally(async () => {
+			await worker.terminate();
+		});
+	};
+	var detect = async (image, options) => {
+		const worker = await createWorker("osd", 0, options);
+		return worker.detect(image).finally(async () => {
+			await worker.terminate();
+		});
+	};
+	module.exports = {
+		recognize,
+		detect
+	};
+}));
+// node_modules/tesseract.js/src/constants/languages.js
+var require_languages = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	/**
+	* @typedef {object} Languages
+	* @property {string} AFR Afrikaans
+	* @property {string} AMH Amharic
+	* @property {string} ARA Arabic
+	* @property {string} ASM Assamese
+	* @property {string} AZE Azerbaijani
+	* @property {string} AZE_CYRL Azerbaijani - Cyrillic
+	* @property {string} BEL Belarusian
+	* @property {string} BEN Bengali
+	* @property {string} BOD Tibetan
+	* @property {string} BOS Bosnian
+	* @property {string} BUL Bulgarian
+	* @property {string} CAT Catalan; Valencian
+	* @property {string} CEB Cebuano
+	* @property {string} CES Czech
+	* @property {string} CHI_SIM Chinese - Simplified
+	* @property {string} CHI_TRA Chinese - Traditional
+	* @property {string} CHR Cherokee
+	* @property {string} CYM Welsh
+	* @property {string} DAN Danish
+	* @property {string} DEU German
+	* @property {string} DZO Dzongkha
+	* @property {string} ELL Greek, Modern (1453-)
+	* @property {string} ENG English
+	* @property {string} ENM English, Middle (1100-1500)
+	* @property {string} EPO Esperanto
+	* @property {string} EST Estonian
+	* @property {string} EUS Basque
+	* @property {string} FAS Persian
+	* @property {string} FIN Finnish
+	* @property {string} FRA French
+	* @property {string} FRK German Fraktur
+	* @property {string} FRM French, Middle (ca. 1400-1600)
+	* @property {string} GLE Irish
+	* @property {string} GLG Galician
+	* @property {string} GRC Greek, Ancient (-1453)
+	* @property {string} GUJ Gujarati
+	* @property {string} HAT Haitian; Haitian Creole
+	* @property {string} HEB Hebrew
+	* @property {string} HIN Hindi
+	* @property {string} HRV Croatian
+	* @property {string} HUN Hungarian
+	* @property {string} IKU Inuktitut
+	* @property {string} IND Indonesian
+	* @property {string} ISL Icelandic
+	* @property {string} ITA Italian
+	* @property {string} ITA_OLD Italian - Old
+	* @property {string} JAV Javanese
+	* @property {string} JPN Japanese
+	* @property {string} KAN Kannada
+	* @property {string} KAT Georgian
+	* @property {string} KAT_OLD Georgian - Old
+	* @property {string} KAZ Kazakh
+	* @property {string} KHM Central Khmer
+	* @property {string} KIR Kirghiz; Kyrgyz
+	* @property {string} KOR Korean
+	* @property {string} KUR Kurdish
+	* @property {string} LAO Lao
+	* @property {string} LAT Latin
+	* @property {string} LAV Latvian
+	* @property {string} LIT Lithuanian
+	* @property {string} MAL Malayalam
+	* @property {string} MAR Marathi
+	* @property {string} MKD Macedonian
+	* @property {string} MLT Maltese
+	* @property {string} MSA Malay
+	* @property {string} MYA Burmese
+	* @property {string} NEP Nepali
+	* @property {string} NLD Dutch; Flemish
+	* @property {string} NOR Norwegian
+	* @property {string} ORI Oriya
+	* @property {string} PAN Panjabi; Punjabi
+	* @property {string} POL Polish
+	* @property {string} POR Portuguese
+	* @property {string} PUS Pushto; Pashto
+	* @property {string} RON Romanian; Moldavian; Moldovan
+	* @property {string} RUS Russian
+	* @property {string} SAN Sanskrit
+	* @property {string} SIN Sinhala; Sinhalese
+	* @property {string} SLK Slovak
+	* @property {string} SLV Slovenian
+	* @property {string} SPA Spanish; Castilian
+	* @property {string} SPA_OLD Spanish; Castilian - Old
+	* @property {string} SQI Albanian
+	* @property {string} SRP Serbian
+	* @property {string} SRP_LATN Serbian - Latin
+	* @property {string} SWA Swahili
+	* @property {string} SWE Swedish
+	* @property {string} SYR Syriac
+	* @property {string} TAM Tamil
+	* @property {string} TEL Telugu
+	* @property {string} TGK Tajik
+	* @property {string} TGL Tagalog
+	* @property {string} THA Thai
+	* @property {string} TIR Tigrinya
+	* @property {string} TUR Turkish
+	* @property {string} UIG Uighur; Uyghur
+	* @property {string} UKR Ukrainian
+	* @property {string} URD Urdu
+	* @property {string} UZB Uzbek
+	* @property {string} UZB_CYRL Uzbek - Cyrillic
+	* @property {string} VIE Vietnamese
+	* @property {string} YID Yiddish
+	*/
+	/**
+	* @type {Languages}
+	*/
+	module.exports = {
+		AFR: "afr",
+		AMH: "amh",
+		ARA: "ara",
+		ASM: "asm",
+		AZE: "aze",
+		AZE_CYRL: "aze_cyrl",
+		BEL: "bel",
+		BEN: "ben",
+		BOD: "bod",
+		BOS: "bos",
+		BUL: "bul",
+		CAT: "cat",
+		CEB: "ceb",
+		CES: "ces",
+		CHI_SIM: "chi_sim",
+		CHI_TRA: "chi_tra",
+		CHR: "chr",
+		CYM: "cym",
+		DAN: "dan",
+		DEU: "deu",
+		DZO: "dzo",
+		ELL: "ell",
+		ENG: "eng",
+		ENM: "enm",
+		EPO: "epo",
+		EST: "est",
+		EUS: "eus",
+		FAS: "fas",
+		FIN: "fin",
+		FRA: "fra",
+		FRK: "frk",
+		FRM: "frm",
+		GLE: "gle",
+		GLG: "glg",
+		GRC: "grc",
+		GUJ: "guj",
+		HAT: "hat",
+		HEB: "heb",
+		HIN: "hin",
+		HRV: "hrv",
+		HUN: "hun",
+		IKU: "iku",
+		IND: "ind",
+		ISL: "isl",
+		ITA: "ita",
+		ITA_OLD: "ita_old",
+		JAV: "jav",
+		JPN: "jpn",
+		KAN: "kan",
+		KAT: "kat",
+		KAT_OLD: "kat_old",
+		KAZ: "kaz",
+		KHM: "khm",
+		KIR: "kir",
+		KOR: "kor",
+		KUR: "kur",
+		LAO: "lao",
+		LAT: "lat",
+		LAV: "lav",
+		LIT: "lit",
+		MAL: "mal",
+		MAR: "mar",
+		MKD: "mkd",
+		MLT: "mlt",
+		MSA: "msa",
+		MYA: "mya",
+		NEP: "nep",
+		NLD: "nld",
+		NOR: "nor",
+		ORI: "ori",
+		PAN: "pan",
+		POL: "pol",
+		POR: "por",
+		PUS: "pus",
+		RON: "ron",
+		RUS: "rus",
+		SAN: "san",
+		SIN: "sin",
+		SLK: "slk",
+		SLV: "slv",
+		SPA: "spa",
+		SPA_OLD: "spa_old",
+		SQI: "sqi",
+		SRP: "srp",
+		SRP_LATN: "srp_latn",
+		SWA: "swa",
+		SWE: "swe",
+		SYR: "syr",
+		TAM: "tam",
+		TEL: "tel",
+		TGK: "tgk",
+		TGL: "tgl",
+		THA: "tha",
+		TIR: "tir",
+		TUR: "tur",
+		UIG: "uig",
+		UKR: "ukr",
+		URD: "urd",
+		UZB: "uzb",
+		UZB_CYRL: "uzb_cyrl",
+		VIE: "vie",
+		YID: "yid"
+	};
+}));
+// node_modules/tesseract.js/src/constants/PSM.js
+var require_PSM = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	module.exports = {
+		OSD_ONLY: "0",
+		AUTO_OSD: "1",
+		AUTO_ONLY: "2",
+		AUTO: "3",
+		SINGLE_COLUMN: "4",
+		SINGLE_BLOCK_VERT_TEXT: "5",
+		SINGLE_BLOCK: "6",
+		SINGLE_LINE: "7",
+		SINGLE_WORD: "8",
+		CIRCLE_WORD: "9",
+		SINGLE_CHAR: "10",
+		SPARSE_TEXT: "11",
+		SPARSE_TEXT_OSD: "12",
+		RAW_LINE: "13"
+	};
+}));
+// src/lib/ussd-sms-result.ts
+var import_src = (/* @__PURE__ */ __commonJSMin(((exports, module) => {
+	/**
+	*
+	* Entry point for tesseract.js, should be the entry when bundling.
+	*
+	* @fileoverview entry point for tesseract.js
+	* @author Kevin Kwok <antimatter15@gmail.com>
+	* @author Guillermo Webster <gui@mit.edu>
+	* @author Jerome Wu <jeromewus@gmail.com>
+	*/
+	require_runtime();
+	var createScheduler = require_createScheduler();
+	var createWorker = require_createWorker();
+	var Tesseract = require_Tesseract();
+	var languages = require_languages();
+	var OEM = require_OEM();
+	var PSM = require_PSM();
+	var { setLogging } = require_log();
+	module.exports = {
+		languages,
+		OEM,
+		PSM,
+		createScheduler,
+		createWorker,
+		setLogging,
+		...Tesseract
+	};
+})))();
+var FAIL_PATTERN_SOURCE = "\\b(fashil|fashilmay|khalad|khaldan|kuguma\\s*filna|kugu\\s*filna|ma\\s*filna|lama\\s*dirin|laguma\\s*dirin|ma\\s*suurtogalin|waa\\s*la\\s*joojiyay|failed|fail|insufficient|invalid|declined|unsuccessful|error|not\\s+enough|wrong\\s+pin)\\b";
+var OK_PATTERN_SOURCE = "\\b(guul|guulaystay|guuleystay|u\\s+dirtay|waad\\s+dirtay|waa\\s+la\\s+diray|la\\s+diray|ku\\s+shubtay|wareejisay|wareejisey|baxday|successful|success|completed|transferred|sent)\\b";
+var REGISTRATION_OK_PATTERN_SOURCE = "ku\\s+shubtay[\\s\\S]*bank\\s*account[\\s\\S]*cabdifa+ta+x\\s+axmed\\s+cisma+n[\\s\\S]*511[0-9x*]{2,8}";
+var failRegex = new RegExp(FAIL_PATTERN_SOURCE, "i");
+var okRegex = new RegExp(OK_PATTERN_SOURCE, "i");
+function classifyExchangeSmsReply(rawBody) {
+	const trimmed = rawBody.trim().slice(0, 500);
+	if (failRegex.test(trimmed)) return {
+		status: "failed",
+		title: "Sarrifku waa fashilmay",
+		body: trimmed,
+		tone: "error"
+	};
+	if (okRegex.test(trimmed)) return {
+		status: "success",
+		title: "Sarrifku waa guulaystay",
+		body: trimmed,
+		tone: "success"
+	};
+	return {
+		status: "unknown",
+		title: "Fariinta Sarrifka",
+		body: trimmed,
+		tone: "info"
+	};
+}
+/**
+* Strictly validates ZAAD/telecom deposit confirmation SMS against the dynamic fee:
+* "[-[--ZAAD SHILLING--]-] Tixraac: ..., waxaad SLSH5000 ku shubtay Bank account:
+* CABDIFAATAX AXMED CISMAAN XASAN(511XXX45), hadhaagaagu waa ..."
+* Reference (Tixraac), time, and remaining balance can change;
+* recipient name (Cabdifaatax Axmed Cismaan), 511... phone, and expectedAmount are strictly required.
+*/
+function smsMatchesExpectedAmount(rawBody, expectedAmount) {
+	const normalizedFee = Math.max(1, Math.round(expectedAmount));
+	const noCommas = rawBody.replace(/,/g, "");
+	return new RegExp(`(?:slsh\\s*|\\b)${normalizedFee}(?:\\.00)?\\b`, "i").test(noCommas);
+}
+function classifyRegistrationPaymentSms(rawBody, expectedAmount = 4e3) {
+	const trimmed = rawBody.trim().slice(0, 600);
+	if (!trimmed) return {
+		status: "unrelated",
+		title: "Fariin Madhan",
+		body: "",
+		tone: "info"
+	};
+	const looksLikeFinancialSms = /tixraac|zaad|edahab|slsh|shilling|hadhaag|haraag|bank\s*account|ku\s+shubtay|pin|binka|511[0-9x*]{2,8}/i.test(trimmed);
+	if (failRegex.test(trimmed)) {
+		if (!looksLikeFinancialSms) return {
+			status: "unrelated",
+			title: "Fariin Kale",
+			body: trimmed,
+			tone: "info"
+		};
+		return {
+			status: "failed",
+			title: "Lacag-bixintu ma fulin",
+			body: trimmed,
+			tone: "error"
+		};
+	}
+	const hasKuShubtay = /ku\s+shubtay/i.test(trimmed);
+	const hasBankAccount = /bank\s*account/i.test(trimmed);
+	const hasCabdifaataxName = /cabdifa+ta+x\s+axmed\s+cisma+n(?:\s+xas+an)?/i.test(trimmed);
+	const has511Phone = /\b511[0-9x*]{2,8}\b/i.test(trimmed);
+	const hasExpectedAmount = smsMatchesExpectedAmount(trimmed, expectedAmount);
+	if (hasKuShubtay && hasBankAccount && hasCabdifaataxName && has511Phone && hasExpectedAmount) return {
+		status: "success",
+		title: "Lacag-bixinta waa la xaqiijiyey",
+		body: trimmed,
+		txRef: trimmed.match(/tixraac\s*[:\-]?\s*([A-Za-z0-9-]{4,40})/i)?.[1],
+		tone: "success"
+	};
+	if (looksLikeFinancialSms) return {
+		status: "wrong_transfer",
+		title: "Fariintu ma waafaqsana shuruudda",
+		body: trimmed,
+		tone: "warning"
+	};
+	return {
+		status: "unrelated",
+		title: "Fariin Kale",
+		body: trimmed,
+		tone: "info"
+	};
+}
+// src/lib/payment-screenshot-ocr.ts
+var MAX_SCAN_DURATION_MS = 9e3;
+var WORKER_INIT_ATTEMPT_TIMEOUT_MS = 3500;
+var API_SCAN_TIMEOUT_MS = 2e3;
+var apiScanAvailable = null;
+function getLocalOcrBaseUrl$1() {
+	if (typeof window === "undefined" || !window.location?.origin) return "/ocr";
+	return `${window.location.origin.replace(/\/$/, "")}/ocr`;
+}
+function isStaticOrNativeHost() {
+	if (typeof window === "undefined") return true;
+	const { protocol, hostname, port } = window.location;
+	if (protocol === "capacitor:") return true;
+	if (hostname === "localhost" && port === "") return true;
+	if (hostname.endsWith(".pages.dev")) return true;
+	return false;
+}
+function toErrorMessage(err) {
+	if (err instanceof Error && err.message) return err.message;
+	if (typeof err === "string" && err.trim()) return err.trim();
+	if (err && typeof err === "object" && "message" in err && typeof err.message === "string") return err.message;
+	return "Unknown OCR error";
+}
+function withTimeout(promise, timeoutMs, timeoutCode, onTimeout) {
+	if (timeoutMs <= 0) {
+		onTimeout?.();
+		return Promise.reject(new Error(timeoutCode));
+	}
+	return new Promise((resolve, reject) => {
+		const timer = window.setTimeout(() => {
+			try {
+				onTimeout?.();
+			} catch {}
+			reject(new Error(timeoutCode));
+		}, timeoutMs);
+		promise.then((val) => {
+			window.clearTimeout(timer);
+			resolve(val);
+		}, (err) => {
+			window.clearTimeout(timer);
+			reject(err);
+		});
+	});
+}
+async function createConfiguredWorker(options, timeoutMs) {
+	let createdWorker = null;
+	let timedOut = false;
+	return withTimeout((async () => {
+		const worker = await (0, import_src.createWorker)("eng", 1, options);
+		if (timedOut) {
+			await worker.terminate().catch(() => {});
+			throw new Error("OCR_INIT_TIMEOUT");
+		}
+		createdWorker = worker;
+		await worker.setParameters({ tessedit_pageseg_mode: import_src.PSM.AUTO });
+		if (timedOut) {
+			await worker.terminate().catch(() => {});
+			throw new Error("OCR_INIT_TIMEOUT");
+		}
+		return worker;
+	})(), timeoutMs, "OCR_INIT_TIMEOUT", () => {
+		timedOut = true;
+		if (createdWorker) createdWorker.terminate().catch(() => {});
+	});
+}
+var smsOcrWorkerPromise = null;
+var smsOcrWorkerInstance = null;
+function resetSmsOcrWorker() {
+	const existing = smsOcrWorkerInstance;
+	smsOcrWorkerInstance = null;
+	smsOcrWorkerPromise = null;
+	if (existing) existing.terminate().catch(() => {});
+}
+async function getSmsOcrWorker(deadlineMs) {
+	if (!smsOcrWorkerPromise) smsOcrWorkerPromise = (async () => {
+		const ocrBase = getLocalOcrBaseUrl$1();
+		const attempts = [
+			{
+				label: "local-blob",
+				opts: {
+					workerPath: `${ocrBase}/worker.min.js`,
+					corePath: ocrBase,
+					langPath: ocrBase,
+					workerBlobURL: true
+				}
+			},
+			{
+				label: "local-direct",
+				opts: {
+					workerPath: `${ocrBase}/worker.min.js`,
+					corePath: ocrBase,
+					langPath: ocrBase,
+					workerBlobURL: false
+				}
+			},
+			{
+				label: "cdn-fallback",
+				opts: {}
+			}
+		];
+		let lastErr = null;
+		for (const attempt of attempts) {
+			const remaining = deadlineMs ? deadlineMs - Date.now() : WORKER_INIT_ATTEMPT_TIMEOUT_MS;
+			if (remaining < 900) {
+				lastErr = /* @__PURE__ */ new Error("OCR_TIMEOUT");
+				break;
+			}
+			const perAttemptTimeout = Math.min(WORKER_INIT_ATTEMPT_TIMEOUT_MS, remaining);
+			try {
+				const worker = await createConfiguredWorker(attempt.opts, perAttemptTimeout);
+				smsOcrWorkerInstance = worker;
+				return worker;
+			} catch (err) {
+				lastErr = err;
+				console.warn(`[TSP OCR] Worker init failed (${attempt.label}):`, toErrorMessage(err));
+			}
+		}
+		const msg = toErrorMessage(lastErr);
+		throw new Error(msg === "OCR_TIMEOUT" ? "OCR_TIMEOUT" : `OCR_INIT_FAILED: ${msg}`);
+	})().catch((err) => {
+		smsOcrWorkerPromise = null;
+		smsOcrWorkerInstance = null;
+		throw err;
+	});
+	if (!deadlineMs) return smsOcrWorkerPromise;
+	const remaining = deadlineMs - Date.now();
+	return withTimeout(smsOcrWorkerPromise, remaining, "OCR_TIMEOUT", () => {
+		resetSmsOcrWorker();
+	});
+}
+/**
+* Silently pre-warms the local OCR engine in the background while the user is
+* typing their name / sending payment so screenshot verification completes quickly.
+*/
+function warmupPaymentOcrWorker() {
+	if (typeof window === "undefined" || smsOcrWorkerPromise) return;
+	getSmsOcrWorker(Date.now() + 25e3).catch(() => {});
+}
+function renderScaledCanvas(img, maxWidth) {
+	const srcW = Math.max(1, img.naturalWidth);
+	const srcH = Math.max(1, img.naturalHeight);
+	const scale = srcW > maxWidth ? maxWidth / srcW : 1;
+	const targetW = Math.max(1, Math.round(srcW * scale));
+	const targetH = Math.max(1, Math.round(srcH * scale));
+	const canvas = document.createElement("canvas");
+	canvas.width = targetW;
+	canvas.height = targetH;
+	const ctx = canvas.getContext("2d");
+	if (ctx) {
+		ctx.fillStyle = "#FFFFFF";
+		ctx.fillRect(0, 0, targetW, targetH);
+		ctx.drawImage(img, 0, 0, targetW, targetH);
+	}
+	return canvas;
+}
+function encodeCanvasWithinLimit(sourceCanvas, maxChars = 325e3) {
+	let workingCanvas = sourceCanvas;
+	const qualities = [
+		.76,
+		.64,
+		.52,
+		.4
+	];
+	for (let pass = 0; pass < 3; pass += 1) {
+		for (const q of qualities) {
+			const candidate = workingCanvas.toDataURL("image/jpeg", q);
+			if (candidate.length <= maxChars) return candidate;
+		}
+		const nextW = Math.max(360, Math.round(workingCanvas.width * .72));
+		const nextH = Math.max(360, Math.round(workingCanvas.height * .72));
+		const shrunk = document.createElement("canvas");
+		shrunk.width = nextW;
+		shrunk.height = nextH;
+		const ctx = shrunk.getContext("2d");
+		if (ctx) ctx.drawImage(workingCanvas, 0, 0, nextW, nextH);
+		workingCanvas = shrunk;
+	}
+	return workingCanvas.toDataURL("image/jpeg", .35).slice(0, maxChars);
+}
+/**
+* Loads the user-selected screenshot file and returns:
+* - high-res OCR canvas/dataUrl (for sharp multi-SMS extraction)
+* - compressed JPEG dataUrl (<= 325 KB chars) safe for Firestore Admin proof storage
+*/
+async function prepareScreenshotForScanAndProof(file) {
+	const objectUrl = URL.createObjectURL(file);
+	try {
+		const img = new Image();
+		await new Promise((resolve, reject) => {
+			img.onload = () => resolve();
+			img.onerror = () => reject(/* @__PURE__ */ new Error("Sawirka lama furi karin."));
+			img.src = objectUrl;
+		});
+		const ocrCanvas = renderScaledCanvas(img, 960);
+		return {
+			ocrDataUrl: ocrCanvas.toDataURL("image/jpeg", .85),
+			ocrCanvas,
+			proofDataUrl: encodeCanvasWithinLimit(renderScaledCanvas(img, 860), 325e3)
+		};
+	} finally {
+		URL.revokeObjectURL(objectUrl);
+	}
+}
+/**
+* Builds candidate SMS blocks out of noisy multi-message OCR text so an
+* unrelated failed SMS elsewhere in the screenshot never blocks a valid
+* transfer confirmation SMS below or above it.
+*/
+function splitOcrTextIntoSmsCandidates(rawText) {
+	const seen = /* @__PURE__ */ new Set();
+	const out = [];
+	const pushCandidate = (text) => {
+		const cleaned = text.replace(/\s+/g, " ").trim().slice(0, 600);
+		if (cleaned.length < 20 || seen.has(cleaned)) return;
+		seen.add(cleaned);
+		out.push(cleaned);
+	};
+	for (const para of rawText.split(/\n\s*\n+/)) pushCandidate(para);
+	const markerSplit = rawText.split(/(?=(?:\[-\[|\bzaad\b|\bedahab\b|\btixraac\s*[:\-]))/i);
+	for (const seg of markerSplit) pushCandidate(seg);
+	const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+	for (let start = 0; start < lines.length; start += 1) for (let len = 1; len <= 7 && start + len <= lines.length; len += 1) pushCandidate(lines.slice(start, start + len).join(" "));
+	return out;
+}
+function cropBottomRegionCanvas(source, bottomFraction) {
+	const cropH = Math.max(1, Math.round(source.height * bottomFraction));
+	const startY = Math.max(0, source.height - cropH);
+	const canvas = document.createElement("canvas");
+	canvas.width = source.width;
+	canvas.height = cropH;
+	const ctx = canvas.getContext("2d");
+	if (!ctx) return source;
+	ctx.drawImage(source, 0, startY, source.width, cropH, 0, 0, source.width, cropH);
+	return canvas;
+}
+function buildHighContrastCanvas(source, invert) {
+	const canvas = document.createElement("canvas");
+	canvas.width = source.width;
+	canvas.height = source.height;
+	const ctx = canvas.getContext("2d");
+	if (!ctx) return source;
+	ctx.drawImage(source, 0, 0);
+	const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+	const data = imgData.data;
+	for (let i = 0; i < data.length; i += 4) {
+		const lum = .299 * data[i] + .587 * data[i + 1] + .114 * data[i + 2];
+		const adjusted = invert ? 255 - lum : lum;
+		const boosted = adjusted > 160 ? 255 : adjusted < 90 ? 0 : adjusted;
+		data[i] = boosted;
+		data[i + 1] = boosted;
+		data[i + 2] = boosted;
+	}
+	ctx.putImageData(imgData, 0, 0);
+	return canvas;
+}
+function scorePaymentSmsCandidate(body, hasTxRef) {
+	let score = 0;
+	if (hasTxRef) score += 20;
+	if (/^(?:<|\[|[-–—]{1,}|zaad|edahab|tixraac|waxaad)/i.test(body)) score += 15;
+	if (/slsh\s*[0-9,.]+\s+ku\s+shubtay/i.test(body)) score += 25;
+	if (/cabdifa+ta+x\s+axmed\s+cisma+n(?:\s+xas+an)?\s*\(\s*511[0-9x*]{2,8}\s*\)/i.test(body)) score += 25;
+	if (/hadhaagaagu|haraagaagu/i.test(body)) score += 5;
+	return score;
+}
+function pickBestPaymentSmsCandidate(candidates, expectedFee) {
+	let best = null;
+	for (const candidate of candidates) {
+		const classified = classifyRegistrationPaymentSms(candidate, expectedFee);
+		if (classified.status === "success") {
+			const score = scorePaymentSmsCandidate(classified.body, Boolean(classified.txRef));
+			if (!best || score > best.score || score === best.score && classified.body.length < best.length) best = {
+				score,
+				length: classified.body.length,
+				smsBody: classified.body,
+				txRef: classified.txRef
+			};
+		}
+	}
+	if (!best) return null;
+	return {
+		matched: true,
+		smsBody: best.smsBody,
+		txRef: best.txRef
+	};
+}
+async function tryApiScreenshotScan(imageDataUrl, expectedFee, deadlineMs) {
+	if (apiScanAvailable === false || isStaticOrNativeHost()) return null;
+	const remaining = deadlineMs - Date.now();
+	const timeoutMs = Math.min(API_SCAN_TIMEOUT_MS, remaining);
+	if (timeoutMs < 400) return null;
+	const controller = new AbortController();
+	const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
+	try {
+		const res = await fetch("/api/scan-payment-screenshot", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({
+				imageDataUrl,
+				expectedFee
+			}),
+			signal: controller.signal
+		});
+		const contentType = res.headers.get("content-type") || "";
+		if (!res.ok || !contentType.includes("application/json")) {
+			apiScanAvailable = false;
+			return null;
+		}
+		apiScanAvailable = true;
+		const data = await res.json();
+		const messages = Array.isArray(data.messages) ? data.messages.filter((m) => typeof m === "string" && m.trim().length > 0) : [];
+		return {
+			messages,
+			rawText: typeof data.rawText === "string" ? data.rawText : messages.join("\n\n")
+		};
+	} catch {
+		return null;
+	} finally {
+		window.clearTimeout(timeoutId);
+	}
+}
+/**
+* Automatically scans an uploaded screenshot (with 1 or many SMS bubbles or
+* dark-mode bottom USSD confirmation popups) and extracts the matching ZAAD SLSH
+* registration transfer confirmation within a strict <= 9s hard deadline.
+*/
+async function scanPaymentScreenshot(prepared, expectedFee) {
+	const deadlineMs = Date.now() + MAX_SCAN_DURATION_MS;
+	const apiRes = await tryApiScreenshotScan(prepared.ocrDataUrl, expectedFee, deadlineMs);
+	if (apiRes) {
+		const match = pickBestPaymentSmsCandidate([...apiRes.messages, ...splitOcrTextIntoSmsCandidates(apiRes.rawText)], expectedFee);
+		if (match) return match;
+	}
+	const worker = await getSmsOcrWorker(deadlineMs);
+	const bottomCrop = cropBottomRegionCanvas(prepared.ocrCanvas, .48);
+	const passes = [
+		{
+			label: "bottom-orig",
+			canvas: bottomCrop,
+			minMs: 500
+		},
+		{
+			label: "bottom-inv",
+			canvas: buildHighContrastCanvas(bottomCrop, true),
+			minMs: 500
+		},
+		{
+			label: "full-orig",
+			canvas: prepared.ocrCanvas,
+			minMs: 900
+		},
+		{
+			label: "full-inv",
+			canvas: buildHighContrastCanvas(prepared.ocrCanvas, true),
+			minMs: 1200
+		}
+	];
+	let combinedText = apiRes?.rawText || "";
+	for (const pass of passes) {
+		const remaining = deadlineMs - Date.now();
+		if (remaining < pass.minMs) break;
+		try {
+			const { data } = await withTimeout(worker.recognize(pass.canvas), remaining, "OCR_TIMEOUT", () => resetSmsOcrWorker());
+			const text = data.text || "";
+			if (text) {
+				combinedText = combinedText ? `${combinedText}\n\n${text}` : text;
+				const match = pickBestPaymentSmsCandidate(splitOcrTextIntoSmsCandidates(text), expectedFee);
+				if (match) return match;
+			}
+		} catch (err) {
+			if (err instanceof Error && err.message === "OCR_TIMEOUT") throw err;
+			console.warn(`[TSP OCR] Pass failed (${pass.label}):`, toErrorMessage(err));
+		}
+	}
+	return {
+		matched: false,
+		rawText: combinedText.trim()
+	};
+}
 // src/lib/sms-native.ts
 var SmsReaderNative = registerPlugin("SmsReader");
 function isSmsSupportedPlatform() {
@@ -61865,53 +66189,76 @@ async function requestReadSmsWithGuard(timeoutMs = 15e3) {
 		return false;
 	}
 }
-// src/lib/tsp-notification-events.ts
-var listeners = /* @__PURE__ */ new Set();
-function subscribeTspNotifications(listener) {
-	listeners.add(listener);
-	return () => {
-		listeners.delete(listener);
-	};
-}
-function emitTspNotification(title, body, tone = "info") {
-	const payload = {
-		id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-		title,
-		body,
-		tone,
-		timestamp: Date.now()
-	};
-	listeners.forEach((listener) => {
-		try {
-			listener(payload);
-		} catch {}
-	});
-}
 // src/lib/tsp-offline.ts
 var CACHE_PREFIX = "tsp_fb_cache_v1_";
 var GLOBAL_CACHE_PREFIX = "tsp_fb_global_v1_";
 var QUEUE_PREFIX = "tsp_fb_queue_v1_";
 var CACHE_META_PREFIX = "tsp_fb_meta_v1_";
 var GLOBAL_COLLECTION_MAP = {
-	money_changers: "global_money_changers",
-	exchange_amounts: "global_exchange_amounts",
-	currencies: "global_currencies",
-	send_money_amounts: "global_send_money_amounts"
+	telesom: {
+		money_changers: "global_money_changers",
+		exchange_amounts: "global_exchange_amounts",
+		currencies: "global_currencies",
+		send_money_amounts: "global_send_money_amounts"
+	},
+	somtel: {
+		money_changers: "somtel_global_money_changers",
+		exchange_amounts: "somtel_global_exchange_amounts",
+		currencies: "somtel_global_currencies",
+		send_money_amounts: "somtel_global_send_money_amounts"
+	},
+	soltelco: {
+		money_changers: "soltelco_global_money_changers",
+		exchange_amounts: "soltelco_global_exchange_amounts",
+		currencies: "soltelco_global_currencies",
+		send_money_amounts: "soltelco_global_send_money_amounts"
+	}
 };
+var PERSONAL_COLLECTION_MAP = {
+	telesom: {
+		money_changers: "money_changers",
+		exchange_amounts: "exchange_amounts",
+		currencies: "currencies",
+		send_money_amounts: "send_money_amounts"
+	},
+	somtel: {
+		money_changers: "somtel_money_changers",
+		exchange_amounts: "somtel_exchange_amounts",
+		currencies: "somtel_currencies",
+		send_money_amounts: "somtel_send_money_amounts"
+	},
+	soltelco: {
+		money_changers: "soltelco_money_changers",
+		exchange_amounts: "soltelco_exchange_amounts",
+		currencies: "soltelco_currencies",
+		send_money_amounts: "soltelco_send_money_amounts"
+	}
+};
+function getPersonalCollection(table, service = "telesom") {
+	return PERSONAL_COLLECTION_MAP[service][table];
+}
+function getGlobalCollection(table, service = "telesom") {
+	return GLOBAL_COLLECTION_MAP[service][table];
+}
+function getServicePrefix(service = "telesom") {
+	if (service === "somtel") return "somtel_";
+	if (service === "soltelco") return "soltelco_";
+	return "";
+}
 function resolveUserScope(userId) {
 	return (userId ?? auth.currentUser?.uid ?? "").trim().replace(/[^a-zA-Z0-9_-]/g, "_") || "anon";
 }
-function getCacheKey(table, userId) {
-	return `${CACHE_PREFIX}${resolveUserScope(userId)}_${table}`;
+function getCacheKey(table, userId, service = "telesom") {
+	return `${CACHE_PREFIX}${getServicePrefix(service)}${resolveUserScope(userId)}_${table}`;
 }
-function getGlobalCacheKey(table) {
-	return `${GLOBAL_CACHE_PREFIX}${table}`;
+function getGlobalCacheKey(table, service = "telesom") {
+	return `${GLOBAL_CACHE_PREFIX}${getServicePrefix(service)}${table}`;
 }
-function getQueueKey(userId) {
-	return `${QUEUE_PREFIX}${resolveUserScope(userId)}`;
+function getQueueKey(userId, service = "telesom") {
+	return `${QUEUE_PREFIX}${getServicePrefix(service)}${resolveUserScope(userId)}`;
 }
-function getCacheMetaKey(userId) {
-	return `${CACHE_META_PREFIX}${resolveUserScope(userId)}`;
+function getCacheMetaKey(userId, service = "telesom") {
+	return `${CACHE_META_PREFIX}${getServicePrefix(service)}${resolveUserScope(userId)}`;
 }
 function makeDocId(prefix) {
 	if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return `${prefix}_${crypto.randomUUID().replace(/-/g, "")}`;
@@ -61923,9 +66270,9 @@ function toIsoTimestamp(value) {
 	if (value && typeof value.toDate === "function") return value.toDate().toISOString();
 	return (/* @__PURE__ */ new Date()).toISOString();
 }
-function readCache(table, userId) {
+function readCache(table, userId, service = "telesom") {
 	try {
-		const raw = localStorage.getItem(getCacheKey(table, userId));
+		const raw = localStorage.getItem(getCacheKey(table, userId, service));
 		if (!raw) return [];
 		const parsed = JSON.parse(raw);
 		return Array.isArray(parsed) ? parsed : [];
@@ -61933,17 +66280,17 @@ function readCache(table, userId) {
 		return [];
 	}
 }
-function writeCache(table, rows, userId) {
+function writeCache(table, rows, userId, service = "telesom") {
 	try {
-		localStorage.setItem(getCacheKey(table, userId), JSON.stringify(rows));
-		const meta = readCacheMeta(userId);
+		localStorage.setItem(getCacheKey(table, userId, service), JSON.stringify(rows));
+		const meta = readCacheMeta(userId, service);
 		meta[table] = Date.now();
-		localStorage.setItem(getCacheMetaKey(userId), JSON.stringify(meta));
+		localStorage.setItem(getCacheMetaKey(userId, service), JSON.stringify(meta));
 	} catch {}
 }
-function readGlobalCache(table) {
+function readGlobalCache(table, service = "telesom") {
 	try {
-		const raw = localStorage.getItem(getGlobalCacheKey(table));
+		const raw = localStorage.getItem(getGlobalCacheKey(table, service));
 		if (!raw) return [];
 		const parsed = JSON.parse(raw);
 		return Array.isArray(parsed) ? parsed : [];
@@ -61951,25 +66298,25 @@ function readGlobalCache(table) {
 		return [];
 	}
 }
-function writeGlobalCache(table, rows) {
+function writeGlobalCache(table, rows, service = "telesom") {
 	try {
-		localStorage.setItem(getGlobalCacheKey(table), JSON.stringify(rows));
+		localStorage.setItem(getGlobalCacheKey(table, service), JSON.stringify(rows));
 	} catch {}
 }
-function readCacheMeta(userId) {
+function readCacheMeta(userId, service = "telesom") {
 	try {
-		const raw = localStorage.getItem(getCacheMetaKey(userId));
+		const raw = localStorage.getItem(getCacheMetaKey(userId, service));
 		return raw ? JSON.parse(raw) : {};
 	} catch {
 		return {};
 	}
 }
-function hasDownloadedTable(table, userId) {
-	return typeof readCacheMeta(userId)[table] === "number";
+function hasDownloadedTable(table, userId, service = "telesom") {
+	return typeof readCacheMeta(userId, service)[table] === "number";
 }
-function readPendingQueue(userId) {
+function readPendingQueue(userId, service = "telesom") {
 	try {
-		const raw = localStorage.getItem(getQueueKey(userId));
+		const raw = localStorage.getItem(getQueueKey(userId, service));
 		if (!raw) return [];
 		const parsed = JSON.parse(raw);
 		return Array.isArray(parsed) ? parsed : [];
@@ -61977,13 +66324,13 @@ function readPendingQueue(userId) {
 		return [];
 	}
 }
-function writePendingQueue(ops, userId) {
+function writePendingQueue(ops, userId, service = "telesom") {
 	try {
-		localStorage.setItem(getQueueKey(userId), JSON.stringify(ops));
+		localStorage.setItem(getQueueKey(userId, service), JSON.stringify(ops));
 	} catch {}
 }
-function applyPending(table, baseRows, userId) {
-	const ops = readPendingQueue(userId).filter((op) => op.table === table);
+function applyPending(table, baseRows, userId, service = "telesom") {
+	const ops = readPendingQueue(userId, service).filter((op) => op.table === table);
 	let next = [...baseRows];
 	for (const op of ops) if (op.kind === "insert" && op.row) {
 		if (!next.some((item) => item.id === op.rowId)) next.push(op.row);
@@ -62075,72 +66422,74 @@ function sanitizeGlobalPayload(table, payload, adminUid) {
 		created_by: adminUid
 	};
 }
-async function fetchTable(table, userId) {
+async function fetchTable(table, userId, service = "telesom") {
 	const uid = (userId ?? auth.currentUser?.uid ?? "").trim();
 	if (!uid) return {
 		rows: [],
 		source: "cache",
 		hasDownloadedBefore: false
 	};
-	const cachedBefore = hasDownloadedTable(table, uid);
+	const colName = getPersonalCollection(table, service);
+	const cachedBefore = hasDownloadedTable(table, uid, service);
 	if (typeof navigator !== "undefined" && !navigator.onLine) return {
-		rows: sortByCreatedAt(applyPending(table, readCache(table, uid), uid)),
+		rows: sortByCreatedAt(applyPending(table, readCache(table, uid, service), uid, service)),
 		source: "cache",
 		hasDownloadedBefore: cachedBefore,
 		errorMessage: cachedBefore ? "Internet-ku waa maqan yahay — waxaa la muujinayaa xogtii hore u kaydsanayd." : "Internet-ku waa maqan yahay, welina xog lama soo dejin."
 	};
 	try {
-		const serverRows = sortByCreatedAt((await getDocs(query(collection(db, table), where("user_id", "==", uid), limit(250)))).docs.map((d) => mapDocToRow(table, d.id, d.data(), "personal")));
-		writeCache(table, serverRows, uid);
+		const serverRows = sortByCreatedAt((await getDocs(query(collection(db, colName), where("user_id", "==", uid), limit(250)))).docs.map((d) => mapDocToRow(table, d.id, d.data(), "personal")));
+		writeCache(table, serverRows, uid, service);
 		return {
-			rows: sortByCreatedAt(applyPending(table, serverRows, uid)),
+			rows: sortByCreatedAt(applyPending(table, serverRows, uid, service)),
 			source: "server",
 			hasDownloadedBefore: true
 		};
 	} catch (error) {
-		if (isPermissionDeniedError(error)) handleFirestoreError(error, OperationType.LIST, table);
+		if (isPermissionDeniedError(error)) handleFirestoreError(error, OperationType.LIST, colName);
 		return {
-			rows: sortByCreatedAt(applyPending(table, readCache(table, uid), uid)),
+			rows: sortByCreatedAt(applyPending(table, readCache(table, uid, service), uid, service)),
 			source: "cache",
 			hasDownloadedBefore: cachedBefore,
 			errorMessage: isNetworkOrOfflineError(error) ? cachedBefore ? "Internet-ka lama gaari karo — xogtii hore ayaa la muujinayaa." : "Internet-ka lama gaari karo, welina xog lama soo dejin." : "Khalad ayaa ka dhacay akhrinta xogta."
 		};
 	}
 }
-function subscribeTable(table, userId, onData) {
-	return onSnapshot(query(collection(db, table), where("user_id", "==", userId), limit(250)), (snap) => {
+function subscribeTable(table, userId, onData, service = "telesom") {
+	const colName = getPersonalCollection(table, service);
+	return onSnapshot(query(collection(db, colName), where("user_id", "==", userId), limit(250)), (snap) => {
 		const serverRows = sortByCreatedAt(snap.docs.map((d) => mapDocToRow(table, d.id, d.data(), "personal")));
-		writeCache(table, serverRows, userId);
+		writeCache(table, serverRows, userId, service);
 		onData({
-			rows: sortByCreatedAt(applyPending(table, serverRows, userId)),
+			rows: sortByCreatedAt(applyPending(table, serverRows, userId, service)),
 			source: "server",
 			hasDownloadedBefore: true
 		});
 	}, (error) => {
 		if (isPermissionDeniedError(error)) try {
-			handleFirestoreError(error, OperationType.LIST, table);
+			handleFirestoreError(error, OperationType.LIST, colName);
 		} catch (err) {
 			console.error(err);
 		}
 	});
 }
-async function fetchGlobalTable(table) {
-	const globalCol = GLOBAL_COLLECTION_MAP[table];
-	if (typeof navigator !== "undefined" && !navigator.onLine) return sortByCreatedAt(readGlobalCache(table));
+async function fetchGlobalTable(table, service = "telesom") {
+	const globalCol = getGlobalCollection(table, service);
+	if (typeof navigator !== "undefined" && !navigator.onLine) return sortByCreatedAt(readGlobalCache(table, service));
 	try {
 		const rows = sortByCreatedAt((await getDocs(query(collection(db, globalCol), where("published_by_admin", "==", true), limit(250)))).docs.map((d) => mapDocToRow(table, d.id, d.data(), "global")));
-		writeGlobalCache(table, rows);
+		writeGlobalCache(table, rows, service);
 		return rows;
 	} catch (error) {
 		if (isPermissionDeniedError(error)) handleFirestoreError(error, OperationType.LIST, globalCol);
-		return sortByCreatedAt(readGlobalCache(table));
+		return sortByCreatedAt(readGlobalCache(table, service));
 	}
 }
-function subscribeGlobalTable(table, onData) {
-	const globalCol = GLOBAL_COLLECTION_MAP[table];
+function subscribeGlobalTable(table, onData, service = "telesom") {
+	const globalCol = getGlobalCollection(table, service);
 	return onSnapshot(query(collection(db, globalCol), where("published_by_admin", "==", true), limit(250)), (snap) => {
 		const rows = sortByCreatedAt(snap.docs.map((d) => mapDocToRow(table, d.id, d.data(), "global")));
-		writeGlobalCache(table, rows);
+		writeGlobalCache(table, rows, service);
 		onData(rows);
 	}, (error) => {
 		if (isPermissionDeniedError(error)) try {
@@ -62150,12 +66499,12 @@ function subscribeGlobalTable(table, onData) {
 		}
 	});
 }
-async function insertGlobalRow(table, payload, adminUid) {
+async function insertGlobalRow(table, payload, adminUid, service = "telesom") {
 	const uid = (adminUid ?? auth.currentUser?.uid ?? "").trim();
 	if (!uid) throw new Error("Fadlan ku gal akoonka Admin-ka.");
-	const globalCol = GLOBAL_COLLECTION_MAP[table];
+	const globalCol = getGlobalCollection(table, service);
 	const clean = sanitizeGlobalPayload(table, payload, uid);
-	const rowId = makeDocId(`g_${table.slice(0, 3)}`);
+	const rowId = makeDocId(service === "somtel" ? `sg_${table.slice(0, 3)}` : service === "soltelco" ? `slg_${table.slice(0, 3)}` : `g_${table.slice(0, 3)}`);
 	try {
 		await setDoc(Ye(db, globalCol, rowId), {
 			...clean,
@@ -62167,10 +66516,10 @@ async function insertGlobalRow(table, payload, adminUid) {
 		throw error;
 	}
 }
-async function updateGlobalRow(table, rowId, payload, adminUid) {
+async function updateGlobalRow(table, rowId, payload, adminUid, service = "telesom") {
 	const uid = (adminUid ?? auth.currentUser?.uid ?? "").trim();
 	if (!uid) throw new Error("Fadlan ku gal akoonka Admin-ka.");
-	const globalCol = GLOBAL_COLLECTION_MAP[table];
+	const globalCol = getGlobalCollection(table, service);
 	const { user_id: _ignored, ...editableFields } = sanitizePersonalPayload(table, payload, uid);
 	try {
 		await updateDoc(Ye(db, globalCol, rowId), editableFields);
@@ -62179,7 +66528,7 @@ async function updateGlobalRow(table, rowId, payload, adminUid) {
 		throw error;
 	}
 }
-async function batchInsertGlobalChangers(items, adminUid) {
+async function batchInsertGlobalChangers(items, adminUid, service = "telesom") {
 	const uid = (adminUid ?? auth.currentUser?.uid ?? "").trim();
 	if (!uid) throw new Error("Fadlan ku gal akoonka Admin-ka.");
 	const sanitized = [];
@@ -62192,6 +66541,8 @@ async function batchInsertGlobalChangers(items, adminUid) {
 		});
 	}
 	if (sanitized.length === 0) throw new Error("Ma jiro sarrifle sax ah oo la kaydin karo.");
+	const globalCol = getGlobalCollection("money_changers", service);
+	const idPrefix = service === "somtel" ? "sg_xls" : service === "soltelco" ? "slg_xls" : "g_xls";
 	const CHUNK_SIZE = 400;
 	let inserted = 0;
 	try {
@@ -62199,8 +66550,8 @@ async function batchInsertGlobalChangers(items, adminUid) {
 			const chunk = sanitized.slice(i, i + CHUNK_SIZE);
 			const batch = writeBatch(db);
 			for (const item of chunk) {
-				const rowId = makeDocId("g_xls");
-				batch.set(Ye(db, "global_money_changers", rowId), {
+				const rowId = makeDocId(idPrefix);
+				batch.set(Ye(db, globalCol, rowId), {
 					changer_id: item.changer_id,
 					name: item.name,
 					published_by_admin: true,
@@ -62213,12 +66564,12 @@ async function batchInsertGlobalChangers(items, adminUid) {
 		}
 		return { inserted };
 	} catch (error) {
-		if (isPermissionDeniedError(error)) handleFirestoreError(error, OperationType.CREATE, "global_money_changers");
+		if (isPermissionDeniedError(error)) handleFirestoreError(error, OperationType.CREATE, globalCol);
 		throw error;
 	}
 }
-async function deleteGlobalRow(table, rowId) {
-	const globalCol = GLOBAL_COLLECTION_MAP[table];
+async function deleteGlobalRow(table, rowId, service = "telesom") {
+	const globalCol = getGlobalCollection(table, service);
 	try {
 		await deleteDoc(Ye(db, globalCol, rowId));
 	} catch (error) {
@@ -62239,40 +66590,45 @@ function mergeCatalogRows(globalRows, personalRows) {
 	}
 	return combined;
 }
-function enqueueOp(op, userId) {
-	const queue = readPendingQueue(userId);
-	queue.push(op);
-	writePendingQueue(queue, userId);
+function enqueueOp(op, userId, service = "telesom") {
+	const queue = readPendingQueue(userId, service);
+	queue.push({
+		...op,
+		service
+	});
+	writePendingQueue(queue, userId, service);
 }
-async function executeInsertOnServer(table, rowId, payload, uid) {
+async function executeInsertOnServer(table, rowId, payload, uid, service = "telesom") {
+	const colName = getPersonalCollection(table, service);
 	const clean = sanitizePersonalPayload(table, payload, uid);
 	try {
-		await setDoc(Ye(db, table, rowId), {
+		await setDoc(Ye(db, colName, rowId), {
 			...clean,
 			created_at: serverTimestamp()
 		});
 	} catch (error) {
-		if (isPermissionDeniedError(error)) handleFirestoreError(error, OperationType.CREATE, `${table}/${rowId}`);
+		if (isPermissionDeniedError(error)) handleFirestoreError(error, OperationType.CREATE, `${colName}/${rowId}`);
 		throw error;
 	}
 }
-async function executeDeleteOnServer(table, rowId) {
+async function executeDeleteOnServer(table, rowId, service = "telesom") {
+	const colName = getPersonalCollection(table, service);
 	try {
-		await deleteDoc(Ye(db, table, rowId));
+		await deleteDoc(Ye(db, colName, rowId));
 	} catch (error) {
-		if (isPermissionDeniedError(error)) handleFirestoreError(error, OperationType.DELETE, `${table}/${rowId}`);
+		if (isPermissionDeniedError(error)) handleFirestoreError(error, OperationType.DELETE, `${colName}/${rowId}`);
 		throw error;
 	}
 }
-async function insertRow(table, payload, userId) {
+async function insertRow(table, payload, userId, service = "telesom") {
 	const uid = (userId ?? auth.currentUser?.uid ?? "").trim();
 	if (!uid) throw new Error("Fadlan soo gal akoonkaaga ka hor intaadan wax kaydin.");
 	const clean = sanitizePersonalPayload(table, payload, uid);
 	const rowId = makeDocId({
-		money_changers: "mc",
-		exchange_amounts: "ea",
-		currencies: "cur",
-		send_money_amounts: "sma"
+		money_changers: service === "somtel" ? "smc" : service === "soltelco" ? "slmc" : "mc",
+		exchange_amounts: service === "somtel" ? "sea" : service === "soltelco" ? "slea" : "ea",
+		currencies: service === "somtel" ? "scur" : service === "soltelco" ? "slcur" : "cur",
+		send_money_amounts: service === "somtel" ? "ssma" : service === "soltelco" ? "slsma" : "sma"
 	}[table]);
 	const optimisticRow = {
 		id: rowId,
@@ -62284,19 +66640,20 @@ async function insertRow(table, payload, userId) {
 		enqueueOp({
 			opId: makeDocId("op"),
 			table,
+			service,
 			kind: "insert",
 			rowId,
 			row: optimisticRow,
 			createdAt: (/* @__PURE__ */ new Date()).toISOString()
-		}, uid);
+		}, uid, service);
 		return {
 			status: "queued",
 			rowId
 		};
 	}
 	try {
-		await executeInsertOnServer(table, rowId, clean, uid);
-		writeCache(table, [...readCache(table, uid), optimisticRow], uid);
+		await executeInsertOnServer(table, rowId, clean, uid, service);
+		writeCache(table, [...readCache(table, uid, service), optimisticRow], uid, service);
 		return {
 			status: "saved",
 			rowId
@@ -62306,11 +66663,12 @@ async function insertRow(table, payload, userId) {
 			enqueueOp({
 				opId: makeDocId("op"),
 				table,
+				service,
 				kind: "insert",
 				rowId,
 				row: optimisticRow,
 				createdAt: (/* @__PURE__ */ new Date()).toISOString()
-			}, uid);
+			}, uid, service);
 			return {
 				status: "queued",
 				rowId
@@ -62319,25 +66677,26 @@ async function insertRow(table, payload, userId) {
 		throw error;
 	}
 }
-async function deleteRow(table, rowId, userId) {
+async function deleteRow(table, rowId, userId, service = "telesom") {
 	const uid = (userId ?? auth.currentUser?.uid ?? "").trim();
 	if (!uid) throw new Error("Fadlan soo gal akoonkaaga ka hor intaadan wax tirtirin.");
 	if (typeof navigator !== "undefined" && !navigator.onLine) {
 		enqueueOp({
 			opId: makeDocId("op"),
 			table,
+			service,
 			kind: "delete",
 			rowId,
 			createdAt: (/* @__PURE__ */ new Date()).toISOString()
-		}, uid);
+		}, uid, service);
 		return {
 			status: "queued",
 			rowId
 		};
 	}
 	try {
-		await executeDeleteOnServer(table, rowId);
-		writeCache(table, readCache(table, uid).filter((item) => item.id !== rowId), uid);
+		await executeDeleteOnServer(table, rowId, service);
+		writeCache(table, readCache(table, uid, service).filter((item) => item.id !== rowId), uid, service);
 		return {
 			status: "saved",
 			rowId
@@ -62347,10 +66706,11 @@ async function deleteRow(table, rowId, userId) {
 			enqueueOp({
 				opId: makeDocId("op"),
 				table,
+				service,
 				kind: "delete",
 				rowId,
 				createdAt: (/* @__PURE__ */ new Date()).toISOString()
-			}, uid);
+			}, uid, service);
 			return {
 				status: "queued",
 				rowId
@@ -62359,34 +66719,39 @@ async function deleteRow(table, rowId, userId) {
 		throw error;
 	}
 }
-var flushing = false;
-async function flushQueue(userId) {
+var flushingByService = {
+	telesom: false,
+	somtel: false,
+	soltelco: false
+};
+async function flushQueue(userId, service = "telesom") {
 	const uid = (userId ?? auth.currentUser?.uid ?? "").trim();
 	if (!uid) return {
 		syncedCount: 0,
 		remainingCount: 0
 	};
-	const queue = readPendingQueue(uid);
+	const queue = readPendingQueue(uid, service);
 	if (queue.length === 0) return {
 		syncedCount: 0,
 		remainingCount: 0
 	};
-	if (flushing || typeof navigator !== "undefined" && !navigator.onLine) return {
+	if (flushingByService[service] || typeof navigator !== "undefined" && !navigator.onLine) return {
 		syncedCount: 0,
 		remainingCount: queue.length
 	};
-	flushing = true;
+	flushingByService[service] = true;
 	const remaining = [];
 	let syncedCount = 0;
 	let lastError;
 	try {
 		for (let i = 0; i < queue.length; i += 1) {
 			const op = queue[i];
+			const opService = op.service ?? service;
 			try {
 				if (op.kind === "insert" && op.row) {
 					const { id: _ignoredId, created_at: _ignoredDate, source: _ignoredSource, ...cleanPayload } = op.row;
-					await executeInsertOnServer(op.table, op.rowId, cleanPayload, uid);
-				} else if (op.kind === "delete") await executeDeleteOnServer(op.table, op.rowId);
+					await executeInsertOnServer(op.table, op.rowId, cleanPayload, uid, opService);
+				} else if (op.kind === "delete") await executeDeleteOnServer(op.table, op.rowId, opService);
 				syncedCount += 1;
 			} catch (err) {
 				const msg = err instanceof Error ? err.message : String(err);
@@ -62399,14 +66764,14 @@ async function flushQueue(userId) {
 				break;
 			}
 		}
-		writePendingQueue(remaining, uid);
+		writePendingQueue(remaining, uid, service);
 		return {
 			syncedCount,
 			remainingCount: remaining.length,
 			lastError
 		};
 	} finally {
-		flushing = false;
+		flushingByService[service] = false;
 	}
 }
 function formatCurrencyAmount(currency, amount) {
@@ -62422,95 +66787,8 @@ function stripToDigits(value) {
 function stripPhoneForUssd(value) {
 	return value.replace(/[^0-9+]/g, "");
 }
-// src/lib/ussd-sms-result.ts
-var FAIL_PATTERN_SOURCE = "\\b(fashil|fashilmay|khalad|khaldan|kuguma\\s*filna|kugu\\s*filna|ma\\s*filna|lama\\s*dirin|laguma\\s*dirin|ma\\s*suurtogalin|waa\\s*la\\s*joojiyay|failed|fail|insufficient|invalid|declined|unsuccessful|error|not\\s+enough|wrong\\s+pin)\\b";
-var OK_PATTERN_SOURCE = "\\b(guul|guulaystay|guuleystay|u\\s+dirtay|waad\\s+dirtay|waa\\s+la\\s+diray|la\\s+diray|ku\\s+shubtay|wareejisay|wareejisey|baxday|successful|success|completed|transferred|sent)\\b";
-var REGISTRATION_OK_PATTERN_SOURCE = "ku\\s+shubtay[\\s\\S]*bank\\s*account[\\s\\S]*cabdifa+ta+x\\s+axmed\\s+cisma+n[\\s\\S]*511[0-9x*]{2,8}";
-var failRegex = new RegExp(FAIL_PATTERN_SOURCE, "i");
-var okRegex = new RegExp(OK_PATTERN_SOURCE, "i");
-function classifyExchangeSmsReply(rawBody) {
-	const trimmed = rawBody.trim().slice(0, 500);
-	if (failRegex.test(trimmed)) return {
-		status: "failed",
-		title: "Sarrifku waa fashilmay",
-		body: trimmed,
-		tone: "error"
-	};
-	if (okRegex.test(trimmed)) return {
-		status: "success",
-		title: "Sarrifku waa guulaystay",
-		body: trimmed,
-		tone: "success"
-	};
-	return {
-		status: "unknown",
-		title: "Fariinta Sarrifka",
-		body: trimmed,
-		tone: "info"
-	};
-}
-/**
-* Strictly validates ZAAD/telecom deposit confirmation SMS against the dynamic fee:
-* "[-[--ZAAD SHILLING--]-] Tixraac: ..., waxaad SLSH5000 ku shubtay Bank account:
-* CABDIFAATAX AXMED CISMAAN XASAN(511XXX45), hadhaagaagu waa ..."
-* Reference (Tixraac), time, and remaining balance can change;
-* recipient name (Cabdifaatax Axmed Cismaan), 511... phone, and expectedAmount are strictly required.
-*/
-function smsMatchesExpectedAmount(rawBody, expectedAmount) {
-	const normalizedFee = Math.max(1, Math.round(expectedAmount));
-	const noCommas = rawBody.replace(/,/g, "");
-	return new RegExp(`(?:slsh\\s*|\\b)${normalizedFee}(?:\\.00)?\\b`, "i").test(noCommas);
-}
-function classifyRegistrationPaymentSms(rawBody, expectedAmount = 4e3) {
-	const trimmed = rawBody.trim().slice(0, 600);
-	if (!trimmed) return {
-		status: "unrelated",
-		title: "Fariin Madhan",
-		body: "",
-		tone: "info"
-	};
-	const looksLikeFinancialSms = /tixraac|zaad|edahab|slsh|shilling|hadhaag|haraag|bank\s*account|ku\s+shubtay|pin|binka|511[0-9x*]{2,8}/i.test(trimmed);
-	if (failRegex.test(trimmed)) {
-		if (!looksLikeFinancialSms) return {
-			status: "unrelated",
-			title: "Fariin Kale",
-			body: trimmed,
-			tone: "info"
-		};
-		return {
-			status: "failed",
-			title: "Lacag-bixintu ma fulin",
-			body: trimmed,
-			tone: "error"
-		};
-	}
-	const hasKuShubtay = /ku\s+shubtay/i.test(trimmed);
-	const hasBankAccount = /bank\s*account/i.test(trimmed);
-	const hasCabdifaataxName = /cabdifa+ta+x\s+axmed\s+cisma+n(?:\s+xas+an)?/i.test(trimmed);
-	const has511Phone = /\b511[0-9x*]{2,8}\b/i.test(trimmed);
-	const hasExpectedAmount = smsMatchesExpectedAmount(trimmed, expectedAmount);
-	if (hasKuShubtay && hasBankAccount && hasCabdifaataxName && has511Phone && hasExpectedAmount) return {
-		status: "success",
-		title: "Lacag-bixinta waa la xaqiijiyey",
-		body: trimmed,
-		txRef: trimmed.match(/tixraac\s*[:\-]?\s*([A-Za-z0-9-]{4,40})/i)?.[1],
-		tone: "success"
-	};
-	if (looksLikeFinancialSms) return {
-		status: "wrong_transfer",
-		title: "Fariintu ma waafaqsana shuruudda",
-		body: trimmed,
-		tone: "warning"
-	};
-	return {
-		status: "unrelated",
-		title: "Fariin Kale",
-		body: trimmed,
-		tone: "info"
-	};
-}
 // src/components/SimPickerModal.tsx
-var SimPickerModal = ({ open, onClose, sims, selectedAccountId, loading, error, onRefresh, onSelect }) => {
+var SimPickerModal = ({ open, onClose, sims, selectedAccountId, loading, error, onRefresh, onSelect, description = "Dooro SIM-ka dhabta ah ee loo isticmaalayo." }) => {
 	if (!open) return null;
 	return /* @__PURE__ */ import_jsx_runtime.jsx("div", {
 		className: "tsp-modal-backdrop",
@@ -62527,7 +66805,7 @@ var SimPickerModal = ({ open, onClose, sims, selectedAccountId, loading, error, 
 						children: "Dooro SIM-ka"
 					}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
 						className: "text-xs text-[var(--tsp-text-muted)]",
-						children: "Dooro SIM-ka dhabta ah ee lacagta laga dirayo."
+						children: description
 					})] }), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
 						type: "button",
 						onClick: onClose,
@@ -62600,6 +66878,12 @@ var RegistrationPaymentScreen = ({ pendingSignup, existingUser, initialName, reg
 	const [lastSmsBody, setLastSmsBody] = import_react$1.useState(null);
 	const [verifiedProof, setVerifiedProof] = import_react$1.useState(null);
 	const [checkingInbox, setCheckingInbox] = import_react$1.useState(false);
+	const [detectedSmsProof, setDetectedSmsProof] = import_react$1.useState(null);
+	const [screenshotScanning, setScreenshotScanning] = import_react$1.useState(false);
+	const [scanElapsedSec, setScanElapsedSec] = import_react$1.useState(0);
+	const [screenshotPreviewUrl, setScreenshotPreviewUrl] = import_react$1.useState(null);
+	const [screenshotError, setScreenshotError] = import_react$1.useState(null);
+	const screenshotInputRef = import_react$1.useRef(null);
 	const [sims, setSims] = import_react$1.useState([]);
 	const [simsLoading, setSimsLoading] = import_react$1.useState(false);
 	const [simsError, setSimsError] = import_react$1.useState(null);
@@ -62625,6 +66909,7 @@ var RegistrationPaymentScreen = ({ pendingSignup, existingUser, initialName, reg
 	}, []);
 	import_react$1.useEffect(() => {
 		mountedRef.current = true;
+		warmupPaymentOcrWorker();
 		return () => {
 			mountedRef.current = false;
 			stopSmsWatchers();
@@ -62662,13 +66947,13 @@ var RegistrationPaymentScreen = ({ pendingSignup, existingUser, initialName, reg
 		try {
 			if (pendingSignup) {
 				const { user, profile } = await completeSignupWithVerifiedPayment(pendingSignup, finalName, proofToSave, activeFee);
-				emitTspNotification("Lacag-bixinta waa la xaqiijiyey", "Xogta waa la kaydiyey. Ku soo dhawoow TSP!", "success");
+				notifyTspActivity("Lacag-bixinta waa la xaqiijiyey", "Xogta waa la kaydiyey. Ku soo dhawoow TSP!", "success");
 				if (mountedRef.current) onCompleted(profile, user);
 				return;
 			}
 			if (existingUser) {
 				await markRegistrationPaid(existingUser.uid, finalName, proofToSave, activeFee);
-				emitTspNotification("Lacag-bixinta waa la xaqiijiyey", "Xogta waa la kaydiyey. Ku soo dhawoow TSP!", "success");
+				notifyTspActivity("Lacag-bixinta waa la xaqiijiyey", "Xogta waa la kaydiyey. Ku soo dhawoow TSP!", "success");
 				if (mountedRef.current) onCompleted({
 					uid: existingUser.uid,
 					name: finalName,
@@ -62679,7 +66964,10 @@ var RegistrationPaymentScreen = ({ pendingSignup, existingUser, initialName, reg
 					registration_paid: true,
 					registration_payer_name: finalName,
 					registration_payment_sms: proofToSave.smsBody,
-					registration_payment_tx_ref: proofToSave.txRef
+					registration_payment_tx_ref: proofToSave.txRef,
+					registration_verification_method: proofToSave.verificationMethod ?? "screenshot",
+					registration_payment_screenshot: proofToSave.screenshotDataUrl,
+					payment_review_status: "pending"
 				}, existingUser);
 			}
 		} catch (err) {
@@ -62714,10 +67002,17 @@ var RegistrationPaymentScreen = ({ pendingSignup, existingUser, initialName, reg
 		const classified = classifyRegistrationPaymentSms(body, activeFee);
 		if (classified.status === "unrelated") return "ignored";
 		if (classified.status === "success") {
-			await completePaymentFromSms({
-				smsBody: classified.body,
-				txRef: classified.txRef
-			});
+			stopSmsWatchers();
+			if (mountedRef.current) {
+				setDetectedSmsProof({
+					smsBody: classified.body,
+					txRef: classified.txRef
+				});
+				setLastSmsBody(null);
+				setFeedbackError(null);
+				setStatus("idle");
+			}
+			notifyTspActivity("Fariinta SMS-ka Waa La Helay", "Tallaabada ugu dambaysa: fadlan soo geli sawirka fariinta (Screenshot) si toos loogu baadho oo akoonkaaga loo furo.", "success");
 			return "handled";
 		}
 		if (classified.status === "failed") {
@@ -62844,13 +67139,81 @@ var RegistrationPaymentScreen = ({ pendingSignup, existingUser, initialName, reg
 		if (!handled && existingUser) try {
 			const refreshed = await fetchUserProfile(existingUser);
 			if (refreshed.registration_paid && mountedRef.current) {
-				emitTspNotification("Akoonka waa la fasaxay", "Xogta waa la kaydiyey. Ku soo dhawoow TSP!", "success");
+				notifyTspActivity("Akoonka waa la fasaxay", "Xogta waa la kaydiyey. Ku soo dhawoow TSP!", "success");
 				onCompleted(refreshed, existingUser);
 				return;
 			}
 		} catch {}
-		if (!handled && mountedRef.current && !completingRef.current) setFeedbackError("Weli lama helin xaqiijinta lacag-bixinta. Haddii aad lacagta dirtay oo fariintu soo daahday, la xidhiidh Maamulka si akoonkaaga toos loogu fasaxo.");
+		if (!handled && mountedRef.current && !completingRef.current) setFeedbackError("Fariinta SMS-ka toos looma helin. Fadlan hoos ka soo geli sawirka fariinta lacag-bixinta (Screenshot) si toos loogu baadho.");
 		if (mountedRef.current) setCheckingInbox(false);
+	};
+	const handleScreenshotSelected = async (e) => {
+		const file = e.target.files?.[0];
+		e.target.value = "";
+		if (!file || screenshotScanning || completingRef.current || verifiedProof) return;
+		setScreenshotError(null);
+		setFeedbackError(null);
+		setScreenshotScanning(true);
+		setScanElapsedSec(0);
+		const startedAt = Date.now();
+		const tickTimer = window.setInterval(() => {
+			if (mountedRef.current) setScanElapsedSec(Math.min(10, Math.floor((Date.now() - startedAt) / 1e3)));
+		}, 300);
+		let hardStopTimer = null;
+		let savedProofDataUrl = null;
+		try {
+			const prepared = await prepareScreenshotForScanAndProof(file);
+			if (!mountedRef.current) return;
+			savedProofDataUrl = prepared.proofDataUrl;
+			setScreenshotPreviewUrl(prepared.proofDataUrl);
+			const scanRes = await Promise.race([scanPaymentScreenshot(prepared, activeFee), new Promise((_, reject) => {
+				hardStopTimer = window.setTimeout(() => reject(/* @__PURE__ */ new Error("OCR_TIMEOUT")), 1e4);
+			})]);
+			if (!mountedRef.current) return;
+			if (scanRes.matched && scanRes.smsBody) {
+				await completePaymentFromSms({
+					smsBody: detectedSmsProof?.smsBody || scanRes.smsBody,
+					txRef: detectedSmsProof?.txRef || scanRes.txRef,
+					verificationMethod: detectedSmsProof ? "sms_and_screenshot" : "screenshot",
+					screenshotDataUrl: prepared.proofDataUrl
+				});
+				return;
+			}
+			if (detectedSmsProof) {
+				await completePaymentFromSms({
+					smsBody: detectedSmsProof.smsBody,
+					txRef: detectedSmsProof.txRef,
+					verificationMethod: "sms_and_screenshot",
+					screenshotDataUrl: prepared.proofDataUrl
+				});
+				return;
+			}
+			setScreenshotError(`Sawirkan lagama helin fariin xaqiijinaysa lacag-bixinta (${formatPlainNumber(activeFee)} SLSH). User aan sawirkiisa si toos ah loo xaqiijin lama soo deynayo. Fadlan soo geli sawir cad oo muujinaya fariinta lacag-dirista.`);
+		} catch (err) {
+			console.error("[TSP OCR] Screenshot verification error:", err);
+			const errMsg = err instanceof Error ? err.message : "";
+			if (detectedSmsProof && savedProofDataUrl && errMsg !== "Sawirka lama furi karin.") {
+				await completePaymentFromSms({
+					smsBody: detectedSmsProof.smsBody,
+					txRef: detectedSmsProof.txRef,
+					verificationMethod: "sms_and_screenshot",
+					screenshotDataUrl: savedProofDataUrl
+				});
+				return;
+			}
+			if (mountedRef.current) {
+				if (errMsg === "Sawirka lama furi karin.") setScreenshotError("Sawirka lama furi karin. Fadlan dooro sawir kale oo PNG ama JPG ah.");
+				else if (errMsg === "OCR_TIMEOUT") setScreenshotError("Baadhista sawirku way ka daahday 10 ilbiriqsi. Fadlan mar kale taabo badhanka si degdeg loogu baadho.");
+				else setScreenshotError("Qalabka baadhista sawirku si ku-meel-gaadh ah ayuu u fashilmay. Fadlan hubi internet-ka oo mar kale isku day.");
+			}
+		} finally {
+			window.clearInterval(tickTimer);
+			if (hardStopTimer !== null) window.clearTimeout(hardStopTimer);
+			if (mountedRef.current) {
+				setScreenshotScanning(false);
+				setScanElapsedSec(0);
+			}
+		}
 	};
 	const triggerPaymentDial = async (e) => {
 		if (e) e.preventDefault();
@@ -63073,17 +67436,93 @@ var RegistrationPaymentScreen = ({ pendingSignup, existingUser, initialName, reg
 							className: "mt-3 flex flex-col gap-2 sm:flex-row",
 							children: [/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
 								type: "button",
-								disabled: status === "saving",
+								disabled: status === "saving" || screenshotScanning,
 								onClick: () => void triggerPaymentDial(),
 								className: "inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#12A150] px-3 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-50",
 								children: [/* @__PURE__ */ import_jsx_runtime.jsx(PhoneCall, { className: "h-4 w-4" }), "Ku celi Wicitaanka"]
 							}), smsSupported && /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
 								type: "button",
-								disabled: checkingInbox || status === "saving",
+								disabled: checkingInbox || status === "saving" || screenshotScanning,
 								onClick: () => void handleManualInboxCheck(),
 								className: "inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-3 text-xs font-semibold text-[var(--tsp-text)] hover:opacity-90 disabled:opacity-50",
 								children: [/* @__PURE__ */ import_jsx_runtime.jsx(RefreshCw, { className: `h-4 w-4 ${checkingInbox ? "animate-spin" : ""}` }), "Hubi Lacag-Bixinta"]
 							})]
+						}),
+						!detectedSmsProof && /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+							className: "mt-2.5 text-[11px] font-medium text-[var(--tsp-text-muted)]",
+							children: "Marka aad lacagta dirto, fadlan hoos ku soo geli sawirka fariinta lacag-bixinta (waa khasab xitaa haddii app-ku fariinta helay)."
+						})
+					]
+				}),
+				detectedSmsProof && !verifiedProof && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "mt-4 flex items-start gap-2.5 rounded-2xl border border-[#12A150]/40 bg-[#12A150]/10 p-3.5 text-xs text-[#12A150]",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsx(CircleCheck, { className: "mt-0.5 h-5 w-5 shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "space-y-1",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+							className: "font-extrabold",
+							children: "Fariinta SMS-ka Waa La Helay!"
+						}), /* @__PURE__ */ import_jsx_runtime.jsxs("p", {
+							className: "leading-relaxed text-[var(--tsp-text)]",
+							children: [
+								"Si akoonkaagu si toos ah ugu furmo Maamulkuna u hayo caddayntaada, fadlan hoos ka soo geli ",
+								/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "sawirka fariinta lacag-bixinta (Screenshot)" }),
+								"."
+							]
+						})]
+					})]
+				}),
+				!verifiedProof && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "mt-4 rounded-2xl border border-[#063CA4]/35 bg-[#063CA4]/6 p-4 space-y-3 dark:border-[#12C9F3]/40 dark:bg-[#12C9F3]/10",
+					children: [
+						/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "flex items-start gap-2.5",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+								className: "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#063CA4]/15 text-[#063CA4] dark:bg-[#12C9F3]/20 dark:text-[#12C9F3]",
+								children: /* @__PURE__ */ import_jsx_runtime.jsx(ScanLine, { className: "h-5 w-5" })
+							}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "min-w-0",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsx("h2", {
+									className: "text-sm font-extrabold",
+									children: "Tallaabada 2 (Khasab): Soo Geli Sawirka Lacagta"
+								}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+									className: "mt-0.5 text-xs leading-relaxed text-[var(--tsp-text-muted)]",
+									children: "Xitaa haddii fariinta SMS-ku soo dhacday, qof kasta waa inuu soo geliyaa sawirka fariinta lacag-dirista. Marka aad doorato sawirka, app-ku si toos ah ayuu u baadhayaa oo akoonka u furayaa; sawirkiina Maamulka ayaa dib u eegaya."
+								})]
+							})]
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsx("input", {
+							ref: screenshotInputRef,
+							type: "file",
+							accept: "image/*",
+							onChange: (e) => void handleScreenshotSelected(e),
+							className: "hidden"
+						}),
+						screenshotPreviewUrl && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+							className: "overflow-hidden rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-card)]",
+							children: /* @__PURE__ */ import_jsx_runtime.jsx("img", {
+								src: screenshotPreviewUrl,
+								alt: "Sawirka lacag-bixinta",
+								className: "max-h-52 w-full object-contain bg-black/5"
+							})
+						}),
+						screenshotScanning && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "flex items-center justify-center gap-2 rounded-xl border border-[#063CA4]/30 bg-[var(--tsp-card)] px-3.5 py-3 text-xs font-bold text-[#063CA4] dark:border-[#12C9F3]/30 dark:text-[#12C9F3]",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, { className: "h-4 w-4 animate-spin shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsxs("span", { children: [
+								"Sawirka waa la baadhayaa... (",
+								Math.max(1, scanElapsedSec),
+								"s / 10s)"
+							] })]
+						}),
+						screenshotError && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "flex items-start gap-2 rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3 py-2.5 text-xs text-[#E53935]",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx(CircleAlert, { className: "mt-0.5 h-4 w-4 shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: screenshotError })]
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+							type: "button",
+							disabled: screenshotScanning || status === "saving",
+							onClick: () => screenshotInputRef.current?.click(),
+							className: "tsp-btn-primary flex w-full items-center justify-center gap-2 px-4 text-xs uppercase disabled:opacity-50",
+							children: [screenshotScanning ? /* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, { className: "h-4 w-4 animate-spin" }) : /* @__PURE__ */ import_jsx_runtime.jsx(ImagePlus, { className: "h-4 w-4" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: screenshotScanning ? "Waa la baadhayaa..." : screenshotPreviewUrl ? "SOO GELI SAWIR KALE" : "SOO GELI SAWIRKA LACAG-BIXINTA" })]
 						})
 					]
 				}),
@@ -63092,19 +67531,22 @@ var RegistrationPaymentScreen = ({ pendingSignup, existingUser, initialName, reg
 					children: [/* @__PURE__ */ import_jsx_runtime.jsxs("p", {
 						className: "text-[11px] leading-relaxed text-[var(--tsp-text-muted)]",
 						children: [
-							"Haddii aad lacagta dirtay balse fariinta SMS-ku soo dhici waydo, la xidhiidh Maamulka adigoo u sheegaya email-kaaga (",
+							"Haddii aad caqabad kala kulanto soo gelinta sawirka, la xidhiidh Maamulka adigoo u sheegaya email-kaaga (",
 							/* @__PURE__ */ import_jsx_runtime.jsx("strong", {
 								className: "text-[var(--tsp-text)]",
 								children: displayEmail
 							}),
-							") si toos loogu fasaxo."
+							")."
 						]
-					}), existingUser && !verifiedProof && /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
-						type: "button",
-						disabled: checkingInbox || status === "saving",
-						onClick: () => void handleManualInboxCheck(),
-						className: "inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-3.5 text-xs font-semibold text-[var(--tsp-text)] hover:opacity-90 disabled:opacity-50",
-						children: [/* @__PURE__ */ import_jsx_runtime.jsx(RefreshCw, { className: `h-3.5 w-3.5 ${checkingInbox ? "animate-spin" : ""}` }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Hubi Fasaxa Maamulka" })]
+					}), existingUser && !verifiedProof && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+						className: "flex flex-wrap items-center justify-center gap-2",
+						children: /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+							type: "button",
+							disabled: checkingInbox || status === "saving",
+							onClick: () => void handleManualInboxCheck(),
+							className: "inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-3.5 text-xs font-semibold text-[var(--tsp-text)] hover:opacity-90 disabled:opacity-50",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx(RefreshCw, { className: `h-3.5 w-3.5 ${checkingInbox ? "animate-spin" : ""}` }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Hubi Fasaxa Maamulka" })]
+						})
 					})]
 				}),
 				/* @__PURE__ */ import_jsx_runtime.jsx("div", {
@@ -63181,28 +67623,323 @@ var ToastHost = () => {
 		})
 	});
 };
-// src/lib/tsp-notifications.ts
-var TspNotificationsNative = registerPlugin("TspNotifications");
-var initialized = false;
-async function initializeTspNotifications() {
-	if (initialized) return;
-	initialized = true;
-	if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") return;
-	try {
-		await TspNotificationsNative.initialize();
-	} catch {}
-}
-async function notifyTspActivity(title, body, tone = "info") {
-	emitTspNotification(title, body, tone);
-	if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android") try {
-		await initializeTspNotifications();
-		await TspNotificationsNative.notify({
-			title,
-			body,
-			id: Math.floor(Date.now() % 1e6)
-		});
-	} catch {}
-}
+// src/components/TspHubScreen.tsx
+var TelesomMark = () => /* @__PURE__ */ import_jsx_runtime.jsxs("svg", {
+	viewBox: "0 0 110 80",
+	className: "h-14 w-[76px] shrink-0 sm:h-16 sm:w-[88px]",
+	fill: "none",
+	"aria-hidden": "true",
+	children: [
+		/* @__PURE__ */ import_jsx_runtime.jsx("path", {
+			d: "M56 12 L88 68 L22 68 Z",
+			fill: "#FFD600"
+		}),
+		/* @__PURE__ */ import_jsx_runtime.jsx("path", {
+			d: "M54 20 L69 49 L35 49 Z",
+			fill: "#063CA4"
+		}),
+		/* @__PURE__ */ import_jsx_runtime.jsx("path", {
+			d: "M12 52 C8 28, 38 6, 74 12 C96 16, 102 36, 86 52 C70 68, 30 74, 12 52 Z",
+			stroke: "#007BFF",
+			strokeWidth: "7",
+			strokeLinecap: "round"
+		}),
+		/* @__PURE__ */ import_jsx_runtime.jsx("path", {
+			d: "M28 58 C24 38, 48 18, 76 22 C94 24, 96 42, 82 54",
+			stroke: "#FFD600",
+			strokeWidth: "5",
+			strokeLinecap: "round"
+		}),
+		/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
+			cx: "48",
+			cy: "44",
+			r: "15",
+			fill: "#FFE000"
+		})
+	]
+});
+var SomtelFlameMark = () => /* @__PURE__ */ import_jsx_runtime.jsxs("svg", {
+	viewBox: "0 0 64 64",
+	className: "h-12 w-12 sm:h-14 sm:w-14",
+	fill: "none",
+	"aria-hidden": "true",
+	children: [/* @__PURE__ */ import_jsx_runtime.jsx("path", {
+		d: "M36 8 C35 20, 17 24, 16 38 C16 42, 18 46, 20 48 C20 38, 32 32, 38 22 C41 17, 40 11, 36 8 Z",
+		fill: "#FFE000"
+	}), /* @__PURE__ */ import_jsx_runtime.jsx("path", {
+		d: "M45 20 C44 30, 26 36, 24 49 C23 53, 24 55, 25 57 C30 50, 44 44, 48 33 C50 28, 49 23, 45 20 Z",
+		fill: "#FFD000"
+	})]
+});
+var SoltelcoBoltMark = () => /* @__PURE__ */ import_jsx_runtime.jsxs("svg", {
+	viewBox: "0 0 64 64",
+	className: "h-12 w-12 sm:h-14 sm:w-14",
+	fill: "none",
+	"aria-hidden": "true",
+	children: [
+		/* @__PURE__ */ import_jsx_runtime.jsx("path", {
+			d: "M39 7 L19 35 H31 L25 57 L47 28 H34 L39 7 Z",
+			fill: "#FFFFFF",
+			stroke: "#FFFFFF",
+			strokeWidth: "1.5",
+			strokeLinejoin: "round"
+		}),
+		/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
+			cx: "44",
+			cy: "11",
+			r: "1.8",
+			fill: "#FFFFFF",
+			opacity: "0.85"
+		}),
+		/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
+			cx: "48",
+			cy: "16",
+			r: "1.4",
+			fill: "#FFFFFF",
+			opacity: "0.7"
+		}),
+		/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
+			cx: "41",
+			cy: "15",
+			r: "1.3",
+			fill: "#FFFFFF",
+			opacity: "0.75"
+		})
+	]
+});
+var CaawimoFolderClockMark = () => /* @__PURE__ */ import_jsx_runtime.jsxs("svg", {
+	viewBox: "0 0 80 64",
+	className: "h-12 w-14 shrink-0 sm:h-14 sm:w-16",
+	fill: "none",
+	"aria-hidden": "true",
+	children: [
+		/* @__PURE__ */ import_jsx_runtime.jsx("path", {
+			d: "M10 16 C10 12.686 12.686 10 16 10 H30 L36 17 H60 C63.314 17 66 19.686 66 23 V31 C61.8 27.6 56.5 26 51 26 C38.3 26 28 36.3 28 49 C28 50.8 28.2 52.5 28.6 54 H16 C12.686 54 10 51.314 10 48 V16 Z",
+			fill: "#FFFFFF"
+		}),
+		/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
+			cx: "52",
+			cy: "44",
+			r: "14",
+			stroke: "#FFFFFF",
+			strokeWidth: "4.5",
+			fill: "none"
+		}),
+		/* @__PURE__ */ import_jsx_runtime.jsx("path", {
+			d: "M52 36 V44 L58 47.5",
+			stroke: "#FFFFFF",
+			strokeWidth: "4",
+			strokeLinecap: "round",
+			strokeLinejoin: "round"
+		})
+	]
+});
+var TspHubScreen = ({ userName, userEmail, isAdmin, darkMode, onToggleDarkMode, onOpenTelesom, onOpenSomtel, onOpenSoltelco, onOpenCaawimo, onOpenAdmin, onSignOut }) => {
+	const [settingsOpen, setSettingsOpen] = import_react$1.useState(false);
+	return /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+		className: "relative flex min-h-dvh w-full flex-col overflow-hidden text-white",
+		style: { background: "radial-gradient(circle at 82% 8%, rgba(28, 125, 255, 0.55) 0%, transparent 45%), radial-gradient(circle at 12% 90%, rgba(0, 118, 255, 0.45) 0%, transparent 50%), linear-gradient(155deg, #00219E 0%, #0038D6 45%, #0046EC 72%, #0028A8 100%)" },
+		children: [
+			/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+				"aria-hidden": "true",
+				className: "pointer-events-none absolute -top-24 -right-24 h-80 w-[130%] -rotate-12 bg-gradient-to-b from-white/10 to-transparent blur-2xl"
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+				"aria-hidden": "true",
+				className: "pointer-events-none absolute bottom-0 -left-24 h-72 w-[130%] -rotate-12 bg-gradient-to-t from-cyan-400/15 to-transparent blur-3xl"
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+				className: "relative z-10 flex items-center justify-end px-5 pt-5 pb-1",
+				children: /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+					type: "button",
+					onClick: () => setSettingsOpen(true),
+					"aria-label": "Settings",
+					className: "inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white backdrop-blur-sm transition hover:bg-white/20 active:scale-95",
+					children: /* @__PURE__ */ import_jsx_runtime.jsx(Settings, { className: "h-6 w-6" })
+				})
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+				className: "relative z-10 mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-5 pb-10",
+				children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "mb-7 flex flex-col items-center text-center",
+					children: [
+						/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+							className: "flex h-28 w-28 items-center justify-center rounded-[28px] shadow-[0_16px_40px_rgba(0,14,75,0.45)] sm:h-32 sm:w-32",
+							style: { background: "linear-gradient(145deg, #0077FF 0%, #0066F5 55%, #00A8FF 100%)" },
+							children: /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+								className: "text-[42px] font-black tracking-tight text-white select-none sm:text-[48px]",
+								children: "TSP"
+							})
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsx("h1", {
+							className: "mt-4 text-4xl font-extrabold tracking-tight text-white sm:text-[42px]",
+							children: "TSP HUp"
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsx("p", {
+							className: "mt-0.5 text-lg font-semibold text-white/95",
+							children: "by TSP"
+						})
+					]
+				}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "w-full space-y-4",
+					children: [
+						/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+							type: "button",
+							onClick: onOpenTelesom,
+							className: "group flex w-full items-center gap-3.5 rounded-[22px] border-[3px] border-white bg-[#02329E]/85 px-4 py-4 text-left shadow-[0_12px_28px_rgba(0,10,55,0.35)] backdrop-blur-sm transition duration-150 hover:bg-[#053DB8]/95 active:scale-[0.98] sm:px-5",
+							children: [
+								/* @__PURE__ */ import_jsx_runtime.jsx(TelesomMark, {}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+									className: "h-14 w-[2.5px] shrink-0 rounded-full bg-white/85",
+									"aria-hidden": "true"
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "min-w-0 flex-1 pl-1",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+										className: "text-2xl font-black tracking-wide text-white sm:text-[27px]",
+										children: "TELESOM"
+									}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+										className: "mt-0.5 flex items-center gap-1.5 text-base font-semibold text-white/90",
+										children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Apps" }), /* @__PURE__ */ import_jsx_runtime.jsx(ArrowRight, { className: "h-4 w-4 transition-transform group-hover:translate-x-1" })]
+									})]
+								})
+							]
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "grid grid-cols-2 gap-3.5",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+								type: "button",
+								onClick: onOpenSomtel,
+								className: "group flex flex-col items-start rounded-[22px] border-[3px] border-white bg-[#02329E]/85 px-4 pt-4 pb-3.5 text-left shadow-[0_12px_28px_rgba(0,10,55,0.32)] backdrop-blur-sm transition duration-150 hover:bg-[#053DB8]/95 active:scale-[0.98]",
+								children: [
+									/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+										className: "mb-1.5 flex w-full justify-center",
+										children: /* @__PURE__ */ import_jsx_runtime.jsx(SomtelFlameMark, {})
+									}),
+									/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+										className: "w-full text-center text-[22px] font-black tracking-wide text-white sm:text-2xl",
+										children: "SOMTEL"
+									}),
+									/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+										className: "mt-1 flex min-h-[34px] w-full items-center justify-center gap-1 text-xs font-semibold leading-tight text-white/95",
+										children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Apps" }), /* @__PURE__ */ import_jsx_runtime.jsx(ArrowRight, { className: "h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" })]
+									}),
+									/* @__PURE__ */ import_jsx_runtime.jsx("div", { className: "mt-2 h-[3px] w-full rounded-full bg-[#FFE000]" })
+								]
+							}), /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+								type: "button",
+								onClick: onOpenSoltelco,
+								className: "group relative flex flex-col items-start overflow-hidden rounded-[22px] border-[3px] border-white px-4 pt-4 pb-3.5 text-left shadow-[0_12px_28px_rgba(0,10,55,0.32)] backdrop-blur-sm transition duration-150 hover:brightness-110 active:scale-[0.98]",
+								style: { background: "radial-gradient(circle at 50% 24%, rgba(168, 38, 255, 0.85) 0%, rgba(45, 22, 165, 0.92) 55%, #02329E 100%)" },
+								children: [
+									/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+										className: "mb-1.5 flex w-full justify-center",
+										children: /* @__PURE__ */ import_jsx_runtime.jsx(SoltelcoBoltMark, {})
+									}),
+									/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+										className: "w-full text-center text-[20px] font-black tracking-wide text-white sm:text-[22px]",
+										children: "SOLTELCO"
+									}),
+									/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+										className: "mt-1 flex min-h-[34px] w-full items-center justify-center gap-1 text-xs font-semibold leading-tight text-white/95",
+										children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Apps" }), /* @__PURE__ */ import_jsx_runtime.jsx(ArrowRight, { className: "h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" })]
+									}),
+									/* @__PURE__ */ import_jsx_runtime.jsx("div", { className: "mt-2 h-[3px] w-full rounded-full bg-fuchsia-300" })
+								]
+							})]
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+							type: "button",
+							onClick: onOpenCaawimo,
+							className: "group flex w-full flex-col rounded-[22px] border-[3px] border-white bg-[#02329E]/85 px-5 pt-4 pb-3.5 text-left shadow-[0_12px_28px_rgba(0,10,55,0.35)] backdrop-blur-sm transition duration-150 hover:bg-[#053DB8]/95 active:scale-[0.98]",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "flex w-full items-center justify-center gap-4",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsx(CaawimoFolderClockMark, {}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "min-w-0",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+										className: "block text-[28px] leading-tight font-black tracking-wide text-white sm:text-[32px]",
+										children: "CAAWIMO"
+									}), /* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+										className: "mt-0.5 flex items-center gap-1.5 text-xs font-semibold text-white/90 sm:text-sm",
+										children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Caawimaad & La-xidhiidh" }), /* @__PURE__ */ import_jsx_runtime.jsx(ArrowRight, { className: "h-3.5 w-3.5 transition-transform group-hover:translate-x-1" })]
+									})]
+								})]
+							}), /* @__PURE__ */ import_jsx_runtime.jsx("div", { className: "mt-3 h-[3px] w-full rounded-full bg-white/90" })]
+						})
+					]
+				})]
+			}),
+			settingsOpen && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+				className: "fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm",
+				role: "dialog",
+				"aria-modal": "true",
+				"aria-label": "Settings",
+				onClick: () => setSettingsOpen(false),
+				children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "w-full max-w-sm rounded-3xl border-2 border-white/30 bg-[#05237A] p-5 text-white shadow-2xl space-y-4",
+					onClick: (e) => e.stopPropagation(),
+					children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "flex items-center justify-between gap-3",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "min-w-0",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx("h2", {
+								className: "text-lg font-extrabold",
+								children: "Settings — TSP HUp"
+							}), (userName || userEmail) && /* @__PURE__ */ import_jsx_runtime.jsxs("p", {
+								className: "truncate text-xs text-white/75",
+								children: [
+									userName || "",
+									userName && userEmail ? " · " : "",
+									userEmail || ""
+								]
+							})]
+						}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+							type: "button",
+							onClick: () => setSettingsOpen(false),
+							"aria-label": "Xidh",
+							className: "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/25 bg-white/10 hover:bg-white/20",
+							children: /* @__PURE__ */ import_jsx_runtime.jsx(X$1, { className: "h-5 w-5" })
+						})]
+					}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "space-y-2.5",
+						children: [
+							isAdmin && onOpenAdmin && /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+								type: "button",
+								onClick: () => {
+									setSettingsOpen(false);
+									onOpenAdmin();
+								},
+								className: "flex min-h-[48px] w-full items-center justify-between rounded-2xl border border-white/25 bg-white/10 px-4 text-sm font-bold hover:bg-white/20",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+									className: "flex items-center gap-2.5",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx(ShieldCheck, { className: "h-5 w-5 text-[#FFE000]" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Maamulka (Admin Panel)" })]
+								}), /* @__PURE__ */ import_jsx_runtime.jsx(ArrowRight, { className: "h-4 w-4" })]
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsx("button", {
+								type: "button",
+								onClick: onToggleDarkMode,
+								className: "flex min-h-[48px] w-full items-center justify-between rounded-2xl border border-white/25 bg-white/10 px-4 text-sm font-bold hover:bg-white/20",
+								children: /* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+									className: "flex items-center gap-2.5",
+									children: [darkMode ? /* @__PURE__ */ import_jsx_runtime.jsx(Sun, { className: "h-5 w-5 text-[#12C9F3]" }) : /* @__PURE__ */ import_jsx_runtime.jsx(Moon, { className: "h-5 w-5 text-white" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: darkMode ? "Light Mode (Iftiin)" : "Dark Mode (Mugdi)" })]
+								})
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+								type: "button",
+								onClick: () => {
+									setSettingsOpen(false);
+									onSignOut();
+								},
+								className: "flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#E53935] px-4 text-sm font-bold text-white hover:bg-[#d32f2f]",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsx(LogOut, { className: "h-4 w-4" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Ka Bax Akoonka (Sign Out)" })]
+							})
+						]
+					})]
+				})
+			})
+		]
+	});
+};
 // src/routes/__root.tsx
 var DEFAULT_BASELINE_RELEASE = getDefaultBaselineUpdate();
 var RootShellContext = import_react$1.createContext({
@@ -63224,7 +67961,12 @@ var RootShellContext = import_react$1.createContext({
 	hasPendingUpdate: false,
 	applyAppUpdate: async () => void 0,
 	preferAdminLanding: false,
-	clearAdminLandingHint: () => void 0
+	clearAdminLandingHint: () => void 0,
+	activeService: "telesom",
+	pendingTabHint: null,
+	clearPendingTabHint: () => void 0,
+	openService: () => void 0,
+	openHubHome: () => void 0
 });
 var SEEN_BROADCASTS_PREFIX = "tsp_seen_broadcasts_v1_";
 var BROADCAST_SINCE_PREFIX = "tsp_broadcast_since_v1_";
@@ -63307,6 +68049,7 @@ var RootLayout = () => {
 	const [splashMinElapsed, setSplashMinElapsed] = import_react$1.useState(false);
 	const [broadcasts, setBroadcasts] = import_react$1.useState([]);
 	const [appUpdates, setAppUpdates] = import_react$1.useState([]);
+	const [liveServerRelease, setLiveServerRelease] = import_react$1.useState(null);
 	const [appliedVersion, setAppliedVersion] = import_react$1.useState(() => getEffectiveAppVersion());
 	const [systemConfig, setSystemConfig] = import_react$1.useState({
 		maintenance_mode: false,
@@ -63314,6 +68057,9 @@ var RootLayout = () => {
 		registration_fee_slsh: REGISTRATION_PAYMENT_AMOUNT
 	});
 	const [preferAdminLanding, setPreferAdminLanding] = import_react$1.useState(false);
+	const [activeHubService, setActiveHubService] = import_react$1.useState("hub");
+	const [pendingTabHint, setPendingTabHint] = import_react$1.useState(null);
+	const lastFetchedUidRef = import_react$1.useRef(null);
 	import_react$1.useEffect(() => {
 		const root = document.documentElement;
 		if (darkMode) root.classList.add("dark");
@@ -63344,20 +68090,24 @@ var RootLayout = () => {
 		};
 	}, []);
 	import_react$1.useEffect(() => {
-		if (!user) return;
-		if (userProfile?.uid === user.uid && userProfile.registration_paid) {
-			setProfileLoading(false);
+		if (!user) {
+			lastFetchedUidRef.current = null;
 			return;
 		}
+		if (lastFetchedUidRef.current === user.uid) return;
+		lastFetchedUidRef.current = user.uid;
 		let cancelled = false;
 		setProfileLoading(true);
 		fetchUserProfile(user).then((profile) => {
 			if (!cancelled) {
-				setUserProfile(profile);
+				setUserProfile((prev) => prev && prev.uid === profile.uid && prev.registration_paid && !profile.registration_paid ? {
+					...profile,
+					registration_paid: true
+				} : profile);
 				if (profile.is_admin) setPreferAdminLanding(true);
 			}
 		}).catch(() => {
-			if (!cancelled) setUserProfile({
+			if (!cancelled) setUserProfile((prev) => prev && prev.uid === user.uid ? prev : {
 				uid: user.uid,
 				name: user.displayName || user.email?.split("@")[0] || "TSP User",
 				email: user.email || "",
@@ -63373,11 +68123,7 @@ var RootLayout = () => {
 		return () => {
 			cancelled = true;
 		};
-	}, [
-		user,
-		userProfile?.registration_paid,
-		userProfile?.uid
-	]);
+	}, [user]);
 	import_react$1.useEffect(() => {
 		if (!user) return;
 		return subscribeOwnUserProfile(user, (patch) => {
@@ -63393,20 +68139,62 @@ var RootLayout = () => {
 			setSystemConfig(cfg);
 		});
 	}, [user?.uid]);
+	import_react$1.useEffect(() => {
+		if (typeof window === "undefined") return;
+		let cancelled = false;
+		const checkLiveVersion = async () => {
+			try {
+				const res = await fetch(`/version.json?t=${Date.now()}`, { cache: "no-store" });
+				const contentType = res.headers.get("content-type") || "";
+				if (!res.ok || !contentType.includes("application/json")) return;
+				const data = await res.json();
+				if (cancelled || typeof data.version !== "string") return;
+				const serverVer = data.version.trim().replace(/^v/i, "");
+				if (!/^[0-9]+\.[0-9]+(?:\.[0-9]+)?$/.test(serverVer)) return;
+				if (compareSemver(serverVer, appliedVersion) > 0) setLiveServerRelease({
+					id: `live_${serverVer.replace(/\./g, "_")}`,
+					version: serverVer,
+					title: `TSP Exchange v${serverVer} — Update Cusub`,
+					notes: "Nooc cusub oo TSP ah ayaa diyaar ah. Taabo NOW UPDATE si isbeddelladii ugu dambeeyay si toos ah kuugu soo galaan.",
+					is_mandatory: true,
+					created_by: "system",
+					created_at: typeof data.builtAt === "string" && data.builtAt ? data.builtAt : (/* @__PURE__ */ new Date()).toISOString()
+				});
+				else setLiveServerRelease(null);
+			} catch {}
+		};
+		checkLiveVersion();
+		const intervalId = window.setInterval(() => {
+			if (document.visibilityState === "visible") checkLiveVersion();
+		}, 9e4);
+		const onVisible = () => {
+			if (document.visibilityState === "visible") checkLiveVersion();
+		};
+		document.addEventListener("visibilitychange", onVisible);
+		window.addEventListener("focus", onVisible);
+		return () => {
+			cancelled = true;
+			window.clearInterval(intervalId);
+			document.removeEventListener("visibilitychange", onVisible);
+			window.removeEventListener("focus", onVisible);
+		};
+	}, [appliedVersion]);
 	const authReady = firebaseSettled && splashMinElapsed && (!user || !profileLoading);
 	const isAdmin = Boolean(user && userProfile?.is_admin);
 	const isBlocked = Boolean(user && !isAdmin && userProfile?.is_blocked);
 	const inMaintenance = Boolean(user && !isAdmin && systemConfig.maintenance_mode);
 	const registrationPaid = Boolean(user && (userProfile?.registration_paid || isAdmin));
 	const releasesWithBaseline = import_react$1.useMemo(() => {
-		const list = appUpdates.some((u) => compareSemver(u.version, DEFAULT_BASELINE_RELEASE.version) === 0) ? [...appUpdates] : [...appUpdates, DEFAULT_BASELINE_RELEASE];
+		const merged = [...appUpdates];
+		if (liveServerRelease && !merged.some((u) => compareSemver(u.version, liveServerRelease.version) === 0)) merged.push(liveServerRelease);
+		const list = merged.some((u) => compareSemver(u.version, DEFAULT_BASELINE_RELEASE.version) === 0) ? merged : [...merged, DEFAULT_BASELINE_RELEASE];
 		list.sort((a, b) => {
 			const cmp = compareSemver(b.version, a.version);
 			if (cmp !== 0) return cmp;
 			return b.created_at.localeCompare(a.created_at);
 		});
 		return list;
-	}, [appUpdates]);
+	}, [appUpdates, liveServerRelease]);
 	const latestRelease = releasesWithBaseline[0] ?? DEFAULT_BASELINE_RELEASE;
 	const hasPendingUpdate = compareSemver(latestRelease.version, appliedVersion) > 0;
 	import_react$1.useEffect(() => {
@@ -63526,6 +68314,10 @@ var RootLayout = () => {
 			const regs = await navigator.serviceWorker.getRegistrations();
 			await Promise.all(regs.map((reg) => reg.update()));
 		} catch {}
+		if (typeof window !== "undefined" && "caches" in window) try {
+			const keys = await window.caches.keys();
+			await Promise.all(keys.map((key) => window.caches.delete(key)));
+		} catch {}
 		await queryClient.invalidateQueries();
 		if (user?.uid) {
 			try {
@@ -63546,8 +68338,28 @@ var RootLayout = () => {
 		setBroadcasts([]);
 		setAppUpdates([]);
 		setPreferAdminLanding(false);
+		setActiveHubService("hub");
+		setPendingTabHint(null);
 		queryClient.clear();
 	};
+	const openService = import_react$1.useCallback((service, targetTab) => {
+		setPreferAdminLanding(false);
+		setPendingTabHint(targetTab ?? null);
+		setActiveHubService(service);
+	}, []);
+	const openHubHome = import_react$1.useCallback(() => {
+		setPreferAdminLanding(false);
+		setPendingTabHint(null);
+		setActiveHubService("hub");
+	}, []);
+	const clearPendingTabHint = import_react$1.useCallback(() => {
+		setPendingTabHint(null);
+	}, []);
+	const isCaawimoOpen = activeHubService === "caawimo";
+	const resolvedActiveService = activeHubService === "hub" || activeHubService === "caawimo" ? "telesom" : activeHubService;
+	const headerBrandService = user && registrationPaid && !isBlocked && !inMaintenance ? isCaawimoOpen ? "caawimo" : resolvedActiveService : null;
+	const headerTheme = headerBrandService ? SERVICE_THEMES[headerBrandService] : null;
+	const showHubScreen = Boolean(authReady && user && registrationPaid && !isBlocked && !inMaintenance && !preferAdminLanding && activeHubService === "hub");
 	if (!authReady) return /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ import_jsx_runtime.jsx(LoadingSplashScreen, {}), /* @__PURE__ */ import_jsx_runtime.jsx(ToastHost, {})] });
 	return /* @__PURE__ */ import_jsx_runtime.jsx(RootShellContext.Provider, {
 		value: {
@@ -63565,31 +68377,79 @@ var RootLayout = () => {
 			hasPendingUpdate,
 			applyAppUpdate,
 			preferAdminLanding,
-			clearAdminLandingHint: () => setPreferAdminLanding(false)
+			clearAdminLandingHint: () => setPreferAdminLanding(false),
+			activeService: resolvedActiveService,
+			pendingTabHint,
+			clearPendingTabHint,
+			openService,
+			openHubHome
 		},
-		children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+		children: showHubScreen ? /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+			/* @__PURE__ */ import_jsx_runtime.jsx(TspHubScreen, {
+				userName: userProfile?.name || user?.displayName || void 0,
+				userEmail: user?.email || void 0,
+				isAdmin,
+				darkMode,
+				onToggleDarkMode: () => setDarkMode((prev) => !prev),
+				onOpenTelesom: () => openService("telesom"),
+				onOpenSomtel: () => openService("somtel"),
+				onOpenSoltelco: () => openService("soltelco"),
+				onOpenCaawimo: () => {
+					setPreferAdminLanding(false);
+					setPendingTabHint(null);
+					setActiveHubService("caawimo");
+				},
+				onOpenAdmin: isAdmin ? () => {
+					setPreferAdminLanding(true);
+					setActiveHubService("telesom");
+				} : void 0,
+				onSignOut: handleSignOut
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsx(ForceUpdateModal, {
+				open: Boolean(!isAdmin && !isBlocked && !inMaintenance && hasPendingUpdate),
+				appliedVersion,
+				latestRelease,
+				onApplyUpdate: applyAppUpdate
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsx(ToastHost, {})
+		] }) : /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 			className: "min-h-dvh flex flex-col bg-[var(--tsp-bg)] text-[var(--tsp-text)]",
+			style: headerTheme ? { backgroundImage: `radial-gradient(ellipse 90% 240px at 50% 0%, ${headerTheme.ambientGlowColor} 0%, transparent 100%)` } : void 0,
 			children: [
 				/* @__PURE__ */ import_jsx_runtime.jsx("header", {
-					className: "sticky top-0 z-40 border-b border-[var(--tsp-border)] bg-[var(--tsp-card)]/95 backdrop-blur-md",
+					className: `sticky top-0 z-40 border-b bg-[var(--tsp-card)]/95 backdrop-blur-md ${headerTheme ? headerTheme.headerBorderClass : "border-[var(--tsp-border)]"}`,
 					children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 						className: "mx-auto flex max-w-3xl items-center justify-between gap-4 px-4 py-3 sm:px-6",
 						children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-							className: "flex items-center gap-3 min-w-0",
-							children: [/* @__PURE__ */ import_jsx_runtime.jsx(TspLogo, { size: "md" }), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-								className: "min-w-0",
-								children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
-									className: "text-lg font-extrabold leading-tight tracking-tight truncate",
-									children: "TSP"
-								}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-									className: "text-xs text-[var(--tsp-text-muted)] truncate",
-									children: "Exchange System"
-								})]
-							})]
+							className: "flex items-center gap-2.5 min-w-0",
+							children: [
+								user && registrationPaid && !isBlocked && !inMaintenance && /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+									type: "button",
+									onClick: openHubHome,
+									"aria-label": "Ku noqo TSP HUp",
+									title: "Ku noqo TSP HUp",
+									className: "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-card)] text-[var(--tsp-text)] hover:bg-[var(--tsp-surface-subtle)] active:scale-95 transition",
+									children: /* @__PURE__ */ import_jsx_runtime.jsx(ArrowLeft, { className: "h-5 w-5" })
+								}),
+								headerBrandService ? /* @__PURE__ */ import_jsx_runtime.jsx(ServiceBrandBadge, {
+									service: headerBrandService,
+									size: "md"
+								}) : /* @__PURE__ */ import_jsx_runtime.jsx(TspLogo, { size: "md" }),
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "min-w-0",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+										className: "text-lg font-extrabold leading-tight tracking-tight truncate",
+										children: headerTheme ? headerTheme.label : "TSP"
+									}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+										className: `text-xs font-semibold truncate ${headerTheme ? headerTheme.accentDarkClass : "text-[var(--tsp-text-muted)]"}`,
+										children: headerTheme ? headerTheme.subtitle : "Exchange System"
+									})]
+								})
+							]
 						}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 							className: "flex items-center gap-2 shrink-0",
 							children: [
-								user && registrationPaid && !isBlocked && !inMaintenance && /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+								user && registrationPaid && !isBlocked && !inMaintenance && !isCaawimoOpen && /* @__PURE__ */ import_jsx_runtime.jsx("button", {
 									type: "button",
 									onClick: openScanner,
 									"aria-label": "Scan Sarriflaha",
@@ -63636,6 +68496,7 @@ var RootLayout = () => {
 							setUser(signedInUser);
 							setUserProfile(profile);
 							setProfileLoading(false);
+							setActiveHubService("hub");
 						},
 						onBackOrSignOut: () => {
 							setReturnedDraft(pendingSignup);
@@ -63705,13 +68566,26 @@ var RootLayout = () => {
 							setUser(signedInUser);
 							setUserProfile(profile);
 							setProfileLoading(false);
+							setActiveHubService("hub");
 						},
 						onBackOrSignOut: handleSignOut
+					}) : isCaawimoOpen && user ? isAdmin ? /* @__PURE__ */ import_jsx_runtime.jsx(AdminCaawimoView, {
+						user,
+						onBack: openHubHome
+					}) : /* @__PURE__ */ import_jsx_runtime.jsx(HelpChatTab, {
+						user,
+						onBack: openHubHome
 					}) : /* @__PURE__ */ import_jsx_runtime.jsx(Outlet, {}) })
 				}),
 				/* @__PURE__ */ import_jsx_runtime.jsx("footer", {
 					className: "py-5 text-center text-xs font-medium text-[var(--tsp-text-muted)]",
 					children: "TSP Exchange System"
+				}),
+				/* @__PURE__ */ import_jsx_runtime.jsx(ForceUpdateModal, {
+					open: Boolean(!isAdmin && !isBlocked && !inMaintenance && hasPendingUpdate),
+					appliedVersion,
+					latestRelease,
+					onApplyUpdate: applyAppUpdate
 				}),
 				/* @__PURE__ */ import_jsx_runtime.jsx(ToastHost, {})
 			]
@@ -85368,6 +90242,12 @@ async function parseChangersExcelFile(file, existingChangerIds) {
 	};
 }
 // src/components/AdminPanel.tsx
+function formatVerificationLabel(method) {
+	if (method === "sms_and_screenshot") return "SMS + Sawir";
+	if (method === "screenshot") return "Sawir Lagu Xaqiijiyey";
+	if (method === "admin_manual") return "Maamulka Fasaxay";
+	return "SMS Toos ah";
+}
 var ONLINE_STALE_MS = 18e4;
 function isUserCurrentlyOnline(row, nowMs) {
 	if (!row.is_online || !row.last_seen_at) return false;
@@ -85392,7 +90272,7 @@ function formatPlatformLabel(platform) {
 	if (platform === "web_desktop") return "Desktop Web";
 	return "TSP App";
 }
-var AdminPanel = ({ user, globalChangers, globalCurrencies, globalExchangeAmounts, globalSendAmounts, broadcasts, systemConfig, appUpdates, latestRelease }) => {
+var AdminPanel = ({ user, globalChangers, globalCurrencies, globalExchangeAmounts, globalSendAmounts, broadcasts, systemConfig, appUpdates, latestRelease, onOpenSomtelAdmin, onOpenSoltelcoAdmin }) => {
 	const [subTab, setSubTab] = import_react$1.useState("users");
 	const [users, setUsers] = import_react$1.useState([]);
 	const [usersLoading, setUsersLoading] = import_react$1.useState(true);
@@ -85404,10 +90284,25 @@ var AdminPanel = ({ user, globalChangers, globalCurrencies, globalExchangeAmount
 	const [userActionError, setUserActionError] = import_react$1.useState(null);
 	const [blockingTargetUid, setBlockingTargetUid] = import_react$1.useState(null);
 	const [blockReasonInput, setBlockReasonInput] = import_react$1.useState("");
+	const [proofPreviewUser, setProofPreviewUser] = import_react$1.useState(null);
+	const [proofZoomOpen, setProofZoomOpen] = import_react$1.useState(false);
+	import_react$1.useEffect(() => {
+		setProofZoomOpen(false);
+	}, [proofPreviewUser?.uid]);
+	const [reviewBucket, setReviewBucket] = import_react$1.useState("unreviewed");
+	const [reviewSearch, setReviewSearch] = import_react$1.useState("");
+	const [rejectingReviewUid, setRejectingReviewUid] = import_react$1.useState(null);
+	const [rejectReviewReason, setRejectReviewReason] = import_react$1.useState("");
+	const [supportThreads, setSupportThreads] = import_react$1.useState([]);
+	const [supportLoading, setSupportLoading] = import_react$1.useState(true);
+	const [supportError, setSupportError] = import_react$1.useState(null);
+	const [selectedSupportUid, setSelectedSupportUid] = import_react$1.useState("");
+	const supportNotifyMapRef = import_react$1.useRef(/* @__PURE__ */ new Map());
+	const supportInitialLoadedRef = import_react$1.useRef(false);
 	const [revenueFilter, setRevenueFilter] = import_react$1.useState("all");
 	const [revenueSearch, setRevenueSearch] = import_react$1.useState("");
 	const currentRegistrationFee = systemConfig.registration_fee_slsh || 4e3;
-	const [maintMessage, setMaintMessage] = import_react$1.useState(systemConfig.maintenance_message || "App-ka waxaa ku socda dayactir iyo hagaajin kooban. Fadlan dib u soo noqo daqiiqado kadib.");
+	const [maintMessage, setMaintMessage] = import_react$1.useState(systemConfig.maintenance_message || "App-ka waxaa ku socda dayactir iyo hagaajin kooban. Fadlan dib u soo noqo wax yar kadib.");
 	const [maintBusy, setMaintBusy] = import_react$1.useState(false);
 	const [maintError, setMaintError] = import_react$1.useState(null);
 	const [feeInput, setFeeInput] = import_react$1.useState(() => String(currentRegistrationFee));
@@ -85460,12 +90355,13 @@ var AdminPanel = ({ user, globalChangers, globalCurrencies, globalExchangeAmount
 	const [remBody, setRemBody] = import_react$1.useState(`Nooca cusub ee TSP (${formatVersionBadge(latestRelease.version)}) waa diyaar. Fadlan fur qaybta Updates ee app-ka si aad u cusboonaysiiso.`);
 	const [remBusy, setRemBusy] = import_react$1.useState(false);
 	const [remError, setRemError] = import_react$1.useState(null);
+	const [remSuccess, setRemSuccess] = import_react$1.useState(null);
 	const [versionListFilter, setVersionListFilter] = import_react$1.useState("outdated");
 	import_react$1.useEffect(() => {
 		setEmailVerified(user.emailVerified);
 	}, [user.emailVerified]);
 	import_react$1.useEffect(() => {
-		setMaintMessage(systemConfig.maintenance_message || "App-ka waxaa ku socda dayactir iyo hagaajin kooban. Fadlan dib u soo noqo daqiiqado kadib.");
+		setMaintMessage(systemConfig.maintenance_message || "App-ka waxaa ku socda dayactir iyo hagaajin kooban. Fadlan dib u soo noqo wax yar kadib.");
 	}, [systemConfig.maintenance_message]);
 	import_react$1.useEffect(() => {
 		setFeeInput(String(currentRegistrationFee));
@@ -85491,16 +90387,50 @@ var AdminPanel = ({ user, globalChangers, globalCurrencies, globalExchangeAmount
 		const unsubDirect = subscribeAllDirectMessagesForAdmin((rows) => {
 			setDirectMessages(rows);
 		});
+		const unsubSupport = subscribeAllSupportThreadsForAdmin((threads) => {
+			setSupportThreads(threads);
+			setSupportLoading(false);
+			setSupportError(null);
+			if (supportInitialLoadedRef.current) for (const t of threads) {
+				const prevUpdated = supportNotifyMapRef.current.get(t.id);
+				if (t.unread_by_admin && t.last_sender_role === "user" && t.updated_at !== prevUpdated) notifyTspActivity(`Cabasho Cusub (${t.user_name})`, t.last_message, "info");
+			}
+			const nextMap = /* @__PURE__ */ new Map();
+			for (const t of threads) nextMap.set(t.id, t.updated_at);
+			supportNotifyMapRef.current = nextMap;
+			supportInitialLoadedRef.current = true;
+			setSelectedSupportUid((prev) => {
+				if (prev) return prev;
+				return threads[0]?.user_uid || "";
+			});
+		}, (err) => {
+			setSupportLoading(false);
+			setSupportError(err.message);
+		});
 		return () => {
 			unsubUsers();
 			unsubDirect();
+			unsubSupport();
 		};
 	}, []);
 	const onlineUsersCount = import_react$1.useMemo(() => users.filter((u) => isUserCurrentlyOnline(u, nowMs)).length, [users, nowMs]);
 	const regularUsers = import_react$1.useMemo(() => users.filter((u) => u.role !== "admin"), [users]);
+	const unreviewedUsers = import_react$1.useMemo(() => regularUsers.filter((u) => u.registration_paid && !u.is_blocked && u.payment_review_status !== "verified" && u.payment_review_status !== "rejected"), [regularUsers]);
+	const verifiedUsers = import_react$1.useMemo(() => regularUsers.filter((u) => u.registration_paid && !u.is_blocked && u.payment_review_status === "verified"), [regularUsers]);
+	const rejectedUsers = import_react$1.useMemo(() => regularUsers.filter((u) => !u.registration_paid || u.is_blocked || u.payment_review_status === "rejected"), [regularUsers]);
+	const activePanelUsers = import_react$1.useMemo(() => users.filter((u) => u.role === "admin" || u.registration_paid && !u.is_blocked && u.payment_review_status !== "rejected"), [users]);
+	const activeOnlineCount = import_react$1.useMemo(() => activePanelUsers.filter((u) => isUserCurrentlyOnline(u, nowMs)).length, [activePanelUsers, nowMs]);
 	const paidUsersCount = import_react$1.useMemo(() => regularUsers.filter((u) => u.registration_paid).length, [regularUsers]);
 	const unpaidUsersCount = import_react$1.useMemo(() => regularUsers.filter((u) => !u.registration_paid).length, [regularUsers]);
-	const blockedUsersCount = import_react$1.useMemo(() => regularUsers.filter((u) => u.is_blocked).length, [regularUsers]);
+	const unreadSupportCount = import_react$1.useMemo(() => supportThreads.filter((t) => t.unread_by_admin).length, [supportThreads]);
+	const selectedSupportThread = import_react$1.useMemo(() => {
+		if (!selectedSupportUid) return null;
+		return supportThreads.find((t) => t.user_uid === selectedSupportUid) || null;
+	}, [selectedSupportUid, supportThreads]);
+	const selectedSupportUserFallback = import_react$1.useMemo(() => {
+		if (!selectedSupportUid) return null;
+		return regularUsers.find((u) => u.uid === selectedSupportUid) || null;
+	}, [regularUsers, selectedSupportUid]);
 	const updatedUsers = import_react$1.useMemo(() => regularUsers.filter((u) => compareSemver(u.app_version, latestRelease.version) >= 0), [latestRelease.version, regularUsers]);
 	const outdatedUsers = import_react$1.useMemo(() => regularUsers.filter((u) => compareSemver(u.app_version, latestRelease.version) < 0), [latestRelease.version, regularUsers]);
 	const filteredVersionUsers = import_react$1.useMemo(() => {
@@ -85516,19 +90446,30 @@ var AdminPanel = ({ user, globalChangers, globalCurrencies, globalExchangeAmount
 	const totalRevenueSlsh = import_react$1.useMemo(() => regularUsers.filter((u) => u.registration_paid).reduce((sum, u) => sum + (typeof u.registration_payment_amount === "number" && u.registration_payment_amount > 0 ? u.registration_payment_amount : REGISTRATION_PAYMENT_AMOUNT), 0), [regularUsers]);
 	const filteredUsers = import_react$1.useMemo(() => {
 		const q = searchQuery.trim().toLowerCase();
-		return users.filter((row) => {
+		return activePanelUsers.filter((row) => {
 			if (userFilter === "online" && !isUserCurrentlyOnline(row, nowMs)) return false;
-			if (userFilter === "paid" && !row.registration_paid) return false;
-			if (userFilter === "unpaid" && row.registration_paid) return false;
-			if (userFilter === "blocked" && !row.is_blocked) return false;
+			if (userFilter === "unreviewed" && (row.role === "admin" || row.payment_review_status === "verified")) return false;
+			if (userFilter === "verified" && (row.role === "admin" || row.payment_review_status !== "verified")) return false;
 			if (!q) return true;
 			return row.name.toLowerCase().includes(q) || row.email.toLowerCase().includes(q) || (row.device_model || "").toLowerCase().includes(q) || (row.device_os || "").toLowerCase().includes(q) || (row.registration_payment_tx_ref || "").toLowerCase().includes(q);
 		});
 	}, [
+		activePanelUsers,
 		nowMs,
 		searchQuery,
-		userFilter,
-		users
+		userFilter
+	]);
+	const filteredReviewUsers = import_react$1.useMemo(() => {
+		const source = reviewBucket === "verified" ? verifiedUsers : reviewBucket === "rejected" ? rejectedUsers : unreviewedUsers;
+		const q = reviewSearch.trim().toLowerCase();
+		if (!q) return source;
+		return source.filter((row) => row.name.toLowerCase().includes(q) || row.email.toLowerCase().includes(q) || (row.registration_payer_name || "").toLowerCase().includes(q) || (row.registration_payment_tx_ref || "").toLowerCase().includes(q) || (row.blocked_reason || "").toLowerCase().includes(q));
+	}, [
+		rejectedUsers,
+		reviewBucket,
+		reviewSearch,
+		unreviewedUsers,
+		verifiedUsers
 	]);
 	const filteredRevenueUsers = import_react$1.useMemo(() => {
 		const q = revenueSearch.trim().toLowerCase();
@@ -85647,9 +90588,53 @@ var AdminPanel = ({ user, globalChangers, globalCurrencies, globalExchangeAmount
 		setUserActionError(null);
 		try {
 			await adminApproveUserPayment(row.uid, row.name, currentRegistrationFee);
-			notifyTspActivity("Lacag-Bixin La Fasaxay", "Xogta waa la kaydiyey.", "success");
+			if (proofPreviewUser?.uid === row.uid) setProofPreviewUser(null);
+			notifyTspActivity("Lacag-Bixin La Fasaxay", "User-ka waxaa loo gudbiyey qaybta La Baadhay & Sax.", "success");
 		} catch (err) {
 			setUserActionError(err instanceof Error ? err.message : "Fasaxa lacagta wuu fashilmay.");
+		} finally {
+			setUserActionBusy(null);
+		}
+	};
+	const handleVerifyUserPayment = async (row) => {
+		if (userActionBusy) return;
+		setUserActionBusy(`verify_${row.uid}`);
+		setUserActionError(null);
+		try {
+			await adminSetPaymentReviewStatus(row.uid, "verified");
+			if (proofPreviewUser?.uid === row.uid) setProofPreviewUser(null);
+			notifyTspActivity("Sawirka Waa La Xaqiijiyey", `${row.name} waxaa loo raray qaybta Users-ka La Baadhay & Sax.`, "success");
+		} catch (err) {
+			setUserActionError(err instanceof Error ? err.message : "Xaqiijinta sawirku way fashilantay.");
+		} finally {
+			setUserActionBusy(null);
+		}
+	};
+	const handleReturnToUnreviewed = async (row) => {
+		if (userActionBusy) return;
+		setUserActionBusy(`pending_${row.uid}`);
+		setUserActionError(null);
+		try {
+			await adminSetPaymentReviewStatus(row.uid, "pending");
+			notifyTspActivity("Dib U Baadhis", `${row.name} waxaa lagu celiyey qaybta Aan La Baadhin.`, "info");
+		} catch (err) {
+			setUserActionError(err instanceof Error ? err.message : "Dib u celintu way fashilantay.");
+		} finally {
+			setUserActionBusy(null);
+		}
+	};
+	const handleRejectUserPayment = async (targetUid, targetName) => {
+		if (userActionBusy) return;
+		setUserActionBusy(`reject_${targetUid}`);
+		setUserActionError(null);
+		try {
+			await adminSetPaymentReviewStatus(targetUid, "rejected", rejectReviewReason);
+			setRejectingReviewUid(null);
+			setRejectReviewReason("");
+			if (proofPreviewUser?.uid === targetUid) setProofPreviewUser(null);
+			notifyTspActivity("User Waa La Diiday & La Xidhay", `${targetName || "User-ka"} waxaa loo raray qaybta La Diiday.`, "warning");
+		} catch (err) {
+			setUserActionError(err instanceof Error ? err.message : "Diidmada user-ku way fashilantay.");
 		} finally {
 			setUserActionBusy(null);
 		}
@@ -85997,21 +90982,24 @@ var AdminPanel = ({ user, globalChangers, globalCurrencies, globalExchangeAmount
 		e.preventDefault();
 		if (remBusy) return;
 		setRemError(null);
+		setRemSuccess(null);
 		if (outdatedUsers.length === 0) {
 			setRemError("Dhammaan users-ku waxay marayaan nooca ugu dambeeyey.");
 			return;
 		}
 		setRemBusy(true);
 		try {
-			notifyTspActivity("Fariinta Update-ka Waa La Diray", `Xogta waa la kaydiyey. Fariinta waxaa loo diray ${await sendUpdateReminderToOutdatedUsers(outdatedUsers.map((u) => ({
+			const okMsg = `Fariinta update-ka waa loo diray ${await sendUpdateReminderToOutdatedUsers(outdatedUsers.map((u) => ({
 				uid: u.uid,
 				email: u.email
 			})), remTitle, remBody, {
 				uid: user.uid,
 				name: user.displayName || "TSP Admin"
-			})} user oo aan weli update garayn.`, "success");
+			})} user. Waad ku celcelin kartaa mar kasta oo aad rabto.`;
+			setRemSuccess(okMsg);
+			notifyTspActivity("Fariinta Update-ka Waa La Diray", okMsg, "success");
 		} catch (err) {
-			setRemError(err instanceof Error ? err.message : "Dirista fariimaha update-ka way fashilantay.");
+			setRemError(formatAuthError(err));
 		} finally {
 			setRemBusy(false);
 		}
@@ -86124,21 +91112,42 @@ var AdminPanel = ({ user, globalChangers, globalCurrencies, globalExchangeAmount
 							})]
 						}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 							className: "flex flex-wrap items-center gap-2",
-							children: [/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
-								type: "button",
-								onClick: () => setSubTab("revenue"),
-								className: "inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#063CA4]/30 bg-[#063CA4]/10 px-3 text-xs font-bold text-[#063CA4] dark:border-[#12C9F3]/30 dark:bg-[#12C9F3]/15 dark:text-[#12C9F3] whitespace-nowrap transition hover:opacity-90 tabular-nums",
-								children: [/* @__PURE__ */ import_jsx_runtime.jsx(Coins, { className: "h-3.5 w-3.5 shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsxs("span", { children: [
-									"Khidmada: ",
-									formatPlainNumber(currentRegistrationFee),
-									" SLSH"
-								] })]
-							}), /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
-								type: "button",
-								onClick: () => setSubTab("system"),
-								className: `inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold whitespace-nowrap transition ${systemConfig.maintenance_mode ? "border-amber-500/60 bg-amber-500/15 text-amber-700 dark:text-amber-300" : "border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] text-[var(--tsp-text)] hover:bg-[var(--tsp-surface-subtle)]"}`,
-								children: [/* @__PURE__ */ import_jsx_runtime.jsx(Wrench, { className: "h-3.5 w-3.5 shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: systemConfig.maintenance_mode ? "Dayactir: Daaran" : "Dayactir: Damiyay" })]
-							})]
+							children: [
+								onOpenSomtelAdmin && /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+									type: "button",
+									onClick: onOpenSomtelAdmin,
+									className: "inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#FFE000]/60 bg-[#02329E] px-3 text-xs font-extrabold text-white whitespace-nowrap transition hover:brightness-110 active:scale-95",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+										className: "inline-block h-2.5 w-2.5 rounded-full bg-[#FFE000]",
+										"aria-hidden": "true"
+									}), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Maamul SOMTEL" })]
+								}),
+								onOpenSoltelcoAdmin && /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+									type: "button",
+									onClick: onOpenSoltelcoAdmin,
+									className: "inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-fuchsia-300/60 bg-[#3B178F] px-3 text-xs font-extrabold text-white whitespace-nowrap transition hover:brightness-110 active:scale-95",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+										className: "inline-block h-2.5 w-2.5 rounded-full bg-fuchsia-300",
+										"aria-hidden": "true"
+									}), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Maamul SOLTELCO" })]
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+									type: "button",
+									onClick: () => setSubTab("revenue"),
+									className: "inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#063CA4]/30 bg-[#063CA4]/10 px-3 text-xs font-bold text-[#063CA4] dark:border-[#12C9F3]/30 dark:bg-[#12C9F3]/15 dark:text-[#12C9F3] whitespace-nowrap transition hover:opacity-90 tabular-nums",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx(Coins, { className: "h-3.5 w-3.5 shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsxs("span", { children: [
+										"Khidmada: ",
+										formatPlainNumber(currentRegistrationFee),
+										" SLSH"
+									] })]
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+									type: "button",
+									onClick: () => setSubTab("system"),
+									className: `inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold whitespace-nowrap transition ${systemConfig.maintenance_mode ? "border-amber-500/60 bg-amber-500/15 text-amber-700 dark:text-amber-300" : "border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] text-[var(--tsp-text)] hover:bg-[var(--tsp-surface-subtle)]"}`,
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx(Wrench, { className: "h-3.5 w-3.5 shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: systemConfig.maintenance_mode ? "Dayactir: Daaran" : "Dayactir: Damiyay" })]
+								})
+							]
 						})]
 					}),
 					!emailVerified && user.uid !== "NLodc9DaPdNllvY4ETU5SgAQgtk1" && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
@@ -86181,10 +91190,10 @@ var AdminPanel = ({ user, globalChangers, globalCurrencies, globalExchangeAmount
 								className: "rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3.5 py-3",
 								children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
 									className: "text-xs text-[var(--tsp-text-muted)]",
-									children: "Tirada Users-ka"
+									children: "Users-ka Active"
 								}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
 									className: "mt-1 text-2xl font-extrabold tabular-nums",
-									children: users.length
+									children: activePanelUsers.length
 								})]
 							}),
 							/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
@@ -86201,20 +91210,20 @@ var AdminPanel = ({ user, globalChangers, globalCurrencies, globalExchangeAmount
 								className: "rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3.5 py-3",
 								children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
 									className: "text-xs text-[var(--tsp-text-muted)]",
-									children: "Wadarta Dakhliga"
-								}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-									className: "mt-1 text-xl font-extrabold text-[#063CA4] dark:text-[#12C9F3] tabular-nums",
-									children: [formatPlainNumber(totalRevenueSlsh), " SLSH"]
+									children: "Sugaya Baadhis"
+								}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+									className: "mt-1 text-2xl font-extrabold text-amber-600 dark:text-amber-400 tabular-nums",
+									children: unreviewedUsers.length
 								})]
 							}),
 							/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 								className: "rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3.5 py-3",
 								children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
 									className: "text-xs text-[var(--tsp-text-muted)]",
-									children: "Sariflaysha Guud"
-								}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-									className: "mt-1 text-2xl font-extrabold tabular-nums",
-									children: globalChangers.length
+									children: "Wadarta Dakhliga"
+								}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "mt-1 text-xl font-extrabold text-[#063CA4] dark:text-[#12C9F3] tabular-nums",
+									children: [formatPlainNumber(totalRevenueSlsh), " SLSH"]
 								})]
 							})
 						]
@@ -86222,13 +91231,25 @@ var AdminPanel = ({ user, globalChangers, globalCurrencies, globalExchangeAmount
 				]
 			}),
 			/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-				className: "grid grid-cols-3 gap-1.5 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-card)] p-1.5 sm:grid-cols-7",
+				className: "grid grid-cols-3 gap-1.5 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-card)] p-1.5 sm:grid-cols-5 lg:grid-cols-9",
 				children: [
 					/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
 						type: "button",
 						onClick: () => setSubTab("users"),
 						className: `flex min-h-[46px] flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 text-[11px] font-bold whitespace-nowrap transition ${subTab === "users" ? "tsp-tab-active" : "text-[var(--tsp-text-muted)] hover:bg-[var(--tsp-surface-subtle)]"}`,
 						children: [/* @__PURE__ */ import_jsx_runtime.jsx(Users, { className: "h-4 w-4 shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Users & Xidhid" })]
+					}),
+					/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+						type: "button",
+						onClick: () => setSubTab("review"),
+						className: `relative flex min-h-[46px] flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 text-[11px] font-bold whitespace-nowrap transition ${subTab === "review" ? "tsp-tab-active" : "text-[var(--tsp-text-muted)] hover:bg-[var(--tsp-surface-subtle)]"}`,
+						children: [/* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+							className: "relative inline-flex",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx(ScanLine, { className: "h-4 w-4 shrink-0" }), unreviewedUsers.length > 0 && /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+								className: "absolute -top-1.5 -right-2.5 inline-flex min-w-[16px] items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-extrabold text-white tabular-nums",
+								children: unreviewedUsers.length
+							})]
+						}), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Baadhista" })]
 					}),
 					/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
 						type: "button",
@@ -86256,6 +91277,18 @@ var AdminPanel = ({ user, globalChangers, globalCurrencies, globalExchangeAmount
 					}),
 					/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
 						type: "button",
+						onClick: () => setSubTab("help"),
+						className: `relative flex min-h-[46px] flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 text-[11px] font-bold whitespace-nowrap transition ${subTab === "help" ? "tsp-tab-active" : "text-[var(--tsp-text-muted)] hover:bg-[var(--tsp-surface-subtle)]"}`,
+						children: [/* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+							className: "relative inline-flex",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx(Headphones, { className: "h-4 w-4 shrink-0" }), unreadSupportCount > 0 && /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+								className: "absolute -top-1.5 -right-2 inline-flex min-w-[16px] items-center justify-center rounded-full bg-[#E53935] px-1 text-[9px] font-extrabold text-white tabular-nums",
+								children: unreadSupportCount
+							})]
+						}), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Cabasho & Chat" })]
+					}),
+					/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+						type: "button",
 						onClick: () => setSubTab("updates"),
 						className: `flex min-h-[46px] flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 text-[11px] font-bold whitespace-nowrap transition ${subTab === "updates" ? "tsp-tab-active" : "text-[var(--tsp-text-muted)] hover:bg-[var(--tsp-surface-subtle)]"}`,
 						children: [/* @__PURE__ */ import_jsx_runtime.jsx(CircleArrowUp, { className: "h-4 w-4 shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Updates" })]
@@ -86273,42 +91306,60 @@ var AdminPanel = ({ user, globalChangers, globalCurrencies, globalExchangeAmount
 				children: [
 					/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 						className: "space-y-3",
-						children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("h2", {
-							className: "text-lg font-bold",
-							children: "Xakamaynta Users-ka & Qalabkooda"
-						}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
-							className: "text-xs text-[var(--tsp-text-muted)]",
-							children: "Arag nooca mobilka, xidh ama fur akoonka (Block/Unblock), ama gacanta ku fasax lacag-bixinta qofka fariintu ka daahday."
-						})] }), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-							className: "flex flex-wrap items-center gap-1.5 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-1",
-							children: [
-								{
-									id: "all",
-									label: `Dhammaan (${users.length})`
-								},
-								{
-									id: "online",
-									label: `Online (${onlineUsersCount})`
-								},
-								{
-									id: "paid",
-									label: `Bixiyey (${paidUsersCount})`
-								},
-								{
-									id: "unpaid",
-									label: `Sugaya (${unpaidUsersCount})`
-								},
-								{
-									id: "blocked",
-									label: `Xidhan (${blockedUsersCount})`
-								}
-							].map((f) => /* @__PURE__ */ import_jsx_runtime.jsx("button", {
-								type: "button",
-								onClick: () => setUserFilter(f.id),
-								className: `min-h-[34px] rounded-lg px-2.5 text-xs font-semibold whitespace-nowrap transition ${userFilter === f.id ? "bg-[var(--tsp-card)] text-[var(--tsp-text)] shadow-xs" : "text-[var(--tsp-text-muted)] hover:text-[var(--tsp-text)]"}`,
-								children: f.label
-							}, f.id))
-						})]
+						children: [
+							/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("h2", {
+								className: "text-lg font-bold",
+								children: "Users-ka Active & Qalabkooda"
+							}), /* @__PURE__ */ import_jsx_runtime.jsxs("p", {
+								className: "text-xs text-[var(--tsp-text-muted)]",
+								children: [
+									"Halkan waxaa ka muuqda keliya users-ka sawirkooda la baadhay ama app-ka isticmaalaya. Users-ka la diiday ama aan sawir soo gelin waxay si gooni ah ugu jiraan qaybta ",
+									/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "Baadhista → La Diiday" }),
+									"."
+								]
+							})] }),
+							unreviewedUsers.length > 0 && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+									className: "font-semibold text-amber-800 dark:text-amber-300",
+									children: [unreviewedUsers.length, " user oo cusub ayaa sugaya in sawirka lacagtooda la baadho."]
+								}), /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+									type: "button",
+									onClick: () => {
+										setReviewBucket("unreviewed");
+										setSubTab("review");
+									},
+									className: "inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-amber-500 px-3 text-xs font-bold text-white hover:opacity-95 whitespace-nowrap",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx(ScanLine, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Fur Baadhista" })]
+								})]
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+								className: "flex flex-wrap items-center gap-1.5 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-1",
+								children: [
+									{
+										id: "all",
+										label: `Active (${activePanelUsers.length})`
+									},
+									{
+										id: "online",
+										label: `Online (${activeOnlineCount})`
+									},
+									{
+										id: "unreviewed",
+										label: `Aan La Baadhin (${unreviewedUsers.length})`
+									},
+									{
+										id: "verified",
+										label: `La Saxay (${verifiedUsers.length})`
+									}
+								].map((f) => /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+									type: "button",
+									onClick: () => setUserFilter(f.id),
+									className: `min-h-[34px] rounded-lg px-2.5 text-xs font-semibold whitespace-nowrap transition ${userFilter === f.id ? "bg-[var(--tsp-card)] text-[var(--tsp-text)] shadow-xs" : "text-[var(--tsp-text-muted)] hover:text-[var(--tsp-text)]"}`,
+									children: f.label
+								}, f.id))
+							})
+						]
 					}),
 					/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 						className: "relative",
@@ -86354,6 +91405,14 @@ var AdminPanel = ({ user, globalChangers, globalCurrencies, globalExchangeAmount
 														row.role === "admin" && /* @__PURE__ */ import_jsx_runtime.jsx("span", {
 															className: "text-xs font-bold text-[#063CA4] dark:text-[#12C9F3]",
 															children: "· Admin"
+														}),
+														row.role !== "admin" && row.payment_review_status === "verified" && /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+															className: "inline-flex items-center gap-1 text-xs font-bold text-[#12A150]",
+															children: "· La Baadhay & Sax"
+														}),
+														row.role !== "admin" && row.registration_paid && row.payment_review_status !== "verified" && row.payment_review_status !== "rejected" && /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+															className: "inline-flex items-center gap-1 text-xs font-bold text-amber-600 dark:text-amber-400",
+															children: "· Sugaya Baadhista"
 														}),
 														row.is_blocked && /* @__PURE__ */ import_jsx_runtime.jsx("span", {
 															className: "text-xs font-bold text-[#E53935]",
@@ -86404,7 +91463,7 @@ var AdminPanel = ({ user, globalChangers, globalCurrencies, globalExchangeAmount
 												}),
 												/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 													className: "inline-flex items-center gap-1.5 text-[var(--tsp-text-muted)] tabular-nums",
-													children: [/* @__PURE__ */ import_jsx_runtime.jsx(CircleCheck, { className: `h-3.5 w-3.5 shrink-0 ${row.registration_paid ? "text-[#12A150]" : "text-amber-500"}` }), /* @__PURE__ */ import_jsx_runtime.jsxs("span", { children: [row.registration_paid ? "Diiwaangashan" : "Sugaya Lacagta", row.registration_payment_tx_ref ? ` · Tixraac: ${row.registration_payment_tx_ref}` : ""] })]
+													children: [/* @__PURE__ */ import_jsx_runtime.jsx(CircleCheck, { className: `h-3.5 w-3.5 shrink-0 ${row.registration_paid ? "text-[#12A150]" : "text-amber-500"}` }), /* @__PURE__ */ import_jsx_runtime.jsxs("span", { children: [row.registration_paid ? formatVerificationLabel(row.registration_verification_method) : "Sugaya Lacagta", row.registration_payment_tx_ref ? ` · Tixraac: ${row.registration_payment_tx_ref}` : ""] })]
 												})
 											]
 										})]
@@ -86412,6 +91471,12 @@ var AdminPanel = ({ user, globalChangers, globalCurrencies, globalExchangeAmount
 									isRegularUser && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 										className: "flex flex-wrap items-center gap-2 pt-1",
 										children: [
+											row.registration_payment_screenshot && /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+												type: "button",
+												onClick: () => setProofPreviewUser(row),
+												className: "inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#063CA4]/35 bg-[#063CA4]/10 px-3 text-xs font-bold text-[#063CA4] dark:border-[#12C9F3]/35 dark:bg-[#12C9F3]/15 dark:text-[#12C9F3] hover:opacity-90 whitespace-nowrap",
+												children: [/* @__PURE__ */ import_jsx_runtime.jsx(Eye, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Eeg Sawirka Lacagta" })]
+											}),
 											!row.registration_paid && /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
 												type: "button",
 												disabled: userActionBusy !== null,
@@ -86443,7 +91508,16 @@ var AdminPanel = ({ user, globalChangers, globalCurrencies, globalExchangeAmount
 													setSubTab("broadcast");
 												},
 												className: "inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3 text-xs font-semibold hover:bg-[var(--tsp-surface-subtle)] whitespace-nowrap",
-												children: [/* @__PURE__ */ import_jsx_runtime.jsx(Bell, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "U Dir Fariin Gaar ah" })]
+												children: [/* @__PURE__ */ import_jsx_runtime.jsx(Bell, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "U Dir Fariin" })]
+											}),
+											/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+												type: "button",
+												onClick: () => {
+													setSelectedSupportUid(row.uid);
+													setSubTab("help");
+												},
+												className: "inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3 text-xs font-semibold hover:bg-[var(--tsp-surface-subtle)] whitespace-nowrap",
+												children: [/* @__PURE__ */ import_jsx_runtime.jsx(Headphones, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Chat / Cod" })]
 											})
 										]
 									}),
@@ -86469,6 +91543,261 @@ var AdminPanel = ({ user, globalChangers, globalCurrencies, globalExchangeAmount
 												onClick: () => {
 													setBlockingTargetUid(null);
 													setBlockReasonInput("");
+												},
+												className: "inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-3 text-xs font-semibold whitespace-nowrap",
+												children: "Ka Noqo"
+											})]
+										})]
+									})
+								]
+							}, row.uid);
+						})
+					})
+				]
+			}),
+			subTab === "review" && /* @__PURE__ */ import_jsx_runtime.jsxs("section", {
+				className: "tsp-card p-5 space-y-4",
+				children: [
+					/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "space-y-3",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("h2", {
+							className: "text-lg font-bold",
+							children: "Baadhista Sawirada Lacag-Bixinta"
+						}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+							className: "text-xs text-[var(--tsp-text-muted)]",
+							children: "Users-ku waxay u kala saaran yihiin 3 qaybood oo aan isku dhex jirin: kuwa cusub ee sugaya baadhista sawirkooda, kuwa la baadhay ee la saxay, iyo kuwa la diiday ama aan sawir sax ah soo gelin."
+						})] }), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "grid grid-cols-1 gap-2 sm:grid-cols-3",
+							children: [
+								/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+									type: "button",
+									onClick: () => setReviewBucket("unreviewed"),
+									className: `flex min-h-[48px] items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs font-bold transition ${reviewBucket === "unreviewed" ? "border-amber-500 bg-amber-500/12 text-amber-800 dark:text-amber-300" : "border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] text-[var(--tsp-text-muted)] hover:text-[var(--tsp-text)]"}`,
+									children: [/* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+										className: "inline-flex items-center gap-1.5",
+										children: [/* @__PURE__ */ import_jsx_runtime.jsx(Clock, { className: "h-4 w-4 shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Aan La Baadhin" })]
+									}), /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+										className: "rounded-md bg-amber-500 px-2 py-0.5 text-[11px] font-extrabold text-white tabular-nums",
+										children: unreviewedUsers.length
+									})]
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+									type: "button",
+									onClick: () => setReviewBucket("verified"),
+									className: `flex min-h-[48px] items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs font-bold transition ${reviewBucket === "verified" ? "border-[#12A150] bg-[#12A150]/12 text-[#12A150]" : "border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] text-[var(--tsp-text-muted)] hover:text-[var(--tsp-text)]"}`,
+									children: [/* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+										className: "inline-flex items-center gap-1.5",
+										children: [/* @__PURE__ */ import_jsx_runtime.jsx(CircleCheck, { className: "h-4 w-4 shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "La Baadhay & Sax" })]
+									}), /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+										className: "rounded-md bg-[#12A150] px-2 py-0.5 text-[11px] font-extrabold text-white tabular-nums",
+										children: verifiedUsers.length
+									})]
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+									type: "button",
+									onClick: () => setReviewBucket("rejected"),
+									className: `flex min-h-[48px] items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs font-bold transition ${reviewBucket === "rejected" ? "border-[#E53935] bg-[#E53935]/12 text-[#E53935]" : "border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] text-[var(--tsp-text-muted)] hover:text-[var(--tsp-text)]"}`,
+									children: [/* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+										className: "inline-flex items-center gap-1.5",
+										children: [/* @__PURE__ */ import_jsx_runtime.jsx(CircleX, { className: "h-4 w-4 shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "La Diiday" })]
+									}), /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+										className: "rounded-md bg-[#E53935] px-2 py-0.5 text-[11px] font-extrabold text-white tabular-nums",
+										children: rejectedUsers.length
+									})]
+								})
+							]
+						})]
+					}),
+					/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "relative",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsx(Search, { className: "pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--tsp-text-muted)]" }), /* @__PURE__ */ import_jsx_runtime.jsx("input", {
+							type: "text",
+							value: reviewSearch,
+							onChange: (e) => setReviewSearch(e.target.value),
+							placeholder: "Raadi magac, email, tixraac, ama sabab...",
+							className: "tsp-input pl-10"
+						})]
+					}),
+					(usersError || userActionError) && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+						className: "rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3.5 py-2.5 text-sm text-[#E53935]",
+						children: usersError || userActionError
+					}),
+					usersLoading ? /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "flex items-center gap-2 py-8 text-sm text-[var(--tsp-text-muted)]",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, { className: "h-4 w-4 animate-spin" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Waa la soo akhrinayaa diiwaanka baadhista..." })]
+					}) : filteredReviewUsers.length === 0 ? /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+						className: "py-8 text-center text-sm text-[var(--tsp-text-muted)]",
+						children: reviewBucket === "unreviewed" ? "Ma jiro user cusub oo sugaya baadhista sawirka hadda." : reviewBucket === "verified" ? "Weli ma jiro user ku jira qaybta La Baadhay & Sax." : "Ma jiro user la diiday ama aan sawir soo gelin."
+					}) : /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+						className: "space-y-3",
+						children: filteredReviewUsers.map((row) => {
+							const isRejectingThisRow = rejectingReviewUid === row.uid;
+							const noScreenshotSubmitted = !row.registration_paid;
+							return /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: `rounded-2xl border p-4 space-y-3 ${reviewBucket === "verified" ? "border-[#12A150]/35 bg-[#12A150]/4" : reviewBucket === "rejected" ? "border-[#E53935]/35 bg-[#E53935]/4" : "border-amber-500/40 bg-amber-500/5"}`,
+								children: [
+									/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+										className: "flex flex-col gap-3 sm:flex-row sm:items-start",
+										children: [row.registration_payment_screenshot ? /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+											type: "button",
+											onClick: () => setProofPreviewUser(row),
+											className: "group relative h-28 w-full shrink-0 overflow-hidden rounded-xl border border-[var(--tsp-border)] bg-black/10 sm:w-28",
+											children: [/* @__PURE__ */ import_jsx_runtime.jsx("img", {
+												src: row.registration_payment_screenshot,
+												alt: `Sawirka lacag-bixinta ee ${row.name}`,
+												className: "h-full w-full object-cover"
+											}), /* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+												className: "absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-black/65 py-1 text-[10px] font-bold text-white",
+												children: [/* @__PURE__ */ import_jsx_runtime.jsx(Eye, { className: "h-3 w-3" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Balladhi" })]
+											})]
+										}) : /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+											className: "flex h-20 w-full shrink-0 flex-col items-center justify-center rounded-xl border border-dashed border-[var(--tsp-border)] bg-[var(--tsp-card)] px-2 text-center text-[11px] font-semibold text-[var(--tsp-text-muted)] sm:h-28 sm:w-28",
+											children: [/* @__PURE__ */ import_jsx_runtime.jsx(ScanLine, { className: "mb-1 h-5 w-5 opacity-60" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Sawir lama hayo" })]
+										}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+											className: "min-w-0 flex-1 space-y-1.5",
+											children: [
+												/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+													className: "flex flex-wrap items-center gap-2",
+													children: [
+														/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+															className: "text-sm font-extrabold truncate",
+															children: row.name
+														}),
+														reviewBucket === "unreviewed" && /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+															className: "text-xs font-bold text-amber-700 dark:text-amber-300",
+															children: "· Sugaya Baadhista"
+														}),
+														reviewBucket === "verified" && /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+															className: "text-xs font-bold text-[#12A150]",
+															children: "· La Baadhay & Sax"
+														}),
+														reviewBucket === "rejected" && /* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+															className: "text-xs font-bold text-[#E53935]",
+															children: ["· ", noScreenshotSubmitted ? "Sawir Ma Soo Gelin (Lama Soo Dayn)" : "Maamulka Diiday / Xidhay"]
+														})
+													]
+												}),
+												/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+													className: "text-xs text-[var(--tsp-text-muted)] truncate",
+													children: row.email
+												}),
+												/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+													className: "flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--tsp-text)]",
+													children: [
+														/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+															className: "font-semibold tabular-nums",
+															children: row.registration_paid ? `${formatPlainNumber(row.registration_payment_amount || 4e3)} SLSH` : "Ma bixin / Ma xaqiijin"
+														}),
+														row.registration_paid && /* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+															className: "text-[var(--tsp-text-muted)]",
+															children: ["· ", formatVerificationLabel(row.registration_verification_method)]
+														}),
+														row.registration_payment_tx_ref && /* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+															className: "font-mono text-[var(--tsp-text-muted)]",
+															children: ["· Tixraac: ", row.registration_payment_tx_ref]
+														}),
+														/* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+															className: "text-[var(--tsp-text-muted)] tabular-nums",
+															children: ["· ", formatShortDateTime(row.registration_paid_at || row.created_at)]
+														})
+													]
+												}),
+												row.payment_reviewed_at && reviewBucket === "verified" && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+													className: "text-[11px] font-semibold text-[#12A150] tabular-nums",
+													children: ["La xaqiijiyey: ", formatShortDateTime(row.payment_reviewed_at)]
+												}),
+												row.blocked_reason && reviewBucket === "rejected" && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+													className: "text-xs font-medium text-[#E53935]",
+													children: ["Sababta: ", row.blocked_reason]
+												}),
+												row.registration_payment_sms && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+													className: "rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-2.5 py-2 text-[11px] leading-relaxed text-[var(--tsp-text)] break-words",
+													children: row.registration_payment_sms
+												})
+											]
+										})]
+									}),
+									/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+										className: "flex flex-wrap items-center gap-2 pt-1",
+										children: [
+											row.registration_payment_screenshot && /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+												type: "button",
+												onClick: () => setProofPreviewUser(row),
+												className: "inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#063CA4]/35 bg-[#063CA4]/10 px-3 text-xs font-bold text-[#063CA4] dark:border-[#12C9F3]/35 dark:bg-[#12C9F3]/15 dark:text-[#12C9F3] hover:opacity-90 whitespace-nowrap",
+												children: [/* @__PURE__ */ import_jsx_runtime.jsx(Eye, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Eeg Sawirka" })]
+											}),
+											reviewBucket === "unreviewed" && /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+												type: "button",
+												disabled: userActionBusy !== null,
+												onClick: () => void handleVerifyUserPayment(row),
+												className: "inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#12A150] px-3 text-xs font-bold text-white hover:opacity-95 disabled:opacity-50 whitespace-nowrap",
+												children: [/* @__PURE__ */ import_jsx_runtime.jsx(CircleCheck, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: userActionBusy === `verify_${row.uid}` ? "Waa la xaqiijinayaa..." : "Sax & Xaqiiji" })]
+											}), /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+												type: "button",
+												disabled: userActionBusy !== null,
+												onClick: () => {
+													setRejectingReviewUid(isRejectingThisRow ? null : row.uid);
+													setRejectReviewReason("");
+												},
+												className: "inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#E53935]/40 bg-[#E53935]/10 px-3 text-xs font-bold text-[#E53935] hover:bg-[#E53935]/15 disabled:opacity-50 whitespace-nowrap",
+												children: [/* @__PURE__ */ import_jsx_runtime.jsx(CircleX, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Diid & Xidh" })]
+											})] }),
+											reviewBucket === "verified" && /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+												type: "button",
+												disabled: userActionBusy !== null,
+												onClick: () => void handleReturnToUnreviewed(row),
+												className: "inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-3 text-xs font-semibold hover:bg-[var(--tsp-surface-subtle)] disabled:opacity-50 whitespace-nowrap",
+												children: [/* @__PURE__ */ import_jsx_runtime.jsx(RefreshCw, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Dib u Baadh" })]
+											}), /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+												type: "button",
+												disabled: userActionBusy !== null,
+												onClick: () => {
+													setRejectingReviewUid(isRejectingThisRow ? null : row.uid);
+													setRejectReviewReason("");
+												},
+												className: "inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#E53935]/40 bg-[#E53935]/10 px-3 text-xs font-bold text-[#E53935] hover:bg-[#E53935]/15 disabled:opacity-50 whitespace-nowrap",
+												children: [/* @__PURE__ */ import_jsx_runtime.jsx(Ban, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Diid & Xidh" })]
+											})] }),
+											reviewBucket === "rejected" && /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+												type: "button",
+												disabled: userActionBusy !== null,
+												onClick: () => void handleApproveUserPayment(row),
+												className: "inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#12A150] px-3 text-xs font-bold text-white hover:opacity-95 disabled:opacity-50 whitespace-nowrap",
+												children: [/* @__PURE__ */ import_jsx_runtime.jsx(UserCheck, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: userActionBusy === `pay_${row.uid}` ? "Waa la fasaxayaa..." : "Fasaxi & U Guuri La Saxay" })]
+											}),
+											/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+												type: "button",
+												onClick: () => {
+													setSelectedSupportUid(row.uid);
+													setSubTab("help");
+												},
+												className: "inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-3 text-xs font-semibold hover:bg-[var(--tsp-surface-subtle)] whitespace-nowrap",
+												children: [/* @__PURE__ */ import_jsx_runtime.jsx(Headphones, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Chat / Cod" })]
+											})
+										]
+									}),
+									isRejectingThisRow && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+										className: "rounded-xl border border-[#E53935]/30 bg-[#E53935]/5 p-3 space-y-2.5",
+										children: [/* @__PURE__ */ import_jsx_runtime.jsx("input", {
+											type: "text",
+											maxLength: 240,
+											value: rejectReviewReason,
+											onChange: (e) => setRejectReviewReason(e.target.value),
+											placeholder: "Sababta loo diiday sawirka ama loo xidhayo akoonkan...",
+											className: "tsp-input text-xs"
+										}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+											className: "flex flex-wrap gap-2",
+											children: [/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+												type: "button",
+												disabled: userActionBusy !== null,
+												onClick: () => void handleRejectUserPayment(row.uid, row.name),
+												className: "inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#E53935] px-3 text-xs font-bold text-white whitespace-nowrap",
+												children: [/* @__PURE__ */ import_jsx_runtime.jsx(Check, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: userActionBusy === `reject_${row.uid}` ? "Waa la diidayaa..." : "Xaqiiji Diidmada & Xidh" })]
+											}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+												type: "button",
+												onClick: () => {
+													setRejectingReviewUid(null);
+													setRejectReviewReason("");
 												},
 												className: "inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-3 text-xs font-semibold whitespace-nowrap",
 												children: "Ka Noqo"
@@ -87202,13 +92531,19 @@ var AdminPanel = ({ user, globalChangers, globalCurrencies, globalExchangeAmount
 													row.registration_payment_tx_ref || "—",
 													" ·",
 													" ",
-													formatShortDateTime(row.registration_paid_at || row.created_at)
+													formatShortDateTime(row.registration_paid_at || row.created_at),
+													row.registration_paid ? ` · ${formatVerificationLabel(row.registration_verification_method)}` : ""
 												]
 											})
 										]
-									}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-										className: "flex items-center gap-3 shrink-0",
-										children: row.registration_paid ? /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+										className: "flex flex-wrap items-center gap-3 shrink-0",
+										children: [row.registration_payment_screenshot && /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+											type: "button",
+											onClick: () => setProofPreviewUser(row),
+											className: "inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#063CA4]/35 bg-[#063CA4]/10 px-3 text-xs font-bold text-[#063CA4] dark:border-[#12C9F3]/35 dark:bg-[#12C9F3]/15 dark:text-[#12C9F3] hover:opacity-90 whitespace-nowrap",
+											children: [/* @__PURE__ */ import_jsx_runtime.jsx(Eye, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Eeg Sawirka" })]
+										}), row.registration_paid ? /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 											className: "text-right",
 											children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 												className: "text-sm font-extrabold text-[#12A150] tabular-nums",
@@ -87220,7 +92555,7 @@ var AdminPanel = ({ user, globalChangers, globalCurrencies, globalExchangeAmount
 												]
 											}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
 												className: "text-[11px] font-semibold text-[#12A150]",
-												children: "La Xaqiijiyey"
+												children: row.registration_verification_method === "screenshot" ? "Sawir Lagu Xaqiijiyey" : "La Xaqiijiyey"
 											})]
 										}) : /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
 											type: "button",
@@ -87228,7 +92563,7 @@ var AdminPanel = ({ user, globalChangers, globalCurrencies, globalExchangeAmount
 											onClick: () => void handleApproveUserPayment(row),
 											className: "inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#12A150] px-3 text-xs font-bold text-white whitespace-nowrap",
 											children: [/* @__PURE__ */ import_jsx_runtime.jsx(UserCheck, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: userActionBusy === `pay_${row.uid}` ? "Waa la fasaxayaa..." : "Fasaxi Lacagta" })]
-										})
+										})]
 									})]
 								}, row.uid))
 							})
@@ -87419,6 +92754,133 @@ var AdminPanel = ({ user, globalChangers, globalCurrencies, globalExchangeAmount
 					})]
 				})]
 			}),
+			subTab === "help" && /* @__PURE__ */ import_jsx_runtime.jsx("section", {
+				className: "space-y-4",
+				children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "tsp-card p-5 space-y-4",
+					children: [
+						/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "flex flex-wrap items-center justify-between gap-3",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "flex items-center gap-3",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+									className: "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#063CA4]/10 text-[#063CA4] dark:bg-[#12C9F3]/15 dark:text-[#12C9F3]",
+									children: /* @__PURE__ */ import_jsx_runtime.jsx(Headphones, { className: "h-6 w-6" })
+								}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("h2", {
+									className: "text-lg font-bold",
+									children: "Cabashooyinka & Wada-Hadalka Users-ka"
+								}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+									className: "text-xs text-[var(--tsp-text-muted)]",
+									children: "Halkan ka arag fariimaha, sawirrada, video-yada, iyo codadka users-ka, toosna ugaga jawaab."
+								})] })]
+							}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "flex flex-wrap items-center gap-2",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+									type: "button",
+									onClick: () => setSubTab("users"),
+									className: "inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3 text-xs font-bold text-[var(--tsp-text)] hover:bg-[var(--tsp-surface-subtle)] active:scale-95 transition whitespace-nowrap",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx(ArrowLeft, { className: "h-4 w-4" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Ku noqo Dashboard-ka" })]
+								}), regularUsers.length > 0 && /* @__PURE__ */ import_jsx_runtime.jsxs("select", {
+									"aria-label": "Dooro user aad la hadasho",
+									value: selectedSupportUid,
+									onChange: (e) => setSelectedSupportUid(e.target.value),
+									className: "tsp-select max-w-xs py-2 text-xs",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx("option", {
+										value: "",
+										children: "-- Dooro User aad la hadasho --"
+									}), regularUsers.map((u) => /* @__PURE__ */ import_jsx_runtime.jsxs("option", {
+										value: u.uid,
+										children: [
+											u.name,
+											" (",
+											u.email,
+											")"
+										]
+									}, u.uid))]
+								})]
+							})]
+						}),
+						supportError && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+							className: "rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3.5 py-2.5 text-sm text-[#E53935]",
+							children: supportError
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "grid grid-cols-1 gap-4 md:grid-cols-[260px_1fr]",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-2 space-y-1.5 max-h-[420px] overflow-y-auto",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-[var(--tsp-text-muted)]",
+									children: [
+										"Wada-hadallada (",
+										supportThreads.length,
+										")"
+									]
+								}), supportLoading ? /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "flex items-center gap-2 px-2 py-4 text-xs text-[var(--tsp-text-muted)]",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, { className: "h-4 w-4 animate-spin" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Waa la soo akhrinayaa..." })]
+								}) : supportThreads.length === 0 ? /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+									className: "px-2 py-4 text-xs text-[var(--tsp-text-muted)]",
+									children: "Weli wax cabasho ah lama soo dirin. Kor ka dooro user haddii aad adigu bilaabayso wada-hadal."
+								}) : supportThreads.map((t) => {
+									const active = selectedSupportUid === t.user_uid;
+									return /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+										type: "button",
+										onClick: () => setSelectedSupportUid(t.user_uid),
+										className: `w-full rounded-xl p-2.5 text-left transition ${active ? "bg-[#063CA4] text-white shadow-xs" : "bg-[var(--tsp-card)] text-[var(--tsp-text)] hover:opacity-90"}`,
+										children: [
+											/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+												className: "flex items-center justify-between gap-2",
+												children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+													className: "truncate text-xs font-extrabold",
+													children: t.user_name
+												}), t.unread_by_admin && /* @__PURE__ */ import_jsx_runtime.jsx("span", { className: `h-2.5 w-2.5 shrink-0 rounded-full ${active ? "bg-amber-300" : "bg-[#E53935]"}` })]
+											}),
+											/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+												className: `mt-0.5 truncate text-[11px] ${active ? "text-white/85" : "text-[var(--tsp-text-muted)]"}`,
+												children: t.last_message
+											}),
+											/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+												className: `mt-1 text-[10px] tabular-nums ${active ? "text-white/70" : "text-[var(--tsp-text-muted)]"}`,
+												children: formatShortDateTime(t.updated_at)
+											})
+										]
+									}, t.id);
+								})]
+							}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+								className: "min-w-0 space-y-2",
+								children: selectedSupportUid ? /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3.5 py-2.5 text-xs",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+										className: "min-w-0",
+										children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+											className: "font-extrabold truncate",
+											children: selectedSupportThread?.user_name || selectedSupportUserFallback?.name || "TSP User"
+										}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+											className: "text-[var(--tsp-text-muted)] truncate",
+											children: selectedSupportThread?.user_email || selectedSupportUserFallback?.email || selectedSupportUid
+										})]
+									}), /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+										className: "rounded-lg bg-[#063CA4]/10 px-2.5 py-1 text-[11px] font-bold text-[#063CA4] dark:bg-[#12C9F3]/15 dark:text-[#12C9F3]",
+										children: "Qoraal, Cod, Sawir & Video"
+									})]
+								}), /* @__PURE__ */ import_jsx_runtime.jsx(SupportChatView, {
+									threadUid: selectedSupportUid,
+									threadUserName: selectedSupportThread?.user_name || selectedSupportUserFallback?.name || "TSP User",
+									threadUserEmail: selectedSupportThread?.user_email || selectedSupportUserFallback?.email || "user@tsp.local",
+									currentUserUid: user.uid,
+									currentUserName: user.displayName || "TSP Admin",
+									senderRole: "admin",
+									emptyTitle: "Wada-hadal cusub la bilow user-kan",
+									emptyBody: "Qor jawaabtaada, soo dir sawir ama video, ama duub cod adigoo taabanaya makarafoonka hoose."
+								})] }) : /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+									className: "flex h-[320px] items-center justify-center rounded-2xl border border-dashed border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-6 text-center text-xs text-[var(--tsp-text-muted)]",
+									children: "Dooro wada-hadal dhinaca bidix ka muuqda ama kor ka xulo user si aad ugaga jawaabto."
+								})
+							})]
+						})
+					]
+				})
+			}),
 			subTab === "updates" && /* @__PURE__ */ import_jsx_runtime.jsxs("section", {
 				className: "space-y-5",
 				children: [
@@ -87505,14 +92967,18 @@ var AdminPanel = ({ user, globalChangers, globalCurrencies, globalExchangeAmount
 									onChange: (e) => setRemBody(e.target.value),
 									className: "tsp-input min-h-[90px] py-2.5 text-sm"
 								})] }),
+								remSuccess && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+									className: "rounded-xl border border-[#12A150]/40 bg-[#12A150]/10 px-3.5 py-2.5 text-sm font-medium text-[#12A150] break-words",
+									children: remSuccess
+								}),
 								remError && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-									className: "rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3.5 py-2.5 text-sm text-[#E53935]",
+									className: "rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3.5 py-2.5 text-sm text-[#E53935] break-words",
 									children: remError
 								}),
 								/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
 									type: "submit",
 									disabled: remBusy || outdatedUsers.length === 0,
-									className: "tsp-btn-primary flex w-full items-center justify-center gap-2 px-5 text-sm uppercase disabled:opacity-50 whitespace-nowrap",
+									className: "tsp-btn-primary flex w-full items-center justify-center gap-2 px-4 py-2.5 text-sm uppercase disabled:opacity-50 whitespace-normal text-center leading-tight",
 									children: [remBusy ? /* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, { className: "h-4 w-4 animate-spin" }) : /* @__PURE__ */ import_jsx_runtime.jsx(Send, { className: "h-4 w-4" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: remBusy ? "Waa la dirayaa..." : `U DIR FARIIN KUWA AAN UPDATE GARAYN (${outdatedUsers.length})` })]
 								})
 							]
@@ -87826,19 +93292,142 @@ var AdminPanel = ({ user, globalChangers, globalCurrencies, globalExchangeAmount
 						})
 					]
 				})]
+			}),
+			proofPreviewUser && proofPreviewUser.registration_payment_screenshot && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+				className: "tsp-modal-backdrop",
+				role: "dialog",
+				"aria-modal": "true",
+				"aria-label": "Sawirka Caddeynta Lacag-Bixinta",
+				onClick: () => setProofPreviewUser(null),
+				children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "tsp-modal-card max-w-lg p-5 space-y-4",
+					onClick: (e) => e.stopPropagation(),
+					children: [
+						/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "flex items-start justify-between gap-3",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "min-w-0",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsxs("h2", {
+									className: "text-lg font-extrabold truncate",
+									children: [
+										"Caddeynta Lacag-Bixinta (",
+										proofPreviewUser.name,
+										")"
+									]
+								}), /* @__PURE__ */ import_jsx_runtime.jsxs("p", {
+									className: "text-xs text-[var(--tsp-text-muted)] truncate",
+									children: [
+										proofPreviewUser.email,
+										" ·",
+										" ",
+										formatPlainNumber(proofPreviewUser.registration_payment_amount || 4e3),
+										" ",
+										"SLSH",
+										proofPreviewUser.registration_payment_tx_ref ? ` · Tixraac: ${proofPreviewUser.registration_payment_tx_ref}` : ""
+									]
+								})]
+							}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+								type: "button",
+								onClick: () => setProofPreviewUser(null),
+								"aria-label": "Xidh daaqadda sawirka",
+								className: "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--tsp-border)] hover:bg-[var(--tsp-surface-subtle)]",
+								children: /* @__PURE__ */ import_jsx_runtime.jsx(X$1, { className: "h-5 w-5" })
+							})]
+						}),
+						proofPreviewUser.registration_payment_sms && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "rounded-xl border border-[#12A150]/35 bg-[#12A150]/10 p-3 text-xs",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+								className: "font-bold text-[#12A150]",
+								children: "Fariinta Laga Helay Sawirka:"
+							}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+								className: "mt-1 whitespace-pre-wrap break-words text-[var(--tsp-text)]",
+								children: proofPreviewUser.registration_payment_sms
+							})]
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+							type: "button",
+							onClick: () => setProofZoomOpen(true),
+							"aria-label": "Taabo si aad sawirka ugu weyneyso",
+							className: "group relative block w-full overflow-hidden rounded-2xl border border-[var(--tsp-border)] bg-black/5 cursor-zoom-in",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx("img", {
+								src: proofPreviewUser.registration_payment_screenshot,
+								alt: `Sawirka lacag-bixinta ee ${proofPreviewUser.name}`,
+								className: "max-h-[60vh] w-full object-contain transition-transform duration-150 group-hover:scale-[1.02]"
+							}), /* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+								className: "absolute right-2.5 bottom-2.5 inline-flex items-center gap-1.5 rounded-xl bg-black/75 px-3 py-1.5 text-xs font-bold text-white shadow-lg",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsx(ZoomIn, { className: "h-4 w-4" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Dhex Gal / Weynee" })]
+							})]
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "flex flex-wrap items-center gap-2",
+							children: [
+								proofPreviewUser.role !== "admin" && proofPreviewUser.registration_paid && proofPreviewUser.payment_review_status !== "verified" && /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+									type: "button",
+									disabled: userActionBusy !== null,
+									onClick: () => void handleVerifyUserPayment(proofPreviewUser),
+									className: "inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#12A150] px-4 text-xs font-bold text-white hover:opacity-95 disabled:opacity-50",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx(CircleCheck, { className: "h-4 w-4" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Sax & Xaqiiji" })]
+								}),
+								proofPreviewUser.role !== "admin" && !proofPreviewUser.is_blocked && /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+									type: "button",
+									disabled: userActionBusy !== null,
+									onClick: () => void handleRejectUserPayment(proofPreviewUser.uid, proofPreviewUser.name),
+									className: "inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#E53935] px-4 text-xs font-bold text-white hover:opacity-95 disabled:opacity-50",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx(CircleX, { className: "h-4 w-4" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Diid & Xidh" })]
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("button", {
+									type: "button",
+									onClick: () => setProofPreviewUser(null),
+									className: "inline-flex min-h-[42px] flex-1 items-center justify-center rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-4 text-xs font-bold uppercase hover:bg-[var(--tsp-surface-subtle)]",
+									children: "Xidh"
+								})
+							]
+						})
+					]
+				})
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsx(ImageZoomModal, {
+				open: Boolean(proofZoomOpen && proofPreviewUser?.registration_payment_screenshot),
+				src: proofPreviewUser?.registration_payment_screenshot ?? null,
+				alt: `Sawirka lacag-bixinta ee ${proofPreviewUser?.name ?? ""}`,
+				title: proofPreviewUser ? `Caddeynta: ${proofPreviewUser.name}` : void 0,
+				subtitle: proofPreviewUser ? `${proofPreviewUser.email} · ${formatPlainNumber(proofPreviewUser.registration_payment_amount || 4e3)} SLSH${proofPreviewUser.registration_payment_tx_ref ? ` · Tixraac: ${proofPreviewUser.registration_payment_tx_ref}` : ""}` : void 0,
+				onClose: () => setProofZoomOpen(false)
 			})
 		]
 	});
 };
 // src/components/BalanceModal.tsx
-var BalanceModal = ({ open, onClose }) => {
+var BalanceModal = ({ open, onClose, service = "telesom", isAdmin = false, sims = [], selectedSimAccountId = null, simsLoading = false, simsError = null, onRefreshSims, onSelectSim }) => {
 	const [currency, setCurrency] = import_react$1.useState("USD");
 	const [errorMsg, setErrorMsg] = import_react$1.useState(null);
+	const androidNative = isAndroidNative();
 	if (!open) return null;
-	const generatedUssd = currency === "USD" ? "*882#" : "*228#";
+	const generatedUssd = service === "somtel" ? "*111#" : service === "soltelco" ? currency === "USD" ? "*666#" : "*777#" : currency === "USD" ? "*882#" : "*228#";
 	const handleCallNow = async () => {
 		setErrorMsg(null);
-		const res = await dialUssdCode(generatedUssd);
+		let targetAccountId = selectedSimAccountId ?? void 0;
+		if (androidNative) {
+			let currentSims = sims;
+			if (onRefreshSims && (simsLoading || currentSims.length === 0)) currentSims = await onRefreshSims();
+			if (currentSims.length >= 2 && !targetAccountId) {
+				const msg = "Waxaa la helay laba SIM. Fadlan dooro SIM-ka aad hadhaagiisa eegayso.";
+				setErrorMsg(msg);
+				emitTspNotification("Hadhaaga Eeg", msg, "error");
+				return;
+			}
+			if (targetAccountId && currentSims.length > 0 && !currentSims.some((s) => s.accountId === targetAccountId)) {
+				const msg = "SIM-kii la doortay lama heli karo. Fadlan dib u dooro SIM sax ah.";
+				setErrorMsg(msg);
+				emitTspNotification("Hadhaaga Eeg", msg, "error");
+				return;
+			}
+			if (!targetAccountId && currentSims.length === 1) {
+				targetAccountId = currentSims[0].accountId;
+				onSelectSim?.(currentSims[0]);
+			}
+		}
+		const res = await dialUssdCode(generatedUssd, targetAccountId);
 		if (!res.ok && res.error) {
 			setErrorMsg(res.error.message);
 			emitTspNotification("Hadhaaga Eeg", res.error.message, "error");
@@ -87858,7 +93447,7 @@ var BalanceModal = ({ open, onClose }) => {
 					children: "Hadhaaga Eeg"
 				}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
 					className: "text-xs text-[var(--tsp-text-muted)]",
-					children: "Dooro lacagta si aad u diyaariso koodhka hadhaaga ee shirkadda."
+					children: "Dooro lacagta iyo SIM-ka si aad u eegto hadhaaga."
 				})] }), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
 					type: "button",
 					onClick: onClose,
@@ -87876,7 +93465,10 @@ var BalanceModal = ({ open, onClose }) => {
 					}), /* @__PURE__ */ import_jsx_runtime.jsxs("select", {
 						id: "balance-currency",
 						value: currency,
-						onChange: (e) => setCurrency(e.target.value === "SLSH" ? "SLSH" : "USD"),
+						onChange: (e) => {
+							setCurrency(e.target.value === "SLSH" ? "SLSH" : "USD");
+							setErrorMsg(null);
+						},
 						className: "tsp-select",
 						children: [/* @__PURE__ */ import_jsx_runtime.jsx("option", {
 							value: "USD",
@@ -87886,7 +93478,67 @@ var BalanceModal = ({ open, onClose }) => {
 							children: "SLSH"
 						})]
 					})] }),
-					/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					androidNative && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "space-y-2",
+						children: [
+							/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "flex items-center justify-between gap-2",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+									className: "text-sm font-semibold",
+									children: "SIM Card"
+								}), onRefreshSims && /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+									type: "button",
+									onClick: () => {
+										setErrorMsg(null);
+										onRefreshSims();
+									},
+									disabled: simsLoading,
+									className: "inline-flex items-center gap-1.5 rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] px-2.5 py-1 text-xs font-semibold hover:opacity-90 disabled:opacity-50",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx(RefreshCw, { className: `h-3.5 w-3.5 ${simsLoading ? "animate-spin" : ""}` }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Cusboonaysii" })]
+								})]
+							}),
+							simsLoading && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+								className: "rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-3 text-center text-xs text-[var(--tsp-text-muted)]",
+								children: "SIM-yada qalabka ayaa la akhrinayaa..."
+							}),
+							!simsLoading && simsError && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+								className: "rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 p-3 text-xs text-[#E53935]",
+								children: simsError.message
+							}),
+							!simsLoading && !simsError && sims.length === 0 && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+								className: "rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-3 text-center text-xs text-[var(--tsp-text-muted)]",
+								children: "SIM lama helin. Taabo Cusboonaysii si aad dib ugu hubiso."
+							}),
+							!simsLoading && sims.length > 0 && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+								className: "space-y-2",
+								children: sims.map((sim) => {
+									const isSelected = sim.accountId === selectedSimAccountId;
+									return /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+										type: "button",
+										onClick: () => {
+											onSelectSim?.(sim);
+											setErrorMsg(null);
+										},
+										className: `flex min-h-[48px] w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition ${isSelected ? "border-[#063CA4] bg-[#063CA4]/10 dark:border-[#12C9F3] dark:bg-[#12C9F3]/15" : "border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] hover:bg-[var(--tsp-surface-subtle)]"}`,
+										children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+											className: "flex items-center gap-2.5 min-w-0",
+											children: [/* @__PURE__ */ import_jsx_runtime.jsx(Smartphone, { className: "h-4 w-4 shrink-0 text-[#063CA4] dark:text-[#12C9F3]" }), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+												className: "min-w-0",
+												children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+													className: "truncate text-sm font-semibold",
+													children: sim.label
+												}), sim.carrierName && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+													className: "truncate text-xs text-[var(--tsp-text-muted)]",
+													children: sim.carrierName
+												})]
+											})]
+										}), isSelected && /* @__PURE__ */ import_jsx_runtime.jsx(Check, { className: "h-4 w-4 shrink-0 text-[#12A150]" })]
+									}, sim.accountId);
+								})
+							})
+						]
+					}),
+					isAdmin && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 						className: "rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-3.5",
 						children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
 							className: "text-xs text-[var(--tsp-text-muted)]",
@@ -87915,1313 +93567,44 @@ var BalanceModal = ({ open, onClose }) => {
 		})
 	});
 };
-// node_modules/regenerator-runtime/runtime.js
-var require_runtime = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/**
-	* Copyright (c) 2014-present, Facebook, Inc.
-	*
-	* This source code is licensed under the MIT license found in the
-	* LICENSE file in the root directory of this source tree.
-	*/
-	var runtime = function(exports) {
-		"use strict";
-		var Op = Object.prototype;
-		var hasOwn = Op.hasOwnProperty;
-		var defineProperty = Object.defineProperty || function(obj, key, desc) {
-			obj[key] = desc.value;
-		};
-		var undefined;
-		var $Symbol = typeof Symbol === "function" ? Symbol : {};
-		var iteratorSymbol = $Symbol.iterator || "@@iterator";
-		var asyncIteratorSymbol = $Symbol.asyncIterator || "@@asyncIterator";
-		var toStringTagSymbol = $Symbol.toStringTag || "@@toStringTag";
-		function define(obj, key, value) {
-			Object.defineProperty(obj, key, {
-				value,
-				enumerable: true,
-				configurable: true,
-				writable: true
-			});
-			return obj[key];
-		}
-		try {
-			define({}, "");
-		} catch (err) {
-			define = function(obj, key, value) {
-				return obj[key] = value;
-			};
-		}
-		function wrap(innerFn, outerFn, self, tryLocsList) {
-			var protoGenerator = outerFn && outerFn.prototype instanceof Generator ? outerFn : Generator;
-			var generator = Object.create(protoGenerator.prototype);
-			defineProperty(generator, "_invoke", { value: makeInvokeMethod(innerFn, self, new Context(tryLocsList || [])) });
-			return generator;
-		}
-		exports.wrap = wrap;
-		function tryCatch(fn, obj, arg) {
-			try {
-				return {
-					type: "normal",
-					arg: fn.call(obj, arg)
-				};
-			} catch (err) {
-				return {
-					type: "throw",
-					arg: err
-				};
-			}
-		}
-		var GenStateSuspendedStart = "suspendedStart";
-		var GenStateSuspendedYield = "suspendedYield";
-		var GenStateExecuting = "executing";
-		var GenStateCompleted = "completed";
-		var ContinueSentinel = {};
-		function Generator() {}
-		function GeneratorFunction() {}
-		function GeneratorFunctionPrototype() {}
-		var IteratorPrototype = {};
-		define(IteratorPrototype, iteratorSymbol, function() {
-			return this;
-		});
-		var getProto = Object.getPrototypeOf;
-		var NativeIteratorPrototype = getProto && getProto(getProto(values([])));
-		if (NativeIteratorPrototype && NativeIteratorPrototype !== Op && hasOwn.call(NativeIteratorPrototype, iteratorSymbol)) IteratorPrototype = NativeIteratorPrototype;
-		var Gp = GeneratorFunctionPrototype.prototype = Generator.prototype = Object.create(IteratorPrototype);
-		GeneratorFunction.prototype = GeneratorFunctionPrototype;
-		defineProperty(Gp, "constructor", {
-			value: GeneratorFunctionPrototype,
-			configurable: true
-		});
-		defineProperty(GeneratorFunctionPrototype, "constructor", {
-			value: GeneratorFunction,
-			configurable: true
-		});
-		GeneratorFunction.displayName = define(GeneratorFunctionPrototype, toStringTagSymbol, "GeneratorFunction");
-		function defineIteratorMethods(prototype) {
-			[
-				"next",
-				"throw",
-				"return"
-			].forEach(function(method) {
-				define(prototype, method, function(arg) {
-					return this._invoke(method, arg);
-				});
-			});
-		}
-		exports.isGeneratorFunction = function(genFun) {
-			var ctor = typeof genFun === "function" && genFun.constructor;
-			return ctor ? ctor === GeneratorFunction || (ctor.displayName || ctor.name) === "GeneratorFunction" : false;
-		};
-		exports.mark = function(genFun) {
-			if (Object.setPrototypeOf) Object.setPrototypeOf(genFun, GeneratorFunctionPrototype);
-			else {
-				genFun.__proto__ = GeneratorFunctionPrototype;
-				define(genFun, toStringTagSymbol, "GeneratorFunction");
-			}
-			genFun.prototype = Object.create(Gp);
-			return genFun;
-		};
-		exports.awrap = function(arg) {
-			return { __await: arg };
-		};
-		function AsyncIterator(generator, PromiseImpl) {
-			function invoke(method, arg, resolve, reject) {
-				var record = tryCatch(generator[method], generator, arg);
-				if (record.type === "throw") reject(record.arg);
-				else {
-					var result = record.arg;
-					var value = result.value;
-					if (value && typeof value === "object" && hasOwn.call(value, "__await")) return PromiseImpl.resolve(value.__await).then(function(value) {
-						invoke("next", value, resolve, reject);
-					}, function(err) {
-						invoke("throw", err, resolve, reject);
-					});
-					return PromiseImpl.resolve(value).then(function(unwrapped) {
-						result.value = unwrapped;
-						resolve(result);
-					}, function(error) {
-						return invoke("throw", error, resolve, reject);
-					});
-				}
-			}
-			var previousPromise;
-			function enqueue(method, arg) {
-				function callInvokeWithMethodAndArg() {
-					return new PromiseImpl(function(resolve, reject) {
-						invoke(method, arg, resolve, reject);
-					});
-				}
-				return previousPromise = previousPromise ? previousPromise.then(callInvokeWithMethodAndArg, callInvokeWithMethodAndArg) : callInvokeWithMethodAndArg();
-			}
-			defineProperty(this, "_invoke", { value: enqueue });
-		}
-		defineIteratorMethods(AsyncIterator.prototype);
-		define(AsyncIterator.prototype, asyncIteratorSymbol, function() {
-			return this;
-		});
-		exports.AsyncIterator = AsyncIterator;
-		exports.async = function(innerFn, outerFn, self, tryLocsList, PromiseImpl) {
-			if (PromiseImpl === void 0) PromiseImpl = Promise;
-			var iter = new AsyncIterator(wrap(innerFn, outerFn, self, tryLocsList), PromiseImpl);
-			return exports.isGeneratorFunction(outerFn) ? iter : iter.next().then(function(result) {
-				return result.done ? result.value : iter.next();
-			});
-		};
-		function makeInvokeMethod(innerFn, self, context) {
-			var state = GenStateSuspendedStart;
-			return function invoke(method, arg) {
-				if (state === GenStateExecuting) throw new Error("Generator is already running");
-				if (state === GenStateCompleted) {
-					if (method === "throw") throw arg;
-					return doneResult();
-				}
-				context.method = method;
-				context.arg = arg;
-				while (true) {
-					var delegate = context.delegate;
-					if (delegate) {
-						var delegateResult = maybeInvokeDelegate(delegate, context);
-						if (delegateResult) {
-							if (delegateResult === ContinueSentinel) continue;
-							return delegateResult;
-						}
-					}
-					if (context.method === "next") context.sent = context._sent = context.arg;
-					else if (context.method === "throw") {
-						if (state === GenStateSuspendedStart) {
-							state = GenStateCompleted;
-							throw context.arg;
-						}
-						context.dispatchException(context.arg);
-					} else if (context.method === "return") context.abrupt("return", context.arg);
-					state = GenStateExecuting;
-					var record = tryCatch(innerFn, self, context);
-					if (record.type === "normal") {
-						state = context.done ? GenStateCompleted : GenStateSuspendedYield;
-						if (record.arg === ContinueSentinel) continue;
-						return {
-							value: record.arg,
-							done: context.done
-						};
-					} else if (record.type === "throw") {
-						state = GenStateCompleted;
-						context.method = "throw";
-						context.arg = record.arg;
-					}
-				}
-			};
-		}
-		function maybeInvokeDelegate(delegate, context) {
-			var methodName = context.method;
-			var method = delegate.iterator[methodName];
-			if (method === undefined) {
-				context.delegate = null;
-				if (methodName === "throw" && delegate.iterator["return"]) {
-					context.method = "return";
-					context.arg = undefined;
-					maybeInvokeDelegate(delegate, context);
-					if (context.method === "throw") return ContinueSentinel;
-				}
-				if (methodName !== "return") {
-					context.method = "throw";
-					context.arg = /* @__PURE__ */ new TypeError("The iterator does not provide a '" + methodName + "' method");
-				}
-				return ContinueSentinel;
-			}
-			var record = tryCatch(method, delegate.iterator, context.arg);
-			if (record.type === "throw") {
-				context.method = "throw";
-				context.arg = record.arg;
-				context.delegate = null;
-				return ContinueSentinel;
-			}
-			var info = record.arg;
-			if (!info) {
-				context.method = "throw";
-				context.arg = /* @__PURE__ */ new TypeError("iterator result is not an object");
-				context.delegate = null;
-				return ContinueSentinel;
-			}
-			if (info.done) {
-				context[delegate.resultName] = info.value;
-				context.next = delegate.nextLoc;
-				if (context.method !== "return") {
-					context.method = "next";
-					context.arg = undefined;
-				}
-			} else return info;
-			context.delegate = null;
-			return ContinueSentinel;
-		}
-		defineIteratorMethods(Gp);
-		define(Gp, toStringTagSymbol, "Generator");
-		define(Gp, iteratorSymbol, function() {
-			return this;
-		});
-		define(Gp, "toString", function() {
-			return "[object Generator]";
-		});
-		function pushTryEntry(locs) {
-			var entry = { tryLoc: locs[0] };
-			if (1 in locs) entry.catchLoc = locs[1];
-			if (2 in locs) {
-				entry.finallyLoc = locs[2];
-				entry.afterLoc = locs[3];
-			}
-			this.tryEntries.push(entry);
-		}
-		function resetTryEntry(entry) {
-			var record = entry.completion || {};
-			record.type = "normal";
-			delete record.arg;
-			entry.completion = record;
-		}
-		function Context(tryLocsList) {
-			this.tryEntries = [{ tryLoc: "root" }];
-			tryLocsList.forEach(pushTryEntry, this);
-			this.reset(true);
-		}
-		exports.keys = function(val) {
-			var object = Object(val);
-			var keys = [];
-			for (var key in object) keys.push(key);
-			keys.reverse();
-			return function next() {
-				while (keys.length) {
-					var key = keys.pop();
-					if (key in object) {
-						next.value = key;
-						next.done = false;
-						return next;
-					}
-				}
-				next.done = true;
-				return next;
-			};
-		};
-		function values(iterable) {
-			if (iterable) {
-				var iteratorMethod = iterable[iteratorSymbol];
-				if (iteratorMethod) return iteratorMethod.call(iterable);
-				if (typeof iterable.next === "function") return iterable;
-				if (!isNaN(iterable.length)) {
-					var i = -1, next = function next() {
-						while (++i < iterable.length) if (hasOwn.call(iterable, i)) {
-							next.value = iterable[i];
-							next.done = false;
-							return next;
-						}
-						next.value = undefined;
-						next.done = true;
-						return next;
-					};
-					return next.next = next;
-				}
-			}
-			return { next: doneResult };
-		}
-		exports.values = values;
-		function doneResult() {
-			return {
-				value: undefined,
-				done: true
-			};
-		}
-		Context.prototype = {
-			constructor: Context,
-			reset: function(skipTempReset) {
-				this.prev = 0;
-				this.next = 0;
-				this.sent = this._sent = undefined;
-				this.done = false;
-				this.delegate = null;
-				this.method = "next";
-				this.arg = undefined;
-				this.tryEntries.forEach(resetTryEntry);
-				if (!skipTempReset) {
-					for (var name in this) if (name.charAt(0) === "t" && hasOwn.call(this, name) && !isNaN(+name.slice(1))) this[name] = undefined;
-				}
-			},
-			stop: function() {
-				this.done = true;
-				var rootRecord = this.tryEntries[0].completion;
-				if (rootRecord.type === "throw") throw rootRecord.arg;
-				return this.rval;
-			},
-			dispatchException: function(exception) {
-				if (this.done) throw exception;
-				var context = this;
-				function handle(loc, caught) {
-					record.type = "throw";
-					record.arg = exception;
-					context.next = loc;
-					if (caught) {
-						context.method = "next";
-						context.arg = undefined;
-					}
-					return !!caught;
-				}
-				for (var i = this.tryEntries.length - 1; i >= 0; --i) {
-					var entry = this.tryEntries[i];
-					var record = entry.completion;
-					if (entry.tryLoc === "root") return handle("end");
-					if (entry.tryLoc <= this.prev) {
-						var hasCatch = hasOwn.call(entry, "catchLoc");
-						var hasFinally = hasOwn.call(entry, "finallyLoc");
-						if (hasCatch && hasFinally) {
-							if (this.prev < entry.catchLoc) return handle(entry.catchLoc, true);
-							else if (this.prev < entry.finallyLoc) return handle(entry.finallyLoc);
-						} else if (hasCatch) {
-							if (this.prev < entry.catchLoc) return handle(entry.catchLoc, true);
-						} else if (hasFinally) {
-							if (this.prev < entry.finallyLoc) return handle(entry.finallyLoc);
-						} else throw new Error("try statement without catch or finally");
-					}
-				}
-			},
-			abrupt: function(type, arg) {
-				for (var i = this.tryEntries.length - 1; i >= 0; --i) {
-					var entry = this.tryEntries[i];
-					if (entry.tryLoc <= this.prev && hasOwn.call(entry, "finallyLoc") && this.prev < entry.finallyLoc) {
-						var finallyEntry = entry;
-						break;
-					}
-				}
-				if (finallyEntry && (type === "break" || type === "continue") && finallyEntry.tryLoc <= arg && arg <= finallyEntry.finallyLoc) finallyEntry = null;
-				var record = finallyEntry ? finallyEntry.completion : {};
-				record.type = type;
-				record.arg = arg;
-				if (finallyEntry) {
-					this.method = "next";
-					this.next = finallyEntry.finallyLoc;
-					return ContinueSentinel;
-				}
-				return this.complete(record);
-			},
-			complete: function(record, afterLoc) {
-				if (record.type === "throw") throw record.arg;
-				if (record.type === "break" || record.type === "continue") this.next = record.arg;
-				else if (record.type === "return") {
-					this.rval = this.arg = record.arg;
-					this.method = "return";
-					this.next = "end";
-				} else if (record.type === "normal" && afterLoc) this.next = afterLoc;
-				return ContinueSentinel;
-			},
-			finish: function(finallyLoc) {
-				for (var i = this.tryEntries.length - 1; i >= 0; --i) {
-					var entry = this.tryEntries[i];
-					if (entry.finallyLoc === finallyLoc) {
-						this.complete(entry.completion, entry.afterLoc);
-						resetTryEntry(entry);
-						return ContinueSentinel;
-					}
-				}
-			},
-			"catch": function(tryLoc) {
-				for (var i = this.tryEntries.length - 1; i >= 0; --i) {
-					var entry = this.tryEntries[i];
-					if (entry.tryLoc === tryLoc) {
-						var record = entry.completion;
-						if (record.type === "throw") {
-							var thrown = record.arg;
-							resetTryEntry(entry);
-						}
-						return thrown;
-					}
-				}
-				throw new Error("illegal catch attempt");
-			},
-			delegateYield: function(iterable, resultName, nextLoc) {
-				this.delegate = {
-					iterator: values(iterable),
-					resultName,
-					nextLoc
-				};
-				if (this.method === "next") this.arg = undefined;
-				return ContinueSentinel;
-			}
-		};
-		return exports;
-	}(typeof module === "object" ? module.exports : {});
-	try {
-		regeneratorRuntime = runtime;
-	} catch (accidentalStrictMode) {
-		if (typeof globalThis === "object") globalThis.regeneratorRuntime = runtime;
-		else Function("r", "regeneratorRuntime = r")(runtime);
-	}
-}));
-// node_modules/tesseract.js/src/utils/getId.js
-var require_getId = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	module.exports = (prefix, cnt) => `${prefix}-${cnt}-${Math.random().toString(16).slice(3, 8)}`;
-}));
-// node_modules/tesseract.js/src/createJob.js
-var require_createJob = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var getId = require_getId();
-	var jobCounter = 0;
-	module.exports = ({ id: _id, action, payload = {} }) => {
-		let id = _id;
-		if (typeof id === "undefined") {
-			id = getId("Job", jobCounter);
-			jobCounter += 1;
-		}
-		return {
-			id,
-			action,
-			payload
-		};
-	};
-}));
-// node_modules/tesseract.js/src/utils/log.js
-var require_log = /* @__PURE__ */ __commonJSMin(((exports, module, this$2) => {
-	var logging = false;
-	exports.logging = logging;
-	exports.setLogging = (_logging) => {
-		logging = _logging;
-	};
-	exports.log = (...args) => logging ? console.log.apply(this$2, args) : null;
-}));
-// node_modules/tesseract.js/src/createScheduler.js
-var require_createScheduler = /* @__PURE__ */ __commonJSMin(((exports, module, this$1) => {
-	var createJob = require_createJob();
-	var { log } = require_log();
-	var getId = require_getId();
-	var schedulerCounter = 0;
-	module.exports = () => {
-		const id = getId("Scheduler", schedulerCounter);
-		const workers = {};
-		const runningWorkers = {};
-		let jobQueue = [];
-		schedulerCounter += 1;
-		const getQueueLen = () => jobQueue.length;
-		const getNumWorkers = () => Object.keys(workers).length;
-		const dequeue = () => {
-			if (jobQueue.length !== 0) {
-				const wIds = Object.keys(workers);
-				for (let i = 0; i < wIds.length; i += 1) if (typeof runningWorkers[wIds[i]] === "undefined") {
-					jobQueue[0](workers[wIds[i]]);
-					break;
-				}
-			}
-		};
-		const queue = (action, payload) => new Promise((resolve, reject) => {
-			const job = createJob({
-				action,
-				payload
-			});
-			jobQueue.push(async (w) => {
-				jobQueue.shift();
-				runningWorkers[w.id] = job;
-				try {
-					resolve(await w[action].apply(this$1, [...payload, job.id]));
-				} catch (err) {
-					reject(err);
-				} finally {
-					delete runningWorkers[w.id];
-					dequeue();
-				}
-			});
-			log(`[${id}]: Add ${job.id} to JobQueue`);
-			log(`[${id}]: JobQueue length=${jobQueue.length}`);
-			dequeue();
-		});
-		const addWorker = (w) => {
-			workers[w.id] = w;
-			log(`[${id}]: Add ${w.id}`);
-			log(`[${id}]: Number of workers=${getNumWorkers()}`);
-			dequeue();
-			return w.id;
-		};
-		const addJob = async (action, ...payload) => {
-			if (getNumWorkers() === 0) throw Error(`[${id}]: You need to have at least one worker before adding jobs`);
-			return queue(action, payload);
-		};
-		const terminate = async () => {
-			Object.keys(workers).forEach(async (wid) => {
-				await workers[wid].terminate();
-			});
-			jobQueue = [];
-		};
-		return {
-			addWorker,
-			addJob,
-			terminate,
-			getQueueLen,
-			getNumWorkers
-		};
-	};
-}));
-// node_modules/tesseract.js/src/utils/getEnvironment.js
-var require_getEnvironment = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	module.exports = (key) => {
-		const env = {};
-		if (typeof WorkerGlobalScope !== "undefined") env.type = "webworker";
-		else if (typeof document === "object") env.type = "browser";
-		else if (typeof process === "object" && typeof __require === "function") env.type = "node";
-		if (typeof key === "undefined") return env;
-		return env[key];
-	};
-}));
-// node_modules/tesseract.js/src/utils/resolvePaths.js
-var require_resolvePaths = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var resolveURL = require_getEnvironment()("type") === "browser" ? (s) => new URL(s, window.location.href).href : (s) => s;
-	module.exports = (options) => {
-		const opts = { ...options };
-		[
-			"corePath",
-			"workerPath",
-			"langPath"
-		].forEach((key) => {
-			if (options[key]) opts[key] = resolveURL(opts[key]);
-		});
-		return opts;
-	};
-}));
-// node_modules/tesseract.js/src/constants/OEM.js
-var require_OEM = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	module.exports = {
-		TESSERACT_ONLY: 0,
-		LSTM_ONLY: 1,
-		TESSERACT_LSTM_COMBINED: 2,
-		DEFAULT: 3
-	};
-}));
-// node_modules/tesseract.js/package.json
-var package_exports = /* @__PURE__ */ __exportAll({
-	author: () => "",
-	browser: () => browser$1,
-	bugs: () => bugs,
-	collective: () => collective,
-	contributors: () => contributors,
-	default: () => package_default,
-	dependencies: () => dependencies,
-	description: () => description,
-	devDependencies: () => devDependencies,
-	homepage: () => homepage,
-	jsdelivr: () => jsdelivr,
-	license: () => license,
-	main: () => main,
-	name: () => name,
-	overrides: () => overrides,
-	repository: () => repository,
-	scripts: () => scripts,
-	type: () => type,
-	types: () => types,
-	unpkg: () => unpkg,
-	version: () => version
-}), name, version, description, main, type, types, unpkg, jsdelivr, scripts, browser$1, contributors, license, devDependencies, dependencies, overrides, repository, bugs, homepage, collective, package_default;
-var init_package = __esmMin((() => {
-	name = "tesseract.js";
-	version = "7.0.0";
-	description = "Pure Javascript Multilingual OCR";
-	main = "src/index.js";
-	type = "commonjs";
-	types = "src/index.d.ts";
-	unpkg = "dist/tesseract.min.js";
-	jsdelivr = "dist/tesseract.min.js";
-	scripts = {
-		"start": "node scripts/server.js",
-		"build": "rimraf dist && webpack --config scripts/webpack.config.prod.js && rollup -c scripts/rollup.esm.mjs",
-		"profile:tesseract": "webpack-bundle-analyzer dist/tesseract-stats.json",
-		"profile:worker": "webpack-bundle-analyzer dist/worker-stats.json",
-		"prepublishOnly": "npm run build",
-		"wait": "rimraf dist && wait-on http://localhost:3000/dist/tesseract.min.js",
-		"test": "npm-run-all -p -r start test:all",
-		"test:all": "npm-run-all wait test:browser test:node:all",
-		"test:browser": "karma start karma.conf.js",
-		"test:node": "nyc mocha --exit --bail --require ./scripts/test-helper.mjs",
-		"test:node:all": "npm run test:node -- ./tests/*.test.mjs",
-		"lint": "eslint src",
-		"lint:fix": "eslint --fix src",
-		"postinstall": "opencollective-postinstall || true"
-	};
-	browser$1 = { "./src/worker/node/index.js": "./src/worker/browser/index.js" };
-	contributors = ["jeromewu"];
-	license = "Apache-2.0";
-	devDependencies = {
-		"@babel/core": "^7.21.4",
-		"@babel/eslint-parser": "^7.21.3",
-		"@babel/preset-env": "^7.21.4",
-		"@rollup/plugin-commonjs": "^24.1.0",
-		"acorn": "^8.8.2",
-		"babel-loader": "^9.1.2",
-		"buffer": "^6.0.3",
-		"cors": "^2.8.5",
-		"eslint": "^7.32.0",
-		"eslint-config-airbnb-base": "^14.2.1",
-		"eslint-plugin-import": "^2.27.5",
-		"expect.js": "^0.3.1",
-		"express": "^4.18.2",
-		"mocha": "^10.2.0",
-		"npm-run-all": "^4.1.5",
-		"karma": "^6.4.2",
-		"karma-chrome-launcher": "^3.2.0",
-		"karma-firefox-launcher": "^2.1.2",
-		"karma-mocha": "^2.0.1",
-		"karma-webpack": "^5.0.0",
-		"nyc": "^15.1.0",
-		"rimraf": "^5.0.0",
-		"rollup": "^3.20.7",
-		"wait-on": "^7.0.1",
-		"webpack": "^5.79.0",
-		"webpack-bundle-analyzer": "^4.8.0",
-		"webpack-cli": "^5.0.1",
-		"webpack-dev-middleware": "^6.0.2",
-		"rollup-plugin-sourcemaps": "^0.6.3"
-	};
-	dependencies = {
-		"bmp-js": "^0.1.0",
-		"idb-keyval": "^6.2.0",
-		"is-url": "^1.2.4",
-		"node-fetch": "^2.6.9",
-		"opencollective-postinstall": "^2.0.3",
-		"regenerator-runtime": "^0.13.3",
-		"tesseract.js-core": "^7.0.0",
-		"wasm-feature-detect": "^1.8.0",
-		"zlibjs": "^0.3.1"
-	};
-	overrides = { "@rollup/pluginutils": "^5.0.2" };
-	repository = {
-		"type": "git",
-		"url": "https://github.com/naptha/tesseract.js.git"
-	};
-	bugs = { "url": "https://github.com/naptha/tesseract.js/issues" };
-	homepage = "https://github.com/naptha/tesseract.js";
-	collective = {
-		"type": "opencollective",
-		"url": "https://opencollective.com/tesseractjs"
-	};
-	package_default = {
-		name,
-		version,
-		description,
-		main,
-		type,
-		types,
-		unpkg,
-		jsdelivr,
-		scripts,
-		browser: browser$1,
-		author: "",
-		contributors,
-		license,
-		devDependencies,
-		dependencies,
-		overrides,
-		repository,
-		bugs,
-		homepage,
-		collective
-	};
-}));
-// node_modules/tesseract.js/src/constants/defaultOptions.js
-var require_defaultOptions$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	module.exports = {
-		workerBlobURL: true,
-		logger: () => {}
-	};
-}));
-// node_modules/tesseract.js/src/worker/browser/defaultOptions.js
-var require_defaultOptions = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var version = (init_package(), __toCommonJS(package_exports).default).version;
-	module.exports = {
-		...require_defaultOptions$1(),
-		workerPath: `https://cdn.jsdelivr.net/npm/tesseract.js@v${version}/dist/worker.min.js`
-	};
-}));
-// node_modules/tesseract.js/src/worker/browser/spawnWorker.js
-var require_spawnWorker = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/**
-	* spawnWorker
-	*
-	* @name spawnWorker
-	* @function create a new Worker in browser
-	* @access public
-	*/
-	module.exports = ({ workerPath, workerBlobURL }) => {
-		let worker;
-		if (Blob && URL && workerBlobURL) {
-			const blob = new Blob([`importScripts("${workerPath}");`], { type: "application/javascript" });
-			worker = new Worker(URL.createObjectURL(blob));
-		} else worker = new Worker(workerPath);
-		return worker;
-	};
-}));
-// node_modules/tesseract.js/src/worker/browser/terminateWorker.js
-var require_terminateWorker = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/**
-	* terminateWorker
-	*
-	* @name terminateWorker
-	* @function terminate worker
-	* @access public
-	*/
-	module.exports = (worker) => {
-		worker.terminate();
-	};
-}));
-// node_modules/tesseract.js/src/worker/browser/onMessage.js
-var require_onMessage = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	module.exports = (worker, handler) => {
-		worker.onmessage = ({ data }) => {
-			handler(data);
-		};
-	};
-}));
-// node_modules/tesseract.js/src/worker/browser/send.js
-var require_send = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/**
-	* send
-	*
-	* @name send
-	* @function send packet to worker and create a job
-	* @access public
-	*/
-	module.exports = async (worker, packet) => {
-		worker.postMessage(packet);
-	};
-}));
-// node_modules/tesseract.js/src/worker/browser/loadImage.js
-var require_loadImage = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/**
-	* readFromBlobOrFile
-	*
-	* @name readFromBlobOrFile
-	* @function
-	* @access private
-	*/
-	var readFromBlobOrFile = (blob) => new Promise((resolve, reject) => {
-		const fileReader = new FileReader();
-		fileReader.onload = () => {
-			resolve(fileReader.result);
-		};
-		fileReader.onerror = ({ target: { error: { code } } }) => {
-			reject(Error(`File could not be read! Code=${code}`));
-		};
-		fileReader.readAsArrayBuffer(blob);
-	});
-	/**
-	* loadImage
-	*
-	* @name loadImage
-	* @function load image from different source
-	* @access private
-	*/
-	var loadImage = async (image) => {
-		let data = image;
-		if (typeof image === "undefined") return "undefined";
-		if (typeof image === "string") {
-			if (/data:image\/([a-zA-Z]*);base64,([^"]*)/.test(image)) data = atob(image.split(",")[1]).split("").map((c) => c.charCodeAt(0));
-			else data = await (await fetch(image)).arrayBuffer();
-		} else if (typeof HTMLElement !== "undefined" && image instanceof HTMLElement) {
-			if (image.tagName === "IMG") data = await loadImage(image.src);
-			if (image.tagName === "VIDEO") data = await loadImage(image.poster);
-			if (image.tagName === "CANVAS") await new Promise((resolve) => {
-				image.toBlob(async (blob) => {
-					data = await readFromBlobOrFile(blob);
-					resolve();
-				});
-			});
-		} else if (typeof OffscreenCanvas !== "undefined" && image instanceof OffscreenCanvas) data = await readFromBlobOrFile(await image.convertToBlob());
-		else if (image instanceof File || image instanceof Blob) data = await readFromBlobOrFile(image);
-		return new Uint8Array(data);
-	};
-	module.exports = loadImage;
-}));
-// node_modules/tesseract.js/src/worker/browser/index.js
-var require_browser = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	module.exports = {
-		defaultOptions: require_defaultOptions(),
-		spawnWorker: require_spawnWorker(),
-		terminateWorker: require_terminateWorker(),
-		onMessage: require_onMessage(),
-		send: require_send(),
-		loadImage: require_loadImage()
-	};
-}));
-// node_modules/tesseract.js/src/createWorker.js
-var require_createWorker = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var resolvePaths = require_resolvePaths();
-	var createJob = require_createJob();
-	var { log } = require_log();
-	var getId = require_getId();
-	var OEM = require_OEM();
-	var { defaultOptions, spawnWorker, terminateWorker, onMessage, loadImage, send } = require_browser();
-	var workerCounter = 0;
-	module.exports = async (langs = "eng", oem = OEM.LSTM_ONLY, _options = {}, config = {}) => {
-		const id = getId("Worker", workerCounter);
-		const { logger, errorHandler, ...options } = resolvePaths({
-			...defaultOptions,
-			..._options
-		});
-		const promises = {};
-		const currentLangs = typeof langs === "string" ? langs.split("+") : langs;
-		let currentOem = oem;
-		let currentConfig = config;
-		const lstmOnlyCore = [OEM.DEFAULT, OEM.LSTM_ONLY].includes(oem) && !options.legacyCore;
-		let workerResReject;
-		let workerResResolve;
-		const workerRes = new Promise((resolve, reject) => {
-			workerResResolve = resolve;
-			workerResReject = reject;
-		});
-		const workerError = (event) => {
-			workerResReject(event.message);
-		};
-		let worker = spawnWorker(options);
-		worker.onerror = workerError;
-		workerCounter += 1;
-		const startJob = ({ id: jobId, action, payload }) => new Promise((resolve, reject) => {
-			log(`[${id}]: Start ${jobId}, action=${action}`);
-			const promiseId = `${action}-${jobId}`;
-			promises[promiseId] = {
-				resolve,
-				reject
-			};
-			send(worker, {
-				workerId: id,
-				jobId,
-				action,
-				payload
-			});
-		});
-		const load = () => console.warn("`load` is depreciated and should be removed from code (workers now come pre-loaded)");
-		const loadInternal = (jobId) => startJob(createJob({
-			id: jobId,
-			action: "load",
-			payload: { options: {
-				lstmOnly: lstmOnlyCore,
-				corePath: options.corePath,
-				logging: options.logging
-			} }
-		}));
-		const writeText = (path, text, jobId) => startJob(createJob({
-			id: jobId,
-			action: "FS",
-			payload: {
-				method: "writeFile",
-				args: [path, text]
-			}
-		}));
-		const readText = (path, jobId) => startJob(createJob({
-			id: jobId,
-			action: "FS",
-			payload: {
-				method: "readFile",
-				args: [path, { encoding: "utf8" }]
-			}
-		}));
-		const removeFile = (path, jobId) => startJob(createJob({
-			id: jobId,
-			action: "FS",
-			payload: {
-				method: "unlink",
-				args: [path]
-			}
-		}));
-		const FS = (method, args, jobId) => startJob(createJob({
-			id: jobId,
-			action: "FS",
-			payload: {
-				method,
-				args
-			}
-		}));
-		const loadLanguageInternal = (_langs, jobId) => startJob(createJob({
-			id: jobId,
-			action: "loadLanguage",
-			payload: {
-				langs: _langs,
-				options: {
-					langPath: options.langPath,
-					dataPath: options.dataPath,
-					cachePath: options.cachePath,
-					cacheMethod: options.cacheMethod,
-					gzip: options.gzip,
-					lstmOnly: [OEM.DEFAULT, OEM.LSTM_ONLY].includes(currentOem) && !options.legacyLang
-				}
-			}
-		}));
-		const initializeInternal = (_langs, _oem, _config, jobId) => startJob(createJob({
-			id: jobId,
-			action: "initialize",
-			payload: {
-				langs: _langs,
-				oem: _oem,
-				config: _config
-			}
-		}));
-		const reinitialize = (langs = "eng", oem, config, jobId) => {
-			if (lstmOnlyCore && [OEM.TESSERACT_ONLY, OEM.TESSERACT_LSTM_COMBINED].includes(oem)) throw Error("Legacy model requested but code missing.");
-			const _oem = oem || currentOem;
-			currentOem = _oem;
-			const _config = config || currentConfig;
-			currentConfig = _config;
-			const _langs = (typeof langs === "string" ? langs.split("+") : langs).filter((x) => !currentLangs.includes(x));
-			currentLangs.push(..._langs);
-			if (_langs.length > 0) return loadLanguageInternal(_langs, jobId).then(() => initializeInternal(langs, _oem, _config, jobId));
-			return initializeInternal(langs, _oem, _config, jobId);
-		};
-		const setParameters = (params = {}, jobId) => startJob(createJob({
-			id: jobId,
-			action: "setParameters",
-			payload: { params }
-		}));
-		const recognize = async (image, opts = {}, output = { text: true }, jobId) => startJob(createJob({
-			id: jobId,
-			action: "recognize",
-			payload: {
-				image: await loadImage(image),
-				options: opts,
-				output
-			}
-		}));
-		const detect = async (image, jobId) => {
-			if (lstmOnlyCore) throw Error("`worker.detect` requires Legacy model, which was not loaded.");
-			return startJob(createJob({
-				id: jobId,
-				action: "detect",
-				payload: { image: await loadImage(image) }
-			}));
-		};
-		const terminate = async () => {
-			if (worker !== null) {
-				terminateWorker(worker);
-				worker = null;
-			}
-			return Promise.resolve();
-		};
-		onMessage(worker, ({ workerId, jobId, status, action, data }) => {
-			const promiseId = `${action}-${jobId}`;
-			if (status === "resolve") {
-				log(`[${workerId}]: Complete ${jobId}`);
-				promises[promiseId].resolve({
-					jobId,
-					data
-				});
-				delete promises[promiseId];
-			} else if (status === "reject") {
-				promises[promiseId].reject(data);
-				delete promises[promiseId];
-				if (action === "load") workerResReject(data);
-				if (errorHandler) errorHandler(data);
-				else throw Error(data);
-			} else if (status === "progress") logger({
-				...data,
-				userJobId: jobId
-			});
-		});
-		const resolveObj = {
-			id,
-			worker,
-			load,
-			writeText,
-			readText,
-			removeFile,
-			FS,
-			reinitialize,
-			setParameters,
-			recognize,
-			detect,
-			terminate
-		};
-		loadInternal().then(() => loadLanguageInternal(langs)).then(() => initializeInternal(langs, oem, config)).then(() => workerResResolve(resolveObj)).catch(() => {});
-		return workerRes;
-	};
-}));
-// node_modules/tesseract.js/src/Tesseract.js
-var require_Tesseract = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var createWorker = require_createWorker();
-	var recognize = async (image, langs, options) => {
-		const worker = await createWorker(langs, 1, options);
-		return worker.recognize(image).finally(async () => {
-			await worker.terminate();
-		});
-	};
-	var detect = async (image, options) => {
-		const worker = await createWorker("osd", 0, options);
-		return worker.detect(image).finally(async () => {
-			await worker.terminate();
-		});
-	};
-	module.exports = {
-		recognize,
-		detect
-	};
-}));
-// node_modules/tesseract.js/src/constants/languages.js
-var require_languages = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/**
-	* @typedef {object} Languages
-	* @property {string} AFR Afrikaans
-	* @property {string} AMH Amharic
-	* @property {string} ARA Arabic
-	* @property {string} ASM Assamese
-	* @property {string} AZE Azerbaijani
-	* @property {string} AZE_CYRL Azerbaijani - Cyrillic
-	* @property {string} BEL Belarusian
-	* @property {string} BEN Bengali
-	* @property {string} BOD Tibetan
-	* @property {string} BOS Bosnian
-	* @property {string} BUL Bulgarian
-	* @property {string} CAT Catalan; Valencian
-	* @property {string} CEB Cebuano
-	* @property {string} CES Czech
-	* @property {string} CHI_SIM Chinese - Simplified
-	* @property {string} CHI_TRA Chinese - Traditional
-	* @property {string} CHR Cherokee
-	* @property {string} CYM Welsh
-	* @property {string} DAN Danish
-	* @property {string} DEU German
-	* @property {string} DZO Dzongkha
-	* @property {string} ELL Greek, Modern (1453-)
-	* @property {string} ENG English
-	* @property {string} ENM English, Middle (1100-1500)
-	* @property {string} EPO Esperanto
-	* @property {string} EST Estonian
-	* @property {string} EUS Basque
-	* @property {string} FAS Persian
-	* @property {string} FIN Finnish
-	* @property {string} FRA French
-	* @property {string} FRK German Fraktur
-	* @property {string} FRM French, Middle (ca. 1400-1600)
-	* @property {string} GLE Irish
-	* @property {string} GLG Galician
-	* @property {string} GRC Greek, Ancient (-1453)
-	* @property {string} GUJ Gujarati
-	* @property {string} HAT Haitian; Haitian Creole
-	* @property {string} HEB Hebrew
-	* @property {string} HIN Hindi
-	* @property {string} HRV Croatian
-	* @property {string} HUN Hungarian
-	* @property {string} IKU Inuktitut
-	* @property {string} IND Indonesian
-	* @property {string} ISL Icelandic
-	* @property {string} ITA Italian
-	* @property {string} ITA_OLD Italian - Old
-	* @property {string} JAV Javanese
-	* @property {string} JPN Japanese
-	* @property {string} KAN Kannada
-	* @property {string} KAT Georgian
-	* @property {string} KAT_OLD Georgian - Old
-	* @property {string} KAZ Kazakh
-	* @property {string} KHM Central Khmer
-	* @property {string} KIR Kirghiz; Kyrgyz
-	* @property {string} KOR Korean
-	* @property {string} KUR Kurdish
-	* @property {string} LAO Lao
-	* @property {string} LAT Latin
-	* @property {string} LAV Latvian
-	* @property {string} LIT Lithuanian
-	* @property {string} MAL Malayalam
-	* @property {string} MAR Marathi
-	* @property {string} MKD Macedonian
-	* @property {string} MLT Maltese
-	* @property {string} MSA Malay
-	* @property {string} MYA Burmese
-	* @property {string} NEP Nepali
-	* @property {string} NLD Dutch; Flemish
-	* @property {string} NOR Norwegian
-	* @property {string} ORI Oriya
-	* @property {string} PAN Panjabi; Punjabi
-	* @property {string} POL Polish
-	* @property {string} POR Portuguese
-	* @property {string} PUS Pushto; Pashto
-	* @property {string} RON Romanian; Moldavian; Moldovan
-	* @property {string} RUS Russian
-	* @property {string} SAN Sanskrit
-	* @property {string} SIN Sinhala; Sinhalese
-	* @property {string} SLK Slovak
-	* @property {string} SLV Slovenian
-	* @property {string} SPA Spanish; Castilian
-	* @property {string} SPA_OLD Spanish; Castilian - Old
-	* @property {string} SQI Albanian
-	* @property {string} SRP Serbian
-	* @property {string} SRP_LATN Serbian - Latin
-	* @property {string} SWA Swahili
-	* @property {string} SWE Swedish
-	* @property {string} SYR Syriac
-	* @property {string} TAM Tamil
-	* @property {string} TEL Telugu
-	* @property {string} TGK Tajik
-	* @property {string} TGL Tagalog
-	* @property {string} THA Thai
-	* @property {string} TIR Tigrinya
-	* @property {string} TUR Turkish
-	* @property {string} UIG Uighur; Uyghur
-	* @property {string} UKR Ukrainian
-	* @property {string} URD Urdu
-	* @property {string} UZB Uzbek
-	* @property {string} UZB_CYRL Uzbek - Cyrillic
-	* @property {string} VIE Vietnamese
-	* @property {string} YID Yiddish
-	*/
-	/**
-	* @type {Languages}
-	*/
-	module.exports = {
-		AFR: "afr",
-		AMH: "amh",
-		ARA: "ara",
-		ASM: "asm",
-		AZE: "aze",
-		AZE_CYRL: "aze_cyrl",
-		BEL: "bel",
-		BEN: "ben",
-		BOD: "bod",
-		BOS: "bos",
-		BUL: "bul",
-		CAT: "cat",
-		CEB: "ceb",
-		CES: "ces",
-		CHI_SIM: "chi_sim",
-		CHI_TRA: "chi_tra",
-		CHR: "chr",
-		CYM: "cym",
-		DAN: "dan",
-		DEU: "deu",
-		DZO: "dzo",
-		ELL: "ell",
-		ENG: "eng",
-		ENM: "enm",
-		EPO: "epo",
-		EST: "est",
-		EUS: "eus",
-		FAS: "fas",
-		FIN: "fin",
-		FRA: "fra",
-		FRK: "frk",
-		FRM: "frm",
-		GLE: "gle",
-		GLG: "glg",
-		GRC: "grc",
-		GUJ: "guj",
-		HAT: "hat",
-		HEB: "heb",
-		HIN: "hin",
-		HRV: "hrv",
-		HUN: "hun",
-		IKU: "iku",
-		IND: "ind",
-		ISL: "isl",
-		ITA: "ita",
-		ITA_OLD: "ita_old",
-		JAV: "jav",
-		JPN: "jpn",
-		KAN: "kan",
-		KAT: "kat",
-		KAT_OLD: "kat_old",
-		KAZ: "kaz",
-		KHM: "khm",
-		KIR: "kir",
-		KOR: "kor",
-		KUR: "kur",
-		LAO: "lao",
-		LAT: "lat",
-		LAV: "lav",
-		LIT: "lit",
-		MAL: "mal",
-		MAR: "mar",
-		MKD: "mkd",
-		MLT: "mlt",
-		MSA: "msa",
-		MYA: "mya",
-		NEP: "nep",
-		NLD: "nld",
-		NOR: "nor",
-		ORI: "ori",
-		PAN: "pan",
-		POL: "pol",
-		POR: "por",
-		PUS: "pus",
-		RON: "ron",
-		RUS: "rus",
-		SAN: "san",
-		SIN: "sin",
-		SLK: "slk",
-		SLV: "slv",
-		SPA: "spa",
-		SPA_OLD: "spa_old",
-		SQI: "sqi",
-		SRP: "srp",
-		SRP_LATN: "srp_latn",
-		SWA: "swa",
-		SWE: "swe",
-		SYR: "syr",
-		TAM: "tam",
-		TEL: "tel",
-		TGK: "tgk",
-		TGL: "tgl",
-		THA: "tha",
-		TIR: "tir",
-		TUR: "tur",
-		UIG: "uig",
-		UKR: "ukr",
-		URD: "urd",
-		UZB: "uzb",
-		UZB_CYRL: "uzb_cyrl",
-		VIE: "vie",
-		YID: "yid"
-	};
-}));
-// node_modules/tesseract.js/src/constants/PSM.js
-var require_PSM = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	module.exports = {
-		OSD_ONLY: "0",
-		AUTO_OSD: "1",
-		AUTO_ONLY: "2",
-		AUTO: "3",
-		SINGLE_COLUMN: "4",
-		SINGLE_BLOCK_VERT_TEXT: "5",
-		SINGLE_BLOCK: "6",
-		SINGLE_LINE: "7",
-		SINGLE_WORD: "8",
-		CIRCLE_WORD: "9",
-		SINGLE_CHAR: "10",
-		SPARSE_TEXT: "11",
-		SPARSE_TEXT_OSD: "12",
-		RAW_LINE: "13"
-	};
-}));
 // src/lib/changer-ocr.ts
-var import_src = (/* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/**
-	*
-	* Entry point for tesseract.js, should be the entry when bundling.
-	*
-	* @fileoverview entry point for tesseract.js
-	* @author Kevin Kwok <antimatter15@gmail.com>
-	* @author Guillermo Webster <gui@mit.edu>
-	* @author Jerome Wu <jeromewus@gmail.com>
-	*/
-	require_runtime();
-	var createScheduler = require_createScheduler();
-	var createWorker = require_createWorker();
-	var Tesseract = require_Tesseract();
-	var languages = require_languages();
-	var OEM = require_OEM();
-	var PSM = require_PSM();
-	var { setLogging } = require_log();
-	module.exports = {
-		languages,
-		OEM,
-		PSM,
-		createScheduler,
-		createWorker,
-		setLogging,
-		...Tesseract
-	};
-})))();
 var workerPromise = null;
+function getLocalOcrBaseUrl() {
+	if (typeof window === "undefined" || !window.location?.origin) return "/ocr";
+	return `${window.location.origin.replace(/\/$/, "")}/ocr`;
+}
 async function getOcrWorker() {
 	if (!workerPromise) workerPromise = (async () => {
-		const worker = await (0, import_src.createWorker)("eng", 1, {
-			workerPath: "/ocr/worker.min.js",
-			corePath: "/ocr",
-			langPath: "/ocr"
-		});
-		await worker.setParameters({ tessedit_pageseg_mode: import_src.PSM.SPARSE_TEXT });
-		return worker;
+		const ocrBase = getLocalOcrBaseUrl();
+		const attempts = [
+			{
+				workerPath: `${ocrBase}/worker.min.js`,
+				corePath: ocrBase,
+				langPath: ocrBase,
+				workerBlobURL: false
+			},
+			{
+				workerPath: `${ocrBase}/worker.min.js`,
+				corePath: ocrBase,
+				langPath: ocrBase,
+				workerBlobURL: true
+			},
+			{}
+		];
+		let lastErr = null;
+		for (const opts of attempts) try {
+			const worker = await (0, import_src.createWorker)("eng", 1, opts);
+			try {
+				await worker.setParameters({ tessedit_pageseg_mode: import_src.PSM.SPARSE_TEXT });
+				return worker;
+			} catch (paramErr) {
+				await worker.terminate().catch(() => {});
+				throw paramErr;
+			}
+		} catch (err) {
+			lastErr = err;
+		}
+		throw lastErr instanceof Error ? lastErr : new Error(String(lastErr || "OCR init failed"));
 	})().catch((err) => {
 		workerPromise = null;
 		throw err;
@@ -89549,7 +93932,7 @@ var ChangerScanner = ({ open, onClose, moneyChangers, onSelectChanger }) => {
 	});
 };
 // src/components/SettingsModal.tsx
-var SettingsModal = ({ open, onClose, sendMoneyAmounts, onAddAmount, onDeleteAmount }) => {
+var SettingsModal = ({ open, onClose, serviceLabel, sendMoneyAmounts, onAddAmount, onDeleteAmount }) => {
 	const [usdInput, setUsdInput] = import_react$1.useState("");
 	const [slshInput, setSlshInput] = import_react$1.useState("");
 	const [errorMsg, setErrorMsg] = import_react$1.useState(null);
@@ -89605,7 +93988,7 @@ var SettingsModal = ({ open, onClose, sendMoneyAmounts, onAddAmount, onDeleteAmo
 					className: "mb-4 flex items-center justify-between gap-3",
 					children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("h2", {
 						className: "text-lg font-bold",
-						children: "Send Money Settings"
+						children: serviceLabel ? `${serviceLabel} — Send Money Settings` : "Send Money Settings"
 					}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
 						className: "text-xs text-[var(--tsp-text-muted)]",
 						children: "Maamul qaddarrada USD iyo SLSH ee ka muuqda Send Money."
@@ -89998,6 +94381,788 @@ var SmsInboxModal = ({ open, onClose }) => {
 		})
 	});
 };
+// src/components/SomtelAdminPanel.tsx
+var SomtelFlameBadge = () => /* @__PURE__ */ import_jsx_runtime.jsxs("svg", {
+	viewBox: "0 0 64 64",
+	className: "h-7 w-7 shrink-0",
+	fill: "none",
+	"aria-hidden": "true",
+	children: [/* @__PURE__ */ import_jsx_runtime.jsx("path", {
+		d: "M36 8 C35 20, 17 24, 16 38 C16 42, 18 46, 20 48 C20 38, 32 32, 38 22 C41 17, 40 11, 36 8 Z",
+		fill: "#FFE000"
+	}), /* @__PURE__ */ import_jsx_runtime.jsx("path", {
+		d: "M45 20 C44 30, 26 36, 24 49 C23 53, 24 55, 25 57 C30 50, 44 44, 48 33 C50 28, 49 23, 45 20 Z",
+		fill: "#FFD000"
+	})]
+});
+var SoltelcoBoltBadge = () => /* @__PURE__ */ import_jsx_runtime.jsx("svg", {
+	viewBox: "0 0 64 64",
+	className: "h-6 w-6 shrink-0",
+	fill: "none",
+	"aria-hidden": "true",
+	children: /* @__PURE__ */ import_jsx_runtime.jsx("path", {
+		d: "M39 7 L19 35 H31 L25 57 L47 28 H34 L39 7 Z",
+		fill: "#FFFFFF",
+		stroke: "#FFFFFF",
+		strokeWidth: "1.5",
+		strokeLinejoin: "round"
+	})
+});
+var SomtelAdminPanel = ({ user, service = "somtel", somtelChangers, somtelCurrencies, somtelExchangeAmounts, somtelSendAmounts, onBack, onRefresh }) => {
+	const isSoltelco = service === "soltelco";
+	const label = isSoltelco ? "SOLTELCO" : "SOMTEL";
+	const otherServicesNote = isSoltelco ? "Boggan wuxuu si buuxda uga madax-bannaan yahay Telesom iyo Somtel — wax xog ah lama wadaago. Sarriflayaasha iyo lacagaha halkan lagu daro waxay ka soo muuqanayaan SOLTELCO oo keliya." : "Boggan wuxuu si buuxda uga madax-bannaan yahay Telesom — wax xog ah lama wadaago. Sarriflayaasha iyo lacagaha halkan lagu daro waxay ka soo muuqanayaan SOMTEL oo keliya.";
+	const exchangeHint = isSoltelco ? "*577*ID*Amount#" : "*119*ID*Amount#";
+	const sendUsdHint = isSoltelco ? "*660*Number*Amount#" : "*110*Number*Amount#";
+	const sendSlshHint = "*770*Number*Amount#";
+	const balanceUsdHint = isSoltelco ? "*666#" : "*111#";
+	const balanceSlshHint = isSoltelco ? "*777#" : "*111#";
+	const [changerIdInput, setChangerIdInput] = import_react$1.useState("");
+	const [changerNameInput, setChangerNameInput] = import_react$1.useState("");
+	const [changerSearch, setChangerSearch] = import_react$1.useState("");
+	const [currencyCodeInput, setCurrencyCodeInput] = import_react$1.useState("");
+	const [currencyNameInput, setCurrencyNameInput] = import_react$1.useState("");
+	const [exchangeAmountInput, setExchangeAmountInput] = import_react$1.useState("");
+	const [sendCurrencyInput, setSendCurrencyInput] = import_react$1.useState("USD");
+	const [sendAmountInput, setSendAmountInput] = import_react$1.useState("");
+	const [busyKey, setBusyKey] = import_react$1.useState(null);
+	const [errorMsg, setErrorMsg] = import_react$1.useState(null);
+	const excelInputRef = import_react$1.useRef(null);
+	const [excelParsing, setExcelParsing] = import_react$1.useState(false);
+	const [excelPreview, setExcelPreview] = import_react$1.useState(null);
+	const [excelSkipExisting, setExcelSkipExisting] = import_react$1.useState(true);
+	const [excelImporting, setExcelImporting] = import_react$1.useState(false);
+	const filteredChangers = import_react$1.useMemo(() => {
+		const q = changerSearch.trim().toLowerCase();
+		if (!q) return somtelChangers;
+		return somtelChangers.filter((c) => c.name.toLowerCase().includes(q) || c.changer_id.toLowerCase().includes(q));
+	}, [somtelChangers, changerSearch]);
+	const existingChangerIdSet = import_react$1.useMemo(() => new Set(somtelChangers.map((c) => c.changer_id)), [somtelChangers]);
+	const excelImportCount = import_react$1.useMemo(() => {
+		if (!excelPreview) return 0;
+		return excelSkipExisting ? excelPreview.newItemsCount : excelPreview.items.length;
+	}, [excelPreview, excelSkipExisting]);
+	const handleAddChanger = async (e) => {
+		e.preventDefault();
+		if (busyKey) return;
+		setErrorMsg(null);
+		const cleanId = stripToDigits(changerIdInput.trim());
+		const cleanName = changerNameInput.trim();
+		if (!cleanId || !cleanName) {
+			setErrorMsg(`Fadlan geli ID-ga Sarriflaha iyo Magaca Sarriflaha ${label}.`);
+			return;
+		}
+		setBusyKey("add_changer");
+		try {
+			await insertGlobalRow("money_changers", {
+				changer_id: cleanId,
+				name: cleanName
+			}, user.uid, service);
+			setChangerIdInput("");
+			setChangerNameInput("");
+			await onRefresh?.();
+			notifyTspActivity(`${label} — Sarrifle Cusub`, `${cleanName} (${cleanId}) waa lagu daray adeegga ${label}.`, "success");
+		} catch (err) {
+			setErrorMsg(err instanceof Error ? err.message : `Kaydinta sarriflaha ${label} way fashilantay.`);
+		} finally {
+			setBusyKey(null);
+		}
+	};
+	const handleExcelFileSelected = async (e) => {
+		const file = e.target.files?.[0];
+		e.target.value = "";
+		if (!file) return;
+		setErrorMsg(null);
+		setExcelPreview(null);
+		setExcelParsing(true);
+		try {
+			const parsed = await parseChangersExcelFile(file, existingChangerIdSet);
+			setExcelPreview(parsed);
+		} catch (err) {
+			setErrorMsg(err instanceof Error ? err.message : "Akhrinta faylka Excel way fashilantay.");
+		} finally {
+			setExcelParsing(false);
+		}
+	};
+	const handleConfirmExcelImport = async () => {
+		if (!excelPreview || excelImporting) return;
+		const toInsert = excelSkipExisting ? excelPreview.items.filter((i) => !i.alreadyExists) : excelPreview.items;
+		if (toInsert.length === 0) {
+			setErrorMsg("Ma jiro sarrifle cusub oo lagu daro.");
+			return;
+		}
+		setErrorMsg(null);
+		setExcelImporting(true);
+		try {
+			const res = await batchInsertGlobalChangers(toInsert.map((i) => ({
+				changer_id: i.changer_id,
+				name: i.name
+			})), user.uid, service);
+			setExcelPreview(null);
+			await onRefresh?.();
+			notifyTspActivity(`${label} — Excel Import`, `${res.inserted} sarrifle ayaa si guul leh loogu daray ${label}.`, "success");
+		} catch (err) {
+			setErrorMsg(err instanceof Error ? err.message : "Soo gelinta Excel way fashilantay.");
+		} finally {
+			setExcelImporting(false);
+		}
+	};
+	const handleAddExchangeAmount = async (e) => {
+		e.preventDefault();
+		if (busyKey) return;
+		setErrorMsg(null);
+		const digits = stripToDigits(exchangeAmountInput.trim());
+		const amount = Number(digits);
+		if (!digits || !Number.isFinite(amount) || amount <= 0) {
+			setErrorMsg(`Fadlan geli qaddar Sarif ${label} ah oo ka weyn 0.`);
+			return;
+		}
+		setBusyKey("add_ex_amt");
+		try {
+			await insertGlobalRow("exchange_amounts", { amount }, user.uid, service);
+			setExchangeAmountInput("");
+			await onRefresh?.();
+			notifyTspActivity(`${label} — Qaddar Sarif`, `${formatPlainNumber(amount)} waa lagu daray adeegga ${label}.`, "success");
+		} catch (err) {
+			setErrorMsg(err instanceof Error ? err.message : "Kaydinta qaddarka way fashilantay.");
+		} finally {
+			setBusyKey(null);
+		}
+	};
+	const handleAddCurrency = async (e) => {
+		e.preventDefault();
+		if (busyKey) return;
+		setErrorMsg(null);
+		const code = currencyCodeInput.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+		const name = currencyNameInput.trim();
+		if (code.length < 2 || !name) {
+			setErrorMsg("Fadlan geli Currency Code (ugu yaraan 2 xaraf) iyo Magaca Lacagta.");
+			return;
+		}
+		setBusyKey("add_currency");
+		try {
+			await insertGlobalRow("currencies", {
+				code,
+				name
+			}, user.uid, service);
+			setCurrencyCodeInput("");
+			setCurrencyNameInput("");
+			await onRefresh?.();
+			notifyTspActivity(`${label} — Lacag Cusub`, `${code} — ${name} waa lagu daray ${label}.`, "success");
+		} catch (err) {
+			setErrorMsg(err instanceof Error ? err.message : "Kaydinta lacagta way fashilantay.");
+		} finally {
+			setBusyKey(null);
+		}
+	};
+	const handleAddSendAmount = async (e) => {
+		e.preventDefault();
+		if (busyKey) return;
+		setErrorMsg(null);
+		const digits = stripToDigits(sendAmountInput.trim());
+		const amount = Number(digits);
+		if (!digits || !Number.isFinite(amount) || amount <= 0) {
+			setErrorMsg(`Fadlan geli qaddar diris (${sendCurrencyInput}) oo ka weyn 0.`);
+			return;
+		}
+		setBusyKey("add_send_amt");
+		try {
+			await insertGlobalRow("send_money_amounts", {
+				currency: sendCurrencyInput,
+				amount
+			}, user.uid, service);
+			setSendAmountInput("");
+			await onRefresh?.();
+			notifyTspActivity(`${label} — Lacag Diris`, `${formatCurrencyAmount(sendCurrencyInput, amount)} waa lagu daray ${label}.`, "success");
+		} catch (err) {
+			setErrorMsg(err instanceof Error ? err.message : "Kaydinta qaddarka dirista way fashilantay.");
+		} finally {
+			setBusyKey(null);
+		}
+	};
+	const handleDelete = async (table, id, itemLabel) => {
+		if (busyKey) return;
+		setErrorMsg(null);
+		setBusyKey(`del_${table}_${id}`);
+		try {
+			await deleteGlobalRow(table, id, service);
+			await onRefresh?.();
+			notifyTspActivity(`${label} — Waa La Tirtiray`, `${itemLabel} waa laga saaray ${label}.`, "success");
+		} catch (err) {
+			setErrorMsg(err instanceof Error ? err.message : "Tirtirista xogta way fashilantay.");
+		} finally {
+			setBusyKey(null);
+		}
+	};
+	const usdSendRows = somtelSendAmounts.filter((r) => r.currency === "USD");
+	const slshSendRows = somtelSendAmounts.filter((r) => r.currency === "SLSH");
+	return /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+		className: "space-y-5",
+		children: [
+			/* @__PURE__ */ import_jsx_runtime.jsxs("section", {
+				className: "tsp-card overflow-hidden",
+				children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "px-5 py-5 text-white",
+					style: { background: isSoltelco ? "radial-gradient(circle at 80% 15%, rgba(168, 38, 255, 0.85) 0%, rgba(45, 22, 165, 0.94) 52%, #02329E 100%)" : "linear-gradient(135deg, #00219E 0%, #063CA4 60%, #0058D6 100%)" },
+					children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "flex flex-wrap items-center justify-between gap-3",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+							type: "button",
+							onClick: onBack,
+							className: "inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-white/30 bg-white/15 px-3.5 text-xs font-extrabold text-white backdrop-blur-sm transition hover:bg-white/25 active:scale-95",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx(ArrowLeft, { className: "h-4 w-4" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Ku noqo Dashboard-ka" })]
+						}), /* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+							className: `inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold ${isSoltelco ? "border-fuchsia-300/50 bg-fuchsia-400/20 text-white" : "border-[#FFE000]/40 bg-[#FFE000]/15 text-[#FFE000]"}`,
+							children: [isSoltelco ? /* @__PURE__ */ import_jsx_runtime.jsx(SoltelcoBoltBadge, {}) : /* @__PURE__ */ import_jsx_runtime.jsx(SomtelFlameBadge, {}), /* @__PURE__ */ import_jsx_runtime.jsxs("span", { children: ["Xog Gaar Ah — ", label] })]
+						})]
+					}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "mt-4",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsxs("h1", {
+							className: "text-2xl font-extrabold tracking-tight",
+							children: ["Maamulka Adeegga ", label]
+						}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+							className: "mt-1 text-xs text-white/85",
+							children: otherServicesNote
+						})]
+					})]
+				}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "p-5 space-y-4",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "grid grid-cols-2 gap-3 sm:grid-cols-4",
+						children: [
+							/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-3.5",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "flex items-center gap-1.5 text-xs font-semibold text-[var(--tsp-text-muted)]",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx(Users, { className: "h-3.5 w-3.5 text-[#063CA4] dark:text-[#12C9F3]" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Sarriflayaal" })]
+								}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+									className: "mt-1 text-2xl font-black tabular-nums",
+									children: somtelChangers.length
+								})]
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-3.5",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "flex items-center gap-1.5 text-xs font-semibold text-[var(--tsp-text-muted)]",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx(ArrowLeftRight, { className: "h-3.5 w-3.5 text-[#12A150]" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Sarif Amounts" })]
+								}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+									className: "mt-1 text-2xl font-black tabular-nums",
+									children: somtelExchangeAmounts.length
+								})]
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-3.5",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "flex items-center gap-1.5 text-xs font-semibold text-[var(--tsp-text-muted)]",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx(Coins, { className: "h-3.5 w-3.5 text-amber-500" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Lacagaha" })]
+								}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+									className: "mt-1 text-2xl font-black tabular-nums",
+									children: somtelCurrencies.length
+								})]
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-3.5",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "flex items-center gap-1.5 text-xs font-semibold text-[var(--tsp-text-muted)]",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx(Send, { className: "h-3.5 w-3.5 text-[#063CA4] dark:text-[#12C9F3]" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Diris Amounts" })]
+								}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+									className: "mt-1 text-2xl font-black tabular-nums",
+									children: somtelSendAmounts.length
+								})]
+							})
+						]
+					}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] p-3.5",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "mb-2 flex items-center gap-2 text-xs font-bold text-[var(--tsp-text-muted)] uppercase tracking-wide",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx(Wallet, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ import_jsx_runtime.jsxs("span", { children: [
+								"Koodhadhka USSD ee ",
+								label,
+								" (Admin oo keliya)"
+							] })]
+						}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "grid grid-cols-1 gap-2 text-xs sm:grid-cols-2 lg:grid-cols-4",
+							children: [
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-2.5 py-2",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+										className: "text-[var(--tsp-text-muted)]",
+										children: "Exchange (Sarif)"
+									}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+										className: "font-mono font-bold text-[#063CA4] dark:text-[#12C9F3]",
+										children: exchangeHint
+									})]
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-2.5 py-2",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+										className: "text-[var(--tsp-text-muted)]",
+										children: isSoltelco ? "Hadhaaga (USD / SLSH)" : "Hadhaaga (USD & SLSH)"
+									}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+										className: "font-mono font-bold text-[#063CA4] dark:text-[#12C9F3]",
+										children: isSoltelco ? `${balanceUsdHint} / ${balanceSlshHint}` : balanceUsdHint
+									})]
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-2.5 py-2",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+										className: "text-[var(--tsp-text-muted)]",
+										children: "Send Money (USD)"
+									}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+										className: "font-mono font-bold text-[#063CA4] dark:text-[#12C9F3]",
+										children: sendUsdHint
+									})]
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-2.5 py-2",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+										className: "text-[var(--tsp-text-muted)]",
+										children: "Send Money (SLSH)"
+									}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+										className: "font-mono font-bold text-[#063CA4] dark:text-[#12C9F3]",
+										children: sendSlshHint
+									})]
+								})
+							]
+						})]
+					})]
+				})]
+			}),
+			errorMsg && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+				className: "rounded-2xl border border-[#E53935]/40 bg-[#E53935]/10 px-4 py-3 text-sm text-[#E53935]",
+				children: errorMsg
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsxs("section", {
+				className: "grid grid-cols-1 gap-5 md:grid-cols-2",
+				children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "tsp-card p-5 space-y-4",
+					children: [
+						/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "flex items-center justify-between gap-2",
+							children: [
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsxs("h2", {
+									className: "text-lg font-bold",
+									children: ["Sarriflayaasha ", label]
+								}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+									className: "text-xs text-[var(--tsp-text-muted)]",
+									children: "Ku dar sarrifle cusub ama ka soo geli fayl Excel ah."
+								})] }),
+								/* @__PURE__ */ import_jsx_runtime.jsx("input", {
+									ref: excelInputRef,
+									type: "file",
+									accept: ".xlsx,.xls,.csv",
+									onChange: (e) => void handleExcelFileSelected(e),
+									className: "hidden"
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+									type: "button",
+									disabled: excelParsing || excelImporting,
+									onClick: () => excelInputRef.current?.click(),
+									className: "inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border border-[#12A150]/40 bg-[#12A150]/10 px-3 text-xs font-bold text-[#12A150] hover:bg-[#12A150]/20 disabled:opacity-50",
+									children: [excelParsing ? /* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, { className: "h-3.5 w-3.5 animate-spin" }) : /* @__PURE__ */ import_jsx_runtime.jsx(FileSpreadsheet, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Excel" })]
+								})
+							]
+						}),
+						excelPreview && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "rounded-xl border border-[#12A150]/40 bg-[#12A150]/10 p-3.5 text-xs space-y-2.5",
+							children: [
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "font-bold text-[var(--tsp-text)]",
+									children: [
+										"Faylka: ",
+										excelPreview.sheetName,
+										" — ",
+										excelPreview.items.length,
+										" sarrifle ayaa la helay (",
+										excelPreview.newItemsCount,
+										" cusub, ",
+										excelPreview.existingCount,
+										" hore u jiray)."
+									]
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsxs("label", {
+									className: "flex items-center gap-2 font-medium text-[var(--tsp-text)]",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx("input", {
+										type: "checkbox",
+										checked: excelSkipExisting,
+										onChange: (e) => setExcelSkipExisting(e.target.checked)
+									}), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Ka bood kuwa hore ugu jiray SOMTEL" })]
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "flex gap-2",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+										type: "button",
+										disabled: excelImporting || excelImportCount === 0,
+										onClick: () => void handleConfirmExcelImport(),
+										className: "inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#12A150] px-3 font-bold text-white disabled:opacity-50",
+										children: [excelImporting ? /* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, { className: "h-3.5 w-3.5 animate-spin" }) : /* @__PURE__ */ import_jsx_runtime.jsx(Upload, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ import_jsx_runtime.jsxs("span", { children: [
+											"Soo Geli (",
+											excelImportCount,
+											")"
+										] })]
+									}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+										type: "button",
+										onClick: () => setExcelPreview(null),
+										className: "inline-flex min-h-[38px] items-center rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-3 font-semibold",
+										children: "Iska Daay"
+									})]
+								})
+							]
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsxs("form", {
+							onSubmit: (e) => void handleAddChanger(e),
+							className: "space-y-3",
+							children: [
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsxs("label", {
+									htmlFor: "somtel-mc-id",
+									className: "mb-1 block text-sm font-semibold",
+									children: [
+										"Changer ID (",
+										label,
+										")"
+									]
+								}), /* @__PURE__ */ import_jsx_runtime.jsx("input", {
+									id: "somtel-mc-id",
+									type: "text",
+									inputMode: "numeric",
+									value: changerIdInput,
+									onChange: (e) => setChangerIdInput(stripToDigits(e.target.value)),
+									placeholder: "Tusaale: 12345",
+									className: "tsp-input tabular-nums"
+								})] }),
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
+									htmlFor: "somtel-mc-name",
+									className: "mb-1 block text-sm font-semibold",
+									children: "Magaca Sarriflaha"
+								}), /* @__PURE__ */ import_jsx_runtime.jsx("input", {
+									id: "somtel-mc-name",
+									type: "text",
+									value: changerNameInput,
+									onChange: (e) => setChangerNameInput(e.target.value),
+									placeholder: `Magaca sarriflaha ${label}`,
+									className: "tsp-input"
+								})] }),
+								/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+									type: "submit",
+									disabled: busyKey !== null,
+									className: "tsp-btn-primary inline-flex w-full items-center justify-center gap-2 px-4 text-sm",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx(Plus, { className: "h-4 w-4" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: busyKey === "add_changer" ? "Waa la kaydinayaa..." : `Ku Dar Sarrifle ${label}` })]
+								})
+							]
+						})
+					]
+				}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "tsp-card p-5 space-y-3",
+					children: [
+						/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+							className: "flex items-center justify-between gap-2",
+							children: /* @__PURE__ */ import_jsx_runtime.jsxs("h2", {
+								className: "text-lg font-bold",
+								children: [
+									"Liiska Sarriflayaasha (",
+									somtelChangers.length,
+									")"
+								]
+							})
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "relative",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx(Search, { className: "pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--tsp-text-muted)]" }), /* @__PURE__ */ import_jsx_runtime.jsx("input", {
+								type: "text",
+								value: changerSearch,
+								onChange: (e) => setChangerSearch(e.target.value),
+								placeholder: "Raadi magac ama ID...",
+								className: "tsp-input pl-9 text-sm"
+							})]
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+							className: "max-h-72 space-y-2 overflow-y-auto pr-1",
+							children: filteredChangers.length === 0 ? /* @__PURE__ */ import_jsx_runtime.jsxs("p", {
+								className: "py-4 text-center text-sm text-[var(--tsp-text-muted)]",
+								children: [
+									"Weli sarrifle ",
+									label,
+									" ah lama diiwaangelin."
+								]
+							}) : filteredChangers.map((mc) => /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "flex items-center justify-between gap-3 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3.5 py-2.5",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "min-w-0",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+										className: "truncate text-sm font-semibold",
+										children: mc.name
+									}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+										className: "font-mono text-xs text-[var(--tsp-text-muted)] tabular-nums",
+										children: ["ID: ", mc.changer_id]
+									})]
+								}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+									type: "button",
+									disabled: busyKey !== null,
+									onClick: () => void handleDelete("money_changers", mc.id, mc.name),
+									"aria-label": `Tirtir ${mc.name}`,
+									className: "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#E53935] hover:bg-[#E53935]/10 disabled:opacity-50",
+									children: /* @__PURE__ */ import_jsx_runtime.jsx(Trash2, { className: "h-4 w-4" })
+								})]
+							}, mc.id))
+						})
+					]
+				})]
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsxs("section", {
+				className: "grid grid-cols-1 gap-5 md:grid-cols-2",
+				children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "tsp-card p-5 space-y-4",
+					children: [
+						/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("h2", {
+							className: "text-lg font-bold",
+							children: "Qaddarrada Sarifka (Exchange)"
+						}), /* @__PURE__ */ import_jsx_runtime.jsxs("p", {
+							className: "text-xs text-[var(--tsp-text-muted)]",
+							children: [
+								"Lacagaha diyaarka u ah sarifka ",
+								label,
+								" (",
+								exchangeHint,
+								")."
+							]
+						})] }),
+						/* @__PURE__ */ import_jsx_runtime.jsxs("form", {
+							onSubmit: (e) => void handleAddExchangeAmount(e),
+							className: "flex gap-2",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx("input", {
+								type: "text",
+								inputMode: "numeric",
+								value: exchangeAmountInput,
+								onChange: (e) => setExchangeAmountInput(stripToDigits(e.target.value)),
+								placeholder: "Tusaale: 100",
+								className: "tsp-input flex-1 tabular-nums"
+							}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+								type: "submit",
+								disabled: busyKey !== null,
+								className: "tsp-btn-primary px-4 text-sm whitespace-nowrap",
+								children: busyKey === "add_ex_amt" ? "..." : "Ku Dar"
+							})]
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+							className: "max-h-60 space-y-2 overflow-y-auto pr-1",
+							children: somtelExchangeAmounts.length === 0 ? /* @__PURE__ */ import_jsx_runtime.jsxs("p", {
+								className: "text-sm text-[var(--tsp-text-muted)]",
+								children: [
+									"Weli qaddar sarif ",
+									label,
+									" ah lama darin."
+								]
+							}) : somtelExchangeAmounts.map((amt) => /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "flex items-center justify-between rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3.5 py-2",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+									className: "font-semibold tabular-nums",
+									children: formatPlainNumber(amt.amount)
+								}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+									type: "button",
+									disabled: busyKey !== null,
+									onClick: () => void handleDelete("exchange_amounts", amt.id, formatPlainNumber(amt.amount)),
+									"aria-label": `Tirtir ${amt.amount}`,
+									className: "inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#E53935] hover:bg-[#E53935]/10 disabled:opacity-50",
+									children: /* @__PURE__ */ import_jsx_runtime.jsx(Trash2, { className: "h-4 w-4" })
+								})]
+							}, amt.id))
+						})
+					]
+				}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "tsp-card p-5 space-y-4",
+					children: [
+						/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsxs("h2", {
+							className: "text-lg font-bold",
+							children: [
+								"Lacagaha ",
+								label,
+								" (Currencies)"
+							]
+						}), /* @__PURE__ */ import_jsx_runtime.jsxs("p", {
+							className: "text-xs text-[var(--tsp-text-muted)]",
+							children: [
+								"Noocyada lacagaha ka soo muuqda qaybta Exchange ee ",
+								label,
+								"."
+							]
+						})] }),
+						/* @__PURE__ */ import_jsx_runtime.jsxs("form", {
+							onSubmit: (e) => void handleAddCurrency(e),
+							className: "space-y-2.5",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "grid grid-cols-1 gap-2 sm:grid-cols-3",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsx("input", {
+									type: "text",
+									value: currencyCodeInput,
+									onChange: (e) => setCurrencyCodeInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "")),
+									placeholder: "USD",
+									className: "tsp-input font-mono uppercase"
+								}), /* @__PURE__ */ import_jsx_runtime.jsx("input", {
+									type: "text",
+									value: currencyNameInput,
+									onChange: (e) => setCurrencyNameInput(e.target.value),
+									placeholder: "US Dollar",
+									className: "tsp-input sm:col-span-2"
+								})]
+							}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+								type: "submit",
+								disabled: busyKey !== null,
+								className: "tsp-btn-primary w-full px-4 text-sm",
+								children: busyKey === "add_currency" ? "Waa la kaydinayaa..." : `Ku Dar Lacag ${label}`
+							})]
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+							className: "max-h-60 space-y-2 overflow-y-auto pr-1",
+							children: somtelCurrencies.length === 0 ? /* @__PURE__ */ import_jsx_runtime.jsxs("p", {
+								className: "text-sm text-[var(--tsp-text-muted)]",
+								children: [
+									"Weli lacag ",
+									label,
+									" ah lama diiwaangelin."
+								]
+							}) : somtelCurrencies.map((cur) => /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "flex items-center justify-between rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3.5 py-2",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "min-w-0",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+										className: "font-mono text-sm font-bold",
+										children: cur.code
+									}), /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+										className: "ml-2 text-xs text-[var(--tsp-text-muted)]",
+										children: cur.name
+									})]
+								}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+									type: "button",
+									disabled: busyKey !== null,
+									onClick: () => void handleDelete("currencies", cur.id, cur.code),
+									"aria-label": `Tirtir ${cur.code}`,
+									className: "inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#E53935] hover:bg-[#E53935]/10 disabled:opacity-50",
+									children: /* @__PURE__ */ import_jsx_runtime.jsx(Trash2, { className: "h-4 w-4" })
+								})]
+							}, cur.id))
+						})
+					]
+				})]
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsxs("section", {
+				className: "tsp-card p-5 space-y-4",
+				children: [
+					/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsxs("h2", {
+						className: "text-lg font-bold",
+						children: [
+							"Qaddarrada Lacag Dirista ",
+							label,
+							" (Send Money)"
+						]
+					}), /* @__PURE__ */ import_jsx_runtime.jsxs("p", {
+						className: "text-xs text-[var(--tsp-text-muted)]",
+						children: [
+							"USD waxaa lagu diraa ",
+							/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+								className: "font-mono font-bold",
+								children: sendUsdHint
+							}),
+							" · SLSH waxaa lagu diraa ",
+							/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+								className: "font-mono font-bold",
+								children: sendSlshHint
+							}),
+							"."
+						]
+					})] }),
+					/* @__PURE__ */ import_jsx_runtime.jsxs("form", {
+						onSubmit: (e) => void handleAddSendAmount(e),
+						className: "grid grid-cols-1 gap-2 sm:grid-cols-4",
+						children: [
+							/* @__PURE__ */ import_jsx_runtime.jsxs("select", {
+								value: sendCurrencyInput,
+								onChange: (e) => setSendCurrencyInput(e.target.value === "SLSH" ? "SLSH" : "USD"),
+								className: "tsp-select",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsx("option", {
+									value: "USD",
+									children: "USD"
+								}), /* @__PURE__ */ import_jsx_runtime.jsx("option", {
+									value: "SLSH",
+									children: "SLSH"
+								})]
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsx("input", {
+								type: "text",
+								inputMode: "numeric",
+								value: sendAmountInput,
+								onChange: (e) => setSendAmountInput(stripToDigits(e.target.value)),
+								placeholder: sendCurrencyInput === "USD" ? "Tusaale: 10" : "Tusaale: 20000",
+								className: "tsp-input tabular-nums sm:col-span-2"
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsx("button", {
+								type: "submit",
+								disabled: busyKey !== null,
+								className: "tsp-btn-primary px-4 text-sm whitespace-nowrap",
+								children: busyKey === "add_send_amt" ? "..." : "Ku Dar"
+							})
+						]
+					}),
+					/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "grid grid-cols-1 gap-4 md:grid-cols-2",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "space-y-2",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "text-sm font-bold",
+								children: [
+									"USD (",
+									usdSendRows.length,
+									")"
+								]
+							}), usdSendRows.length === 0 ? /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+								className: "text-xs text-[var(--tsp-text-muted)]",
+								children: "Weli qaddar USD ah lama darin."
+							}) : usdSendRows.map((row) => /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "flex items-center justify-between rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3.5 py-2",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+									className: "font-semibold tabular-nums",
+									children: formatCurrencyAmount("USD", row.amount)
+								}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+									type: "button",
+									disabled: busyKey !== null,
+									onClick: () => void handleDelete("send_money_amounts", row.id, formatCurrencyAmount("USD", row.amount)),
+									"aria-label": `Tirtir ${row.amount} USD`,
+									className: "inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#E53935] hover:bg-[#E53935]/10 disabled:opacity-50",
+									children: /* @__PURE__ */ import_jsx_runtime.jsx(Trash2, { className: "h-4 w-4" })
+								})]
+							}, row.id))]
+						}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "space-y-2",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "text-sm font-bold",
+								children: [
+									"SLSH (",
+									slshSendRows.length,
+									")"
+								]
+							}), slshSendRows.length === 0 ? /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+								className: "text-xs text-[var(--tsp-text-muted)]",
+								children: "Weli qaddar SLSH ah lama darin."
+							}) : slshSendRows.map((row) => /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "flex items-center justify-between rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3.5 py-2",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+									className: "font-semibold tabular-nums",
+									children: formatCurrencyAmount("SLSH", row.amount)
+								}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+									type: "button",
+									disabled: busyKey !== null,
+									onClick: () => void handleDelete("send_money_amounts", row.id, formatCurrencyAmount("SLSH", row.amount)),
+									"aria-label": `Tirtir ${row.amount} SLSH`,
+									className: "inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#E53935] hover:bg-[#E53935]/10 disabled:opacity-50",
+									children: /* @__PURE__ */ import_jsx_runtime.jsx(Trash2, { className: "h-4 w-4" })
+								})]
+							}, row.id))]
+						})]
+					})
+				]
+			})
+		]
+	});
+};
 // src/components/UpdatesTab.tsx
 function formatReleaseDate(iso) {
 	if (!iso) return "—";
@@ -90250,13 +95415,15 @@ async function startJsFallbackPoller() {
 }
 // src/routes/index.tsx
 var PHONE_HISTORY_PREFIX = "tsp_send_phone_history_v2_";
+var SOMTEL_PHONE_HISTORY_PREFIX = "tsp_somtel_send_phone_history_v1_";
+var SOLTELCO_PHONE_HISTORY_PREFIX = "tsp_soltelco_send_phone_history_v1_";
 var MAX_PHONE_HISTORY = 15;
-function getPhoneHistoryKey(userId) {
-	return `${PHONE_HISTORY_PREFIX}${userId || "guest"}`;
+function getPhoneHistoryKey(userId, service = "telesom") {
+	return `${service === "somtel" ? SOMTEL_PHONE_HISTORY_PREFIX : service === "soltelco" ? SOLTELCO_PHONE_HISTORY_PREFIX : PHONE_HISTORY_PREFIX}${userId || "guest"}`;
 }
-function readPhoneHistory(userId) {
+function readPhoneHistory(userId, service = "telesom") {
 	try {
-		const raw = localStorage.getItem(getPhoneHistoryKey(userId));
+		const raw = localStorage.getItem(getPhoneHistoryKey(userId, service));
 		if (!raw) return [];
 		const parsed = JSON.parse(raw);
 		return Array.isArray(parsed) ? parsed.filter((x) => typeof x === "string").slice(0, MAX_PHONE_HISTORY) : [];
@@ -90264,9 +95431,9 @@ function readPhoneHistory(userId) {
 		return [];
 	}
 }
-function savePhoneHistory(list, userId) {
+function savePhoneHistory(list, userId, service = "telesom") {
 	try {
-		localStorage.setItem(getPhoneHistoryKey(userId), JSON.stringify(list.slice(0, MAX_PHONE_HISTORY)));
+		localStorage.setItem(getPhoneHistoryKey(userId, service), JSON.stringify(list.slice(0, MAX_PHONE_HISTORY)));
 	} catch {}
 }
 var TabExchangeIcon = ({ active }) => /* @__PURE__ */ import_jsx_runtime.jsxs("svg", {
@@ -90369,17 +95536,26 @@ var TabCurrenciesIcon = ({ active }) => /* @__PURE__ */ import_jsx_runtime.jsxs(
 });
 var DashboardPage = () => {
 	const queryClient = useQueryClient();
-	const { scannerSignal, user, authReady, isAdmin, broadcasts, systemConfig, appUpdates, releasesWithBaseline, latestRelease, appliedVersion, hasPendingUpdate, applyAppUpdate, preferAdminLanding, clearAdminLandingHint } = import_react$1.useContext(RootShellContext);
-	const [activeTab, setActiveTab] = import_react$1.useState(() => isAdmin ? "admin" : "exchange");
+	const { scannerSignal, user, authReady, isAdmin, broadcasts, systemConfig, appUpdates, releasesWithBaseline, latestRelease, appliedVersion, hasPendingUpdate, applyAppUpdate, preferAdminLanding, clearAdminLandingHint, activeService, pendingTabHint, clearPendingTabHint, openService } = import_react$1.useContext(RootShellContext);
+	const isSomtel = activeService === "somtel";
+	const isSoltelco = activeService === "soltelco";
+	const serviceLabel = isSomtel ? "SOMTEL" : isSoltelco ? "SOLTELCO" : "TELESOM";
+	const serviceTheme = SERVICE_THEMES[activeService];
+	const [activeTab, setActiveTab] = import_react$1.useState(() => pendingTabHint ?? (isAdmin && !isSomtel && !isSoltelco ? "admin" : "exchange"));
 	const [isOnline, setIsOnline] = import_react$1.useState(() => typeof navigator !== "undefined" ? navigator.onLine : true);
 	const userId = user?.uid;
-	const [pendingQueueCount, setPendingQueueCount] = import_react$1.useState(() => readPendingQueue(userId).length);
+	const [pendingQueueCount, setPendingQueueCount] = import_react$1.useState(() => readPendingQueue(userId, activeService).length);
 	const [syncError, setSyncError] = import_react$1.useState(null);
 	const [scannerOpen, setScannerOpen] = import_react$1.useState(false);
 	const [settingsOpen, setSettingsOpen] = import_react$1.useState(false);
 	const [balanceOpen, setBalanceOpen] = import_react$1.useState(false);
 	const [smsInboxOpen, setSmsInboxOpen] = import_react$1.useState(false);
 	const [simPickerOpen, setSimPickerOpen] = import_react$1.useState(false);
+	const [simPickerTarget, setSimPickerTarget] = import_react$1.useState("send");
+	const [mySupportThread, setMySupportThread] = import_react$1.useState(null);
+	const lastAdminReplyAtRef = import_react$1.useRef("");
+	const activeTabRef = import_react$1.useRef(activeTab);
+	activeTabRef.current = activeTab;
 	const [selectedChangerDocId, setSelectedChangerDocId] = import_react$1.useState("");
 	const [selectedExchangeCurrency, setSelectedExchangeCurrency] = import_react$1.useState("");
 	const [selectedExchangeAmountId, setSelectedExchangeAmountId] = import_react$1.useState("");
@@ -90388,16 +95564,23 @@ var DashboardPage = () => {
 	const [sendCurrency, setSendCurrency] = import_react$1.useState("USD");
 	const [sendPhone, setSendPhone] = import_react$1.useState("");
 	const [sendAmountId, setSendAmountId] = import_react$1.useState("");
+	const [sendCustomAmount, setSendCustomAmount] = import_react$1.useState("");
 	const [sendUssd, setSendUssd] = import_react$1.useState(null);
 	const [sendError, setSendError] = import_react$1.useState(null);
-	const [phoneHistory, setPhoneHistory] = import_react$1.useState(() => readPhoneHistory(userId));
+	const [phoneHistory, setPhoneHistory] = import_react$1.useState(() => readPhoneHistory(userId, activeService));
 	const [phoneHistoryOpen, setPhoneHistoryOpen] = import_react$1.useState(false);
 	const phoneContainerRef = import_react$1.useRef(null);
 	const androidNative = isAndroidNative();
 	const [sims, setSims] = import_react$1.useState([]);
 	const [simsLoading, setSimsLoading] = import_react$1.useState(false);
 	const [simsError, setSimsError] = import_react$1.useState(null);
-	const [selectedSimAccountId, setSelectedSimAccountId] = import_react$1.useState(null);
+	const [selectedSimAccountId, setSelectedSimAccountId] = import_react$1.useState(() => {
+		try {
+			return localStorage.getItem("tsp_selected_sim_account_v1") || null;
+		} catch {
+			return null;
+		}
+	});
 	const [newChangerId, setNewChangerId] = import_react$1.useState("");
 	const [newChangerName, setNewChangerName] = import_react$1.useState("");
 	const [newExchangeAmount, setNewExchangeAmount] = import_react$1.useState("");
@@ -90406,10 +95589,28 @@ var DashboardPage = () => {
 	const [manageError, setManageError] = import_react$1.useState(null);
 	const [manageBusy, setManageBusy] = import_react$1.useState(null);
 	import_react$1.useEffect(() => {
-		setPhoneHistory(readPhoneHistory(userId));
-		setPendingQueueCount(readPendingQueue(userId).length);
-	}, [userId]);
+		setPhoneHistory(readPhoneHistory(userId, activeService));
+		setPendingQueueCount(readPendingQueue(userId, activeService).length);
+		setSelectedChangerDocId("");
+		setSelectedExchangeCurrency("");
+		setSelectedExchangeAmountId("");
+		setExchangeUssd(null);
+		setExchangeError(null);
+		setSendAmountId("");
+		setSendCustomAmount("");
+		setSendUssd(null);
+		setSendError(null);
+		setPhoneHistoryOpen(false);
+		setManageError(null);
+		setSyncError(null);
+	}, [userId, activeService]);
 	import_react$1.useEffect(() => {
+		if (pendingTabHint) {
+			if (isAdmin || pendingTabHint !== "admin" && pendingTabHint !== "currencies") setActiveTab(pendingTabHint);
+			else setActiveTab("exchange");
+			clearPendingTabHint();
+			return;
+		}
 		if (isAdmin && preferAdminLanding) {
 			setActiveTab("admin");
 			clearAdminLandingHint();
@@ -90417,85 +95618,137 @@ var DashboardPage = () => {
 	}, [
 		activeTab,
 		clearAdminLandingHint,
+		clearPendingTabHint,
 		isAdmin,
+		pendingTabHint,
 		preferAdminLanding
 	]);
 	import_react$1.useEffect(() => {
 		if (scannerSignal > 0) setScannerOpen(true);
 	}, [scannerSignal]);
+	import_react$1.useEffect(() => {
+		if (!authReady || !userId || isAdmin) {
+			setMySupportThread(null);
+			return;
+		}
+		return subscribeMySupportThread(userId, (thread) => {
+			setMySupportThread(thread);
+			if (thread && thread.unread_by_user && thread.last_sender_role === "admin" && thread.updated_at && thread.updated_at !== lastAdminReplyAtRef.current) {
+				lastAdminReplyAtRef.current = thread.updated_at;
+				if (activeTabRef.current !== "help") notifyTspActivity("Jawaab Caawimaad (Admin)", thread.last_message, "info");
+			}
+		});
+	}, [
+		authReady,
+		isAdmin,
+		userId
+	]);
 	const queriesEnabled = authReady && Boolean(userId);
 	const changersQuery = useQuery({
-		queryKey: ["money_changers", userId],
-		queryFn: () => fetchTable("money_changers", userId),
+		queryKey: [
+			"money_changers",
+			userId,
+			activeService
+		],
+		queryFn: () => fetchTable("money_changers", userId, activeService),
 		enabled: queriesEnabled
 	});
 	const exchangeAmountsQuery = useQuery({
-		queryKey: ["exchange_amounts", userId],
-		queryFn: () => fetchTable("exchange_amounts", userId),
+		queryKey: [
+			"exchange_amounts",
+			userId,
+			activeService
+		],
+		queryFn: () => fetchTable("exchange_amounts", userId, activeService),
 		enabled: queriesEnabled
 	});
 	const currenciesQuery = useQuery({
-		queryKey: ["currencies", userId],
-		queryFn: () => fetchTable("currencies", userId),
+		queryKey: [
+			"currencies",
+			userId,
+			activeService
+		],
+		queryFn: () => fetchTable("currencies", userId, activeService),
 		enabled: queriesEnabled
 	});
 	const sendMoneyAmountsQuery = useQuery({
-		queryKey: ["send_money_amounts", userId],
-		queryFn: () => fetchTable("send_money_amounts", userId),
+		queryKey: [
+			"send_money_amounts",
+			userId,
+			activeService
+		],
+		queryFn: () => fetchTable("send_money_amounts", userId, activeService),
 		enabled: queriesEnabled
 	});
 	const globalChangersQuery = useQuery({
-		queryKey: ["global_money_changers"],
-		queryFn: () => fetchGlobalTable("money_changers"),
+		queryKey: ["global_money_changers", activeService],
+		queryFn: () => fetchGlobalTable("money_changers", activeService),
 		enabled: queriesEnabled
 	});
 	const globalExchangeAmountsQuery = useQuery({
-		queryKey: ["global_exchange_amounts"],
-		queryFn: () => fetchGlobalTable("exchange_amounts"),
+		queryKey: ["global_exchange_amounts", activeService],
+		queryFn: () => fetchGlobalTable("exchange_amounts", activeService),
 		enabled: queriesEnabled
 	});
 	const globalCurrenciesQuery = useQuery({
-		queryKey: ["global_currencies"],
-		queryFn: () => fetchGlobalTable("currencies"),
+		queryKey: ["global_currencies", activeService],
+		queryFn: () => fetchGlobalTable("currencies", activeService),
 		enabled: queriesEnabled
 	});
 	const globalSendAmountsQuery = useQuery({
-		queryKey: ["global_send_money_amounts"],
-		queryFn: () => fetchGlobalTable("send_money_amounts"),
+		queryKey: ["global_send_money_amounts", activeService],
+		queryFn: () => fetchGlobalTable("send_money_amounts", activeService),
 		enabled: queriesEnabled
 	});
 	import_react$1.useEffect(() => {
 		if (!authReady || !userId || !isOnline) return;
 		const unsubs = [
 			subscribeTable("money_changers", userId, (res) => {
-				queryClient.setQueryData(["money_changers", userId], res);
-			}),
+				queryClient.setQueryData([
+					"money_changers",
+					userId,
+					activeService
+				], res);
+			}, activeService),
 			subscribeTable("exchange_amounts", userId, (res) => {
-				queryClient.setQueryData(["exchange_amounts", userId], res);
-			}),
+				queryClient.setQueryData([
+					"exchange_amounts",
+					userId,
+					activeService
+				], res);
+			}, activeService),
 			subscribeTable("currencies", userId, (res) => {
-				queryClient.setQueryData(["currencies", userId], res);
-			}),
+				queryClient.setQueryData([
+					"currencies",
+					userId,
+					activeService
+				], res);
+			}, activeService),
 			subscribeTable("send_money_amounts", userId, (res) => {
-				queryClient.setQueryData(["send_money_amounts", userId], res);
-			}),
+				queryClient.setQueryData([
+					"send_money_amounts",
+					userId,
+					activeService
+				], res);
+			}, activeService),
 			subscribeGlobalTable("money_changers", (rows) => {
-				queryClient.setQueryData(["global_money_changers"], rows);
-			}),
+				queryClient.setQueryData(["global_money_changers", activeService], rows);
+			}, activeService),
 			subscribeGlobalTable("exchange_amounts", (rows) => {
-				queryClient.setQueryData(["global_exchange_amounts"], rows);
-			}),
+				queryClient.setQueryData(["global_exchange_amounts", activeService], rows);
+			}, activeService),
 			subscribeGlobalTable("currencies", (rows) => {
-				queryClient.setQueryData(["global_currencies"], rows);
-			}),
+				queryClient.setQueryData(["global_currencies", activeService], rows);
+			}, activeService),
 			subscribeGlobalTable("send_money_amounts", (rows) => {
-				queryClient.setQueryData(["global_send_money_amounts"], rows);
-			})
+				queryClient.setQueryData(["global_send_money_amounts", activeService], rows);
+			}, activeService)
 		];
 		return () => {
 			for (const unsub of unsubs) unsub();
 		};
 	}, [
+		activeService,
 		authReady,
 		isOnline,
 		queryClient,
@@ -90503,19 +95756,39 @@ var DashboardPage = () => {
 	]);
 	const invalidateAllTables = import_react$1.useCallback(async () => {
 		await Promise.all([
-			queryClient.invalidateQueries({ queryKey: ["money_changers", userId] }),
-			queryClient.invalidateQueries({ queryKey: ["exchange_amounts", userId] }),
-			queryClient.invalidateQueries({ queryKey: ["currencies", userId] }),
-			queryClient.invalidateQueries({ queryKey: ["send_money_amounts", userId] }),
-			queryClient.invalidateQueries({ queryKey: ["global_money_changers"] }),
-			queryClient.invalidateQueries({ queryKey: ["global_exchange_amounts"] }),
-			queryClient.invalidateQueries({ queryKey: ["global_currencies"] }),
-			queryClient.invalidateQueries({ queryKey: ["global_send_money_amounts"] })
+			queryClient.invalidateQueries({ queryKey: [
+				"money_changers",
+				userId,
+				activeService
+			] }),
+			queryClient.invalidateQueries({ queryKey: [
+				"exchange_amounts",
+				userId,
+				activeService
+			] }),
+			queryClient.invalidateQueries({ queryKey: [
+				"currencies",
+				userId,
+				activeService
+			] }),
+			queryClient.invalidateQueries({ queryKey: [
+				"send_money_amounts",
+				userId,
+				activeService
+			] }),
+			queryClient.invalidateQueries({ queryKey: ["global_money_changers", activeService] }),
+			queryClient.invalidateQueries({ queryKey: ["global_exchange_amounts", activeService] }),
+			queryClient.invalidateQueries({ queryKey: ["global_currencies", activeService] }),
+			queryClient.invalidateQueries({ queryKey: ["global_send_money_amounts", activeService] })
 		]);
-	}, [queryClient, userId]);
+	}, [
+		activeService,
+		queryClient,
+		userId
+	]);
 	const runQueueSync = import_react$1.useCallback(async () => {
 		if (!userId) return;
-		const res = await flushQueue(userId);
+		const res = await flushQueue(userId, activeService);
 		setPendingQueueCount(res.remainingCount);
 		if (res.lastError) setSyncError(res.lastError);
 		else setSyncError(null);
@@ -90523,7 +95796,11 @@ var DashboardPage = () => {
 			await invalidateAllTables();
 			notifyTspActivity("Xogta waa la kaydiyey", "Isbeddelladii sugayey waa la kaydiyey.", "success");
 		}
-	}, [invalidateAllTables, userId]);
+	}, [
+		activeService,
+		invalidateAllTables,
+		userId
+	]);
 	import_react$1.useEffect(() => {
 		if (authReady && userId && isOnline && pendingQueueCount > 0) runQueueSync();
 	}, [
@@ -90548,6 +95825,13 @@ var DashboardPage = () => {
 			window.removeEventListener("offline", handleOffline);
 		};
 	}, [runQueueSync]);
+	const persistSelectedSimAccountId = import_react$1.useCallback((accountId) => {
+		setSelectedSimAccountId(accountId);
+		try {
+			if (accountId) localStorage.setItem("tsp_selected_sim_account_v1", accountId);
+			else localStorage.removeItem("tsp_selected_sim_account_v1");
+		} catch {}
+	}, []);
 	const refreshSims = import_react$1.useCallback(async () => {
 		if (!androidNative) return [];
 		setSimsLoading(true);
@@ -90557,9 +95841,14 @@ var DashboardPage = () => {
 		setSimsError(res.error ?? null);
 		setSimsLoading(false);
 		setSelectedSimAccountId((prev) => {
-			if (prev && !res.sims.some((s) => s.accountId === prev)) return null;
-			if (!prev && res.sims.length === 1) return res.sims[0].accountId;
-			return prev;
+			let next = prev;
+			if (prev && !res.sims.some((s) => s.accountId === prev)) next = null;
+			else if (!prev && res.sims.length === 1) next = res.sims[0].accountId;
+			try {
+				if (next) localStorage.setItem("tsp_selected_sim_account_v1", next);
+				else localStorage.removeItem("tsp_selected_sim_account_v1");
+			} catch {}
+			return next;
 		});
 		return res.sims;
 	}, [androidNative]);
@@ -90592,6 +95881,36 @@ var DashboardPage = () => {
 		if (!selectedSimAccountId) return null;
 		return sims.find((s) => s.accountId === selectedSimAccountId)?.label ?? null;
 	}, [sims, selectedSimAccountId]);
+	const resolveTargetSimForCall = async (target, setError, forceRefresh = false) => {
+		let targetAccountId = selectedSimAccountId ?? void 0;
+		if (!androidNative) return {
+			ok: true,
+			accountId: void 0
+		};
+		let currentSims = sims;
+		if (forceRefresh || simsLoading || currentSims.length === 0) currentSims = await refreshSims();
+		if (currentSims.length >= 2 && !targetAccountId) {
+			setSimPickerTarget(target);
+			setError(target === "exchange" ? "Waxaa la helay laba SIM. Fadlan dooro SIM-ka aad sarifka ku samaynayso." : "Waxaa la helay laba SIM. Fadlan dooro SIM-ka aad lacagta ka dirayso.");
+			setSimPickerOpen(true);
+			return { ok: false };
+		}
+		if (targetAccountId && currentSims.length > 0 && !currentSims.some((s) => s.accountId === targetAccountId)) {
+			persistSelectedSimAccountId(null);
+			setSimPickerTarget(target);
+			setError("SIM-kii la doortay lama heli karo. Fadlan dib u dooro SIM sax ah.");
+			setSimPickerOpen(true);
+			return { ok: false };
+		}
+		if (!targetAccountId && currentSims.length === 1) {
+			targetAccountId = currentSims[0].accountId;
+			persistSelectedSimAccountId(targetAccountId);
+		}
+		return {
+			ok: true,
+			accountId: targetAccountId
+		};
+	};
 	const handleExchangeSubmit = async (e) => {
 		e.preventDefault();
 		setExchangeError(null);
@@ -90607,82 +95926,62 @@ var DashboardPage = () => {
 			setExchangeError("Qaddarka la doortay ma laha tirooyin sax ah.");
 			return;
 		}
-		const code = `*277*${changer.changer_id}*${cleanDigits}#`;
+		const simCheck = await resolveTargetSimForCall("exchange", setExchangeError);
+		if (!simCheck.ok) return;
+		const code = isSoltelco ? `*577*${changer.changer_id}*${cleanDigits}#` : isSomtel ? `*119*${changer.changer_id}*${cleanDigits}#` : `*277*${changer.changer_id}*${cleanDigits}#`;
 		setExchangeUssd(code);
-		notifyTspActivity("Sarrif Cusub", `Sarrifka ${formatPlainNumber(amountRow.amount)} (${changer.name}) ayaa la diyaariyey; adeegga USSD ha laga xaqiijiyo.`, "info");
+		notifyTspActivity(isSoltelco ? "Sarrif Cusub (SOLTELCO)" : isSomtel ? "Sarrif Cusub (SOMTEL)" : "Sarrif Cusub", `Sarrifka ${formatPlainNumber(amountRow.amount)} (${changer.name}) ayaa la diyaariyey; adeegga USSD ha laga xaqiijiyo.`, "info");
 		if (androidNative) await prepareAndStartExchangeSmsWatch();
-		const dialRes = await dialUssdCode(code);
+		const dialRes = await dialUssdCode(code, simCheck.accountId);
 		if (!dialRes.ok && dialRes.error) setExchangeError(dialRes.error.message);
 	};
 	const handleRetryExchangeUssd = async () => {
 		if (!exchangeUssd) return;
 		setExchangeError(null);
+		const simCheck = await resolveTargetSimForCall("exchange", setExchangeError, true);
+		if (!simCheck.ok) return;
 		if (androidNative) await prepareAndStartExchangeSmsWatch();
-		const dialRes = await dialUssdCode(exchangeUssd);
+		const dialRes = await dialUssdCode(exchangeUssd, simCheck.accountId);
 		if (!dialRes.ok && dialRes.error) setExchangeError(dialRes.error.message);
 	};
 	const handleSendSubmit = async (e) => {
 		e.preventDefault();
 		setSendError(null);
 		const cleanPhone = stripPhoneForUssd(sendPhone.trim());
-		const amountRow = filteredSendAmounts.find((a) => a.id === sendAmountId);
-		if (!sendCurrency || !cleanPhone || !amountRow) {
-			setSendError("Fadlan dooro Currency, geli Phone Number, oo dooro Amount.");
+		const presetRow = sendAmountId ? filteredSendAmounts.find((a) => a.id === sendAmountId) : void 0;
+		const customDigits = stripToDigits(sendCustomAmount.trim());
+		const resolvedAmountNum = presetRow ? presetRow.amount : customDigits ? Number(customDigits) : NaN;
+		if (!sendCurrency || !cleanPhone || !Number.isFinite(resolvedAmountNum) || resolvedAmountNum <= 0) {
+			setSendError("Fadlan dooro Currency, geli Phone Number, oo dooro ama gacanta ku geli Amount.");
 			return;
 		}
-		const cleanAmountDigits = stripToDigits(String(amountRow.amount));
+		if (resolvedAmountNum > 1e9) {
+			setSendError("Qaddarka lacagtu aad buu u weyn yahay. Fadlan hubi tirada aad gelisay.");
+			return;
+		}
+		const cleanAmountDigits = stripToDigits(String(Math.round(resolvedAmountNum)));
 		if (!cleanAmountDigits) {
-			setSendError("Qaddarka la doortay ma saxna.");
+			setSendError("Qaddarka la doortay ama la geliyey ma saxna.");
 			return;
 		}
-		let targetAccountId = selectedSimAccountId ?? void 0;
-		if (androidNative) {
-			let currentSims = sims;
-			if (simsLoading || currentSims.length === 0) currentSims = await refreshSims();
-			if (currentSims.length >= 2 && !targetAccountId) {
-				setSendError("Waxaa la helay laba SIM. Fadlan dooro SIM-ka aad lacagta ka dirayso.");
-				setSimPickerOpen(true);
-				return;
-			}
-			if (targetAccountId && !currentSims.some((s) => s.accountId === targetAccountId)) {
-				setSelectedSimAccountId(null);
-				setSendError("SIM-kii la doortay lama heli karo. Fadlan dib u dooro SIM sax ah.");
-				setSimPickerOpen(true);
-				return;
-			}
-			if (!targetAccountId && currentSims.length === 1) {
-				targetAccountId = currentSims[0].accountId;
-				setSelectedSimAccountId(targetAccountId);
-			}
-		}
-		const code = `${sendCurrency === "USD" ? "*880" : "*220"}*${cleanPhone}*${cleanAmountDigits}#`;
+		const simCheck = await resolveTargetSimForCall("send", setSendError);
+		if (!simCheck.ok) return;
+		const code = `${isSoltelco ? sendCurrency === "USD" ? "*660" : "*770" : isSomtel ? sendCurrency === "USD" ? "*110" : "*770" : sendCurrency === "USD" ? "*880" : "*220"}*${cleanPhone}*${cleanAmountDigits}#`;
 		setSendUssd(code);
 		const nextHistory = [cleanPhone, ...phoneHistory.filter((item) => item !== cleanPhone)].slice(0, MAX_PHONE_HISTORY);
 		setPhoneHistory(nextHistory);
-		savePhoneHistory(nextHistory, userId);
+		savePhoneHistory(nextHistory, userId, activeService);
 		setPhoneHistoryOpen(false);
-		notifyTspActivity("Lacag-Diris Cusub", `Lacag-dirista ${formatCurrencyAmount(sendCurrency, amountRow.amount)} ee ${cleanPhone} waa la diyaariyey; adeegga USSD ha laga xaqiijiyo.`, "info");
-		const dialRes = await dialUssdCode(code, targetAccountId);
+		notifyTspActivity(isSoltelco ? "Lacag-Diris Cusub (SOLTELCO)" : isSomtel ? "Lacag-Diris Cusub (SOMTEL)" : "Lacag-Diris Cusub", `Lacag-dirista ${formatCurrencyAmount(sendCurrency, resolvedAmountNum)} ee ${cleanPhone} waa la diyaariyey; adeegga USSD ha laga xaqiijiyo.`, "info");
+		const dialRes = await dialUssdCode(code, simCheck.accountId);
 		if (!dialRes.ok && dialRes.error) setSendError(dialRes.error.message);
 	};
 	const handleRetrySendUssd = async () => {
 		if (!sendUssd) return;
 		setSendError(null);
-		if (androidNative) {
-			const currentSims = await refreshSims();
-			if (currentSims.length >= 2 && !selectedSimAccountId) {
-				setSendError("Fadlan dooro SIM-ka ka hor intaadan dib u wicin.");
-				setSimPickerOpen(true);
-				return;
-			}
-			if (selectedSimAccountId && !currentSims.some((s) => s.accountId === selectedSimAccountId)) {
-				setSelectedSimAccountId(null);
-				setSendError("SIM-kii la doortay lama heli karo. Fadlan dib u dooro SIM sax ah.");
-				setSimPickerOpen(true);
-				return;
-			}
-		}
-		const dialRes = await dialUssdCode(sendUssd, selectedSimAccountId ?? void 0);
+		const simCheck = await resolveTargetSimForCall("send", setSendError, true);
+		if (!simCheck.ok) return;
+		const dialRes = await dialUssdCode(sendUssd, simCheck.accountId);
 		if (!dialRes.ok && dialRes.error) setSendError(dialRes.error.message);
 	};
 	const handleSmsChecking = async () => {
@@ -90695,8 +95994,12 @@ var DashboardPage = () => {
 	};
 	const mutateAndNotify = async (actionLabel, queryKey, fn) => {
 		const res = await fn();
-		setPendingQueueCount(readPendingQueue(userId).length);
-		await queryClient.invalidateQueries({ queryKey: [queryKey, userId] });
+		setPendingQueueCount(readPendingQueue(userId, activeService).length);
+		await queryClient.invalidateQueries({ queryKey: [
+			queryKey,
+			userId,
+			activeService
+		] });
 		if (res.status === "saved") notifyTspActivity(actionLabel, "Xogta waa la kaydiyey.", "success");
 		else notifyTspActivity(actionLabel, "Xogta waa la kaydinayaa marka internet-ku soo noqdo.", "warning");
 	};
@@ -90716,13 +96019,13 @@ var DashboardPage = () => {
 				await insertGlobalRow("money_changers", {
 					changer_id: cleanId,
 					name: cleanName
-				}, userId);
-				await queryClient.invalidateQueries({ queryKey: ["global_money_changers"] });
-				notifyTspActivity("Money Changer", "Xogta waa la kaydiyey.", "success");
-			} else await mutateAndNotify("Money Changer", "money_changers", () => insertRow("money_changers", {
+				}, userId, activeService);
+				await queryClient.invalidateQueries({ queryKey: ["global_money_changers", activeService] });
+				notifyTspActivity(`${serviceLabel} — Money Changer`, "Xogta waa la kaydiyey.", "success");
+			} else await mutateAndNotify(`${serviceLabel} — Money Changer`, "money_changers", () => insertRow("money_changers", {
 				changer_id: cleanId,
 				name: cleanName
-			}, userId));
+			}, userId, activeService));
 			setNewChangerId("");
 			setNewChangerName("");
 		} catch (err) {
@@ -90738,10 +96041,10 @@ var DashboardPage = () => {
 		setManageBusy(`del_changer_${mc.id}`);
 		try {
 			if (mc.source === "global") {
-				await deleteGlobalRow("money_changers", mc.id);
-				await queryClient.invalidateQueries({ queryKey: ["global_money_changers"] });
-				notifyTspActivity("Money Changer", "Xogta waa la kaydiyey.", "success");
-			} else await mutateAndNotify("Money Changer Tirtiris", "money_changers", () => deleteRow("money_changers", mc.id, userId));
+				await deleteGlobalRow("money_changers", mc.id, activeService);
+				await queryClient.invalidateQueries({ queryKey: ["global_money_changers", activeService] });
+				notifyTspActivity(`${serviceLabel} — Money Changer`, "Xogta waa la kaydiyey.", "success");
+			} else await mutateAndNotify(`${serviceLabel} — Money Changer Tirtiris`, "money_changers", () => deleteRow("money_changers", mc.id, userId, activeService));
 		} catch (err) {
 			setManageError(err instanceof Error ? err.message : "Tirtirista sarriflaha way fashilantay.");
 		} finally {
@@ -90760,9 +96063,9 @@ var DashboardPage = () => {
 		}
 		setManageBusy("add_ex_amount");
 		try {
-			await insertGlobalRow("exchange_amounts", { amount }, userId);
-			await queryClient.invalidateQueries({ queryKey: ["global_exchange_amounts"] });
-			notifyTspActivity("Exchange Amount", "Xogta waa la kaydiyey.", "success");
+			await insertGlobalRow("exchange_amounts", { amount }, userId, activeService);
+			await queryClient.invalidateQueries({ queryKey: ["global_exchange_amounts", activeService] });
+			notifyTspActivity(`${serviceLabel} — Exchange Amount`, "Xogta waa la kaydiyey.", "success");
 			setNewExchangeAmount("");
 		} catch (err) {
 			setManageError(err instanceof Error ? err.message : "Kaydinta qaddarka way fashilantay.");
@@ -90776,10 +96079,10 @@ var DashboardPage = () => {
 		setManageBusy(`del_ex_${amt.id}`);
 		try {
 			if (amt.source === "global") {
-				await deleteGlobalRow("exchange_amounts", amt.id);
-				await queryClient.invalidateQueries({ queryKey: ["global_exchange_amounts"] });
-				notifyTspActivity("Exchange Amount", "Xogta waa la kaydiyey.", "success");
-			} else await mutateAndNotify("Exchange Amount Tirtiris", "exchange_amounts", () => deleteRow("exchange_amounts", amt.id, userId));
+				await deleteGlobalRow("exchange_amounts", amt.id, activeService);
+				await queryClient.invalidateQueries({ queryKey: ["global_exchange_amounts", activeService] });
+				notifyTspActivity(`${serviceLabel} — Exchange Amount`, "Xogta waa la kaydiyey.", "success");
+			} else await mutateAndNotify(`${serviceLabel} — Exchange Amount Tirtiris`, "exchange_amounts", () => deleteRow("exchange_amounts", amt.id, userId, activeService));
 		} catch (err) {
 			setManageError(err instanceof Error ? err.message : "Tirtirista qaddarka way fashilantay.");
 		} finally {
@@ -90801,9 +96104,9 @@ var DashboardPage = () => {
 			await insertGlobalRow("currencies", {
 				code,
 				name
-			}, userId);
-			await queryClient.invalidateQueries({ queryKey: ["global_currencies"] });
-			notifyTspActivity("Currency", "Xogta waa la kaydiyey.", "success");
+			}, userId, activeService);
+			await queryClient.invalidateQueries({ queryKey: ["global_currencies", activeService] });
+			notifyTspActivity(`${serviceLabel} — Currency`, "Xogta waa la kaydiyey.", "success");
 			setNewCurrencyCode("");
 			setNewCurrencyName("");
 		} catch (err) {
@@ -90818,10 +96121,10 @@ var DashboardPage = () => {
 		setManageBusy(`del_cur_${cur.id}`);
 		try {
 			if (cur.source === "global") {
-				await deleteGlobalRow("currencies", cur.id);
-				await queryClient.invalidateQueries({ queryKey: ["global_currencies"] });
-				notifyTspActivity("Currency", "Xogta waa la kaydiyey.", "success");
-			} else await mutateAndNotify("Currency Tirtiris", "currencies", () => deleteRow("currencies", cur.id, userId));
+				await deleteGlobalRow("currencies", cur.id, activeService);
+				await queryClient.invalidateQueries({ queryKey: ["global_currencies", activeService] });
+				notifyTspActivity(`${serviceLabel} — Currency`, "Xogta waa la kaydiyey.", "success");
+			} else await mutateAndNotify(`${serviceLabel} — Currency Tirtiris`, "currencies", () => deleteRow("currencies", cur.id, userId, activeService));
 		} catch (err) {
 			setManageError(err instanceof Error ? err.message : "Tirtirista lacagta way fashilantay.");
 		} finally {
@@ -90833,19 +96136,19 @@ var DashboardPage = () => {
 		await insertGlobalRow("send_money_amounts", {
 			currency,
 			amount
-		}, userId);
-		await queryClient.invalidateQueries({ queryKey: ["global_send_money_amounts"] });
-		notifyTspActivity("Send Money Amount", "Xogta waa la kaydiyey.", "success");
+		}, userId, activeService);
+		await queryClient.invalidateQueries({ queryKey: ["global_send_money_amounts", activeService] });
+		notifyTspActivity(`${serviceLabel} — Send Money Amount`, "Xogta waa la kaydiyey.", "success");
 	};
 	const handleDeleteSendMoneyAmount = async (id) => {
 		if (!isAdmin) return;
 		if (sendMoneyAmounts.find((x) => x.id === id)?.source === "personal") {
-			await mutateAndNotify("Send Money Amount Tirtiris", "send_money_amounts", () => deleteRow("send_money_amounts", id, userId));
+			await mutateAndNotify(`${serviceLabel} — Send Money Amount Tirtiris`, "send_money_amounts", () => deleteRow("send_money_amounts", id, userId, activeService));
 			return;
 		}
-		await deleteGlobalRow("send_money_amounts", id);
-		await queryClient.invalidateQueries({ queryKey: ["global_send_money_amounts"] });
-		notifyTspActivity("Send Money Amount", "Xogta waa la kaydiyey.", "success");
+		await deleteGlobalRow("send_money_amounts", id, activeService);
+		await queryClient.invalidateQueries({ queryKey: ["global_send_money_amounts", activeService] });
+		notifyTspActivity(`${serviceLabel} — Send Money Amount`, "Xogta waa la kaydiyey.", "success");
 	};
 	const anyCacheNotice = changersQuery.data?.errorMessage || exchangeAmountsQuery.data?.errorMessage || currenciesQuery.data?.errorMessage || sendMoneyAmountsQuery.data?.errorMessage;
 	const visibleTabs = import_react$1.useMemo(() => {
@@ -90891,6 +96194,10 @@ var DashboardPage = () => {
 			{
 				id: "updates",
 				label: "Updates"
+			},
+			{
+				id: "help",
+				label: "Caawimaad"
 			}
 		];
 	}, [isAdmin]);
@@ -90911,13 +96218,14 @@ var DashboardPage = () => {
 		children: [
 			/* @__PURE__ */ import_jsx_runtime.jsx("nav", {
 				"aria-label": "Qaybaha dashboard-ka",
-				className: `grid gap-1 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-card)] p-1.5 shadow-sm ${visibleTabs.length === 6 ? "grid-cols-3 sm:grid-cols-6" : "grid-cols-4"}`,
+				className: `grid gap-1 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-card)] p-1.5 shadow-sm ${visibleTabs.length === 6 ? "grid-cols-3 sm:grid-cols-6" : "grid-cols-5"}`,
 				children: visibleTabs.map((tab) => {
 					const active = activeTab === tab.id;
 					return /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
 						type: "button",
 						onClick: () => setActiveTab(tab.id),
-						className: `relative flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] sm:text-xs font-semibold transition whitespace-nowrap ${active ? "tsp-tab-active" : "text-[var(--tsp-text-muted)] hover:bg-[var(--tsp-surface-subtle)] hover:text-[var(--tsp-text)]"}`,
+						style: active ? serviceTheme.accentButtonStyle : void 0,
+						className: `relative flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] sm:text-xs font-semibold transition whitespace-nowrap ${active ? "text-white shadow-sm" : "text-[var(--tsp-text-muted)] hover:bg-[var(--tsp-surface-subtle)] hover:text-[var(--tsp-text)]"}`,
 						children: [
 							tab.id === "admin" && /* @__PURE__ */ import_jsx_runtime.jsx(ShieldCheck, { className: `h-5 w-5 ${active ? "text-white" : "text-[#063CA4] dark:text-[#12C9F3]"}` }),
 							tab.id === "exchange" && /* @__PURE__ */ import_jsx_runtime.jsx(TabExchangeIcon, { active }),
@@ -90926,6 +96234,10 @@ var DashboardPage = () => {
 							tab.id === "updates" && /* @__PURE__ */ import_jsx_runtime.jsxs("span", {
 								className: "relative inline-flex",
 								children: [/* @__PURE__ */ import_jsx_runtime.jsx(CircleArrowUp, { className: `h-5 w-5 ${active ? "text-white" : hasPendingUpdate ? "text-amber-500" : "text-[#063CA4] dark:text-[#12C9F3]"}` }), hasPendingUpdate && /* @__PURE__ */ import_jsx_runtime.jsx("span", { className: "absolute -top-0.5 -right-1 h-2.5 w-2.5 rounded-full bg-[#E53935] ring-2 ring-white dark:ring-slate-900" })]
+							}),
+							tab.id === "help" && /* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+								className: "relative inline-flex",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsx(Headphones, { className: `h-5 w-5 ${active ? "text-white" : "text-[#063CA4] dark:text-[#12C9F3]"}` }), mySupportThread?.unread_by_user && /* @__PURE__ */ import_jsx_runtime.jsx("span", { className: "absolute -top-0.5 -right-1 h-2.5 w-2.5 rounded-full bg-[#E53935] ring-2 ring-white dark:ring-slate-900" })]
 							}),
 							tab.id === "currencies" && /* @__PURE__ */ import_jsx_runtime.jsx(TabCurrenciesIcon, { active }),
 							/* @__PURE__ */ import_jsx_runtime.jsx("span", {
@@ -90978,7 +96290,16 @@ var DashboardPage = () => {
 					]
 				})]
 			}),
-			activeTab === "admin" && isAdmin && user && /* @__PURE__ */ import_jsx_runtime.jsx(AdminPanel, {
+			activeTab === "admin" && isAdmin && user && (isSomtel || isSoltelco ? /* @__PURE__ */ import_jsx_runtime.jsx(SomtelAdminPanel, {
+				user,
+				service: isSoltelco ? "soltelco" : "somtel",
+				somtelChangers: globalChangers,
+				somtelCurrencies: globalCurrencies,
+				somtelExchangeAmounts: globalExchangeAmounts,
+				somtelSendAmounts: globalSendAmounts,
+				onBack: () => openService("telesom", "admin"),
+				onRefresh: invalidateAllTables
+			}) : /* @__PURE__ */ import_jsx_runtime.jsx(AdminPanel, {
 				user,
 				globalChangers,
 				globalCurrencies,
@@ -90987,17 +96308,26 @@ var DashboardPage = () => {
 				broadcasts,
 				systemConfig,
 				appUpdates,
-				latestRelease
-			}),
+				latestRelease,
+				onOpenSomtelAdmin: () => openService("somtel", "admin"),
+				onOpenSoltelcoAdmin: () => openService("soltelco", "admin")
+			})),
 			activeTab === "exchange" && /* @__PURE__ */ import_jsx_runtime.jsxs("section", {
-				className: "tsp-card mx-auto w-full p-5 sm:p-7",
+				className: `tsp-card mx-auto w-full p-5 sm:p-7 ${serviceTheme.cardBorderClass}`,
 				children: [
 					/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 						className: "mb-6 flex flex-col items-center text-center",
 						children: [
-							/* @__PURE__ */ import_jsx_runtime.jsx(TspLogo, { size: "xl" }),
+							/* @__PURE__ */ import_jsx_runtime.jsx(ServiceBrandBadge, {
+								service: activeService,
+								size: "xl"
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+								className: `mt-2.5 text-xs font-extrabold tracking-widest ${serviceTheme.accentDarkClass}`,
+								children: serviceLabel
+							}),
 							/* @__PURE__ */ import_jsx_runtime.jsx("h1", {
-								className: "mt-4 text-2xl font-extrabold tracking-tight",
+								className: "mt-1 text-2xl font-extrabold tracking-tight",
 								children: "Money Exchange"
 							}),
 							/* @__PURE__ */ import_jsx_runtime.jsx("p", {
@@ -91082,12 +96412,35 @@ var DashboardPage = () => {
 									children: formatPlainNumber(amt.amount)
 								}, amt.id))]
 							})] }),
+							androidNative && /* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+								className: "mb-1.5 block text-sm font-bold",
+								children: "SIM Card"
+							}), /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+								type: "button",
+								onClick: () => {
+									setSimPickerTarget("exchange");
+									setSimPickerOpen(true);
+									refreshSims();
+								},
+								className: "flex min-h-[52px] w-full items-center justify-between gap-3 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-4 text-sm font-medium hover:bg-[var(--tsp-surface-subtle)]",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+									className: "flex items-center gap-2 truncate",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx(Smartphone, { className: "h-4 w-4 shrink-0 text-[#063CA4] dark:text-[#12C9F3]" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+										className: "truncate",
+										children: simsLoading ? "SIM-yada waa la akhrinayaa..." : selectedSimLabel || "Dooro SIM-ka sarifka lagu samaynayo"
+									})]
+								}), /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+									className: "text-xs font-semibold text-[#063CA4] dark:text-[#12C9F3] whitespace-nowrap",
+									children: "Beddel"
+								})]
+							})] }),
 							exchangeError && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
 								className: "rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3.5 py-2.5 text-sm text-[#E53935]",
 								children: exchangeError
 							}),
 							/* @__PURE__ */ import_jsx_runtime.jsx("button", {
 								type: "submit",
+								style: serviceTheme.accentButtonStyle,
 								className: "tsp-btn-primary mt-2 w-full px-5 text-sm uppercase",
 								children: "EXCHANGE"
 							})
@@ -91095,27 +96448,23 @@ var DashboardPage = () => {
 					}),
 					exchangeUssd && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 						className: "mt-5 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-4",
-						children: [
-							/* @__PURE__ */ import_jsx_runtime.jsx("div", {
-								className: "text-xs text-[var(--tsp-text-muted)]",
-								children: "Generated USSD Code"
-							}),
-							/* @__PURE__ */ import_jsx_runtime.jsx("div", {
-								className: "mt-1 font-mono text-lg font-bold tabular-nums break-all",
-								children: exchangeUssd
-							}),
-							/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
-								type: "button",
-								onClick: () => void handleRetryExchangeUssd(),
-								className: "mt-3 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#12A150] px-4 text-sm font-semibold text-white hover:opacity-95",
-								children: [/* @__PURE__ */ import_jsx_runtime.jsx(PhoneCall, { className: "h-4 w-4" }), "CALL USSD"]
-							})
-						]
+						children: [isAdmin && /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+							className: "text-xs text-[var(--tsp-text-muted)]",
+							children: "Generated USSD Code"
+						}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+							className: "mt-1 mb-3 font-mono text-lg font-bold tabular-nums break-all",
+							children: exchangeUssd
+						})] }), /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+							type: "button",
+							onClick: () => void handleRetryExchangeUssd(),
+							className: "inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#12A150] px-4 text-sm font-semibold text-white hover:opacity-95",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx(PhoneCall, { className: "h-4 w-4" }), "CALL USSD"]
+						})]
 					})
 				]
 			}),
 			activeTab === "send" && /* @__PURE__ */ import_jsx_runtime.jsxs("section", {
-				className: "tsp-card mx-auto w-full p-5 sm:p-7",
+				className: `tsp-card mx-auto w-full p-5 sm:p-7 ${serviceTheme.cardBorderClass}`,
 				children: [
 					/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 						className: `mb-6 grid gap-2 ${isAdmin ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`,
@@ -91149,14 +96498,21 @@ var DashboardPage = () => {
 					/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 						className: "mb-6 flex flex-col items-center text-center",
 						children: [
-							/* @__PURE__ */ import_jsx_runtime.jsx(TspLogo, { size: "xl" }),
+							/* @__PURE__ */ import_jsx_runtime.jsx(ServiceBrandBadge, {
+								service: activeService,
+								size: "xl"
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+								className: `mt-2.5 text-xs font-extrabold tracking-widest ${serviceTheme.accentDarkClass}`,
+								children: serviceLabel
+							}),
 							/* @__PURE__ */ import_jsx_runtime.jsx("h1", {
-								className: "mt-4 text-2xl font-extrabold tracking-tight",
+								className: "mt-1 text-2xl font-extrabold tracking-tight",
 								children: "Send Money"
 							}),
 							/* @__PURE__ */ import_jsx_runtime.jsx("p", {
 								className: "mt-1.5 max-w-xs text-sm text-[var(--tsp-text-muted)]",
-								children: "Select currency, enter phone number and registered amount."
+								children: "Select currency, enter phone number, then select or enter the amount."
 							})
 						]
 					}),
@@ -91175,6 +96531,7 @@ var DashboardPage = () => {
 									const next = e.target.value === "SLSH" ? "SLSH" : "USD";
 									setSendCurrency(next);
 									setSendAmountId("");
+									setSendCustomAmount("");
 									setSendUssd(null);
 									setSendError(null);
 								},
@@ -91231,7 +96588,7 @@ var DashboardPage = () => {
 													e.stopPropagation();
 													const next = phoneHistory.filter((p) => p !== item);
 													setPhoneHistory(next);
-													savePhoneHistory(next, userId);
+													savePhoneHistory(next, userId, activeService);
 												},
 												className: "inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--tsp-text-muted)] hover:text-[#E53935]",
 												children: /* @__PURE__ */ import_jsx_runtime.jsx(X$1, { className: "h-4 w-4" })
@@ -91240,37 +96597,75 @@ var DashboardPage = () => {
 									})
 								]
 							}),
-							/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsxs("label", {
-								htmlFor: "send-amount",
-								className: "mb-1.5 block text-sm font-bold",
+							/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "space-y-2.5",
 								children: [
-									"Amount (",
-									sendCurrency,
-									")"
+									/* @__PURE__ */ import_jsx_runtime.jsxs("label", {
+										htmlFor: "send-amount",
+										className: "block text-sm font-bold",
+										children: [
+											"Amount (",
+											sendCurrency,
+											") — Dooro ama Qor"
+										]
+									}),
+									/* @__PURE__ */ import_jsx_runtime.jsxs("select", {
+										id: "send-amount",
+										value: sendAmountId,
+										onChange: (e) => {
+											setSendAmountId(e.target.value);
+											if (e.target.value) setSendCustomAmount("");
+											setSendUssd(null);
+											setSendError(null);
+										},
+										className: "tsp-select tabular-nums",
+										children: [/* @__PURE__ */ import_jsx_runtime.jsx("option", {
+											value: "",
+											children: globalSendAmountsQuery.isLoading && sendMoneyAmountsQuery.isLoading ? "Loading Amounts..." : `Dooro ${sendCurrency} Amount`
+										}), filteredSendAmounts.map((row) => /* @__PURE__ */ import_jsx_runtime.jsx("option", {
+											value: row.id,
+											children: formatCurrencyAmount(row.currency, row.amount)
+										}, row.id))]
+									}),
+									/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [
+										/* @__PURE__ */ import_jsx_runtime.jsxs("label", {
+											htmlFor: "send-custom-amount",
+											className: "mb-1 block text-xs font-semibold text-[var(--tsp-text-muted)]",
+											children: [
+												"Ama gacanta ku geli qaddarka (",
+												sendCurrency,
+												")"
+											]
+										}),
+										/* @__PURE__ */ import_jsx_runtime.jsx("input", {
+											id: "send-custom-amount",
+											type: "text",
+											inputMode: "numeric",
+											value: sendCustomAmount,
+											onChange: (e) => {
+												const digits = stripToDigits(e.target.value);
+												setSendCustomAmount(digits);
+												if (digits) setSendAmountId("");
+												setSendUssd(null);
+												setSendError(null);
+											},
+											placeholder: sendCurrency === "USD" ? "Tusaale: 15" : "Tusaale: 25000",
+											className: "tsp-input tabular-nums"
+										}),
+										sendCustomAmount && Number(sendCustomAmount) > 0 && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+											className: "mt-1 text-xs font-semibold text-[#12A150] tabular-nums",
+											children: ["Qaddarka la dirayo: ", formatCurrencyAmount(sendCurrency, Number(sendCustomAmount))]
+										})
+									] })
 								]
-							}), /* @__PURE__ */ import_jsx_runtime.jsxs("select", {
-								id: "send-amount",
-								value: sendAmountId,
-								onChange: (e) => {
-									setSendAmountId(e.target.value);
-									setSendUssd(null);
-									setSendError(null);
-								},
-								className: "tsp-select tabular-nums",
-								children: [/* @__PURE__ */ import_jsx_runtime.jsx("option", {
-									value: "",
-									children: globalSendAmountsQuery.isLoading && sendMoneyAmountsQuery.isLoading ? "Loading Amounts..." : `Select ${sendCurrency} Amount`
-								}), filteredSendAmounts.map((row) => /* @__PURE__ */ import_jsx_runtime.jsx("option", {
-									value: row.id,
-									children: formatCurrencyAmount(row.currency, row.amount)
-								}, row.id))]
-							})] }),
+							}),
 							androidNative && /* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
 								className: "mb-1.5 block text-sm font-bold",
 								children: "SIM Card"
 							}), /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
 								type: "button",
 								onClick: () => {
+									setSimPickerTarget("send");
 									setSimPickerOpen(true);
 									refreshSims();
 								},
@@ -91292,6 +96687,7 @@ var DashboardPage = () => {
 							}),
 							/* @__PURE__ */ import_jsx_runtime.jsx("button", {
 								type: "submit",
+								style: serviceTheme.accentButtonStyle,
 								className: "tsp-btn-primary mt-2 w-full px-5 text-sm uppercase",
 								children: "SEND"
 							})
@@ -91299,22 +96695,18 @@ var DashboardPage = () => {
 					}),
 					sendUssd && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 						className: "mt-5 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-4",
-						children: [
-							/* @__PURE__ */ import_jsx_runtime.jsx("div", {
-								className: "text-xs text-[var(--tsp-text-muted)]",
-								children: "Generated USSD Code"
-							}),
-							/* @__PURE__ */ import_jsx_runtime.jsx("div", {
-								className: "mt-1 font-mono text-lg font-bold tabular-nums break-all",
-								children: sendUssd
-							}),
-							/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
-								type: "button",
-								onClick: () => void handleRetrySendUssd(),
-								className: "mt-3 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#12A150] px-4 text-sm font-semibold text-white hover:opacity-95",
-								children: [/* @__PURE__ */ import_jsx_runtime.jsx(PhoneCall, { className: "h-4 w-4" }), "CALL USSD"]
-							})
-						]
+						children: [isAdmin && /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+							className: "text-xs text-[var(--tsp-text-muted)]",
+							children: "Generated USSD Code"
+						}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+							className: "mt-1 mb-3 font-mono text-lg font-bold tabular-nums break-all",
+							children: sendUssd
+						})] }), /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+							type: "button",
+							onClick: () => void handleRetrySendUssd(),
+							className: "inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#12A150] px-4 text-sm font-semibold text-white hover:opacity-95",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx(PhoneCall, { className: "h-4 w-4" }), "CALL USSD"]
+						})]
 					})
 				]
 			}),
@@ -91478,6 +96870,7 @@ var DashboardPage = () => {
 				onApplyUpdate: applyAppUpdate,
 				onCheckUpdates: handleCheckUpdatesManually
 			}),
+			activeTab === "help" && user && /* @__PURE__ */ import_jsx_runtime.jsx(HelpChatTab, { user }),
 			activeTab === "currencies" && isAdmin && /* @__PURE__ */ import_jsx_runtime.jsxs("section", {
 				className: "space-y-5",
 				children: [manageError && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
@@ -91577,13 +96970,24 @@ var DashboardPage = () => {
 			isAdmin && /* @__PURE__ */ import_jsx_runtime.jsx(SettingsModal, {
 				open: settingsOpen,
 				onClose: () => setSettingsOpen(false),
+				serviceLabel: isSomtel ? "SOMTEL" : isSoltelco ? "SOLTELCO" : void 0,
 				sendMoneyAmounts,
 				onAddAmount: handleAddSendMoneyAmount,
 				onDeleteAmount: handleDeleteSendMoneyAmount
 			}),
 			/* @__PURE__ */ import_jsx_runtime.jsx(BalanceModal, {
 				open: balanceOpen,
-				onClose: () => setBalanceOpen(false)
+				onClose: () => setBalanceOpen(false),
+				service: activeService,
+				isAdmin,
+				sims,
+				selectedSimAccountId,
+				simsLoading,
+				simsError,
+				onRefreshSims: refreshSims,
+				onSelectSim: (sim) => {
+					persistSelectedSimAccountId(sim.accountId);
+				}
 			}),
 			/* @__PURE__ */ import_jsx_runtime.jsx(SmsInboxModal, {
 				open: smsInboxOpen,
@@ -91597,10 +97001,16 @@ var DashboardPage = () => {
 				loading: simsLoading,
 				error: simsError,
 				onRefresh: () => void refreshSims(),
+				description: simPickerTarget === "exchange" ? "Dooro SIM-ka dhabta ah ee sarifka lagu samaynayo." : "Dooro SIM-ka dhabta ah ee lacagta laga dirayo.",
 				onSelect: (sim) => {
-					setSelectedSimAccountId(sim.accountId);
-					setSendUssd(null);
-					setSendError(null);
+					persistSelectedSimAccountId(sim.accountId);
+					if (simPickerTarget === "exchange") {
+						setExchangeUssd(null);
+						setExchangeError(null);
+					} else {
+						setSendUssd(null);
+						setSendError(null);
+					}
 					setSimPickerOpen(false);
 				}
 			})

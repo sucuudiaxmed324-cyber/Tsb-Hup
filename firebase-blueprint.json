@@ -625,7 +625,7 @@
     },
     "SupportMessage": {
       "title": "SupportMessage",
-      "description": "Individual text or voice note message inside a user's SupportThread.",
+      "description": "Individual text, voice note, image, or video message inside a user's SupportThread.",
       "type": "object",
       "properties": {
         "sender_uid": {
@@ -645,7 +645,7 @@
         },
         "kind": {
           "type": "string",
-          "enum": ["text", "audio"]
+          "enum": ["text", "audio", "image", "video"]
         },
         "text": {
           "type": "string",
@@ -661,12 +661,69 @@
         "audio_duration_sec": {
           "type": "number"
         },
+        "image_data": {
+          "type": "string",
+          "minLength": 50,
+          "maxLength": 460000,
+          "pattern": "^data:image/(jpeg|jpg|png|webp);base64,.*$"
+        },
+        "video_data": {
+          "type": "string",
+          "minLength": 30,
+          "maxLength": 780000,
+          "pattern": "^data:video/[a-zA-Z0-9.+-]+;base64,.*$"
+        },
+        "video_mime": {
+          "type": "string",
+          "enum": ["video/mp4", "video/webm", "video/quicktime", "video/3gpp", "video/x-matroska"]
+        },
+        "video_size_bytes": {
+          "type": "number"
+        },
+        "video_duration_sec": {
+          "type": "number"
+        },
+        "video_chunk_count": {
+          "type": "integer"
+        },
+        "video_thumbnail": {
+          "type": "string",
+          "minLength": 50,
+          "maxLength": 130000,
+          "pattern": "^data:image/(jpeg|jpg|png|webp);base64,.*$"
+        },
         "created_at": {
           "type": "string",
           "format": "date-time"
         }
       },
       "required": ["sender_uid", "sender_name", "sender_role", "kind", "created_at"]
+    },
+    "SupportVideoChunk": {
+      "title": "SupportVideoChunk",
+      "description": "Ordered base64 chunk storing a support chat video larger than inline document limits.",
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer"
+        },
+        "data": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 550000
+        },
+        "sender_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["index", "data", "sender_uid", "created_at"]
     }
   },
   "firestore": {
@@ -732,7 +789,75 @@
     },
     "/support_threads/{threadId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/SupportMessage" },
-      "description": "Text and voice messages inside a user's help thread with Admin."
+      "description": "Text, voice, image, and video messages inside a user's help thread with Admin."
+    },
+    "/support_threads/{threadId}/messages/{messageId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/SupportVideoChunk" },
+      "description": "Base64 chunks for videos attached to a support message."
+    },
+    "/somtel_global_money_changers/{changerDocId}": {
+      "schema": { "$ref": "#/entities/GlobalMoneyChanger" },
+      "description": "Global SOMTEL money changers published by Admin (isolated from Telesom)."
+    },
+    "/somtel_global_exchange_amounts/{amountId}": {
+      "schema": { "$ref": "#/entities/GlobalExchangeAmount" },
+      "description": "Global SOMTEL exchange amounts published by Admin (isolated from Telesom)."
+    },
+    "/somtel_global_currencies/{currencyId}": {
+      "schema": { "$ref": "#/entities/GlobalCurrency" },
+      "description": "Global SOMTEL currencies published by Admin (isolated from Telesom)."
+    },
+    "/somtel_global_send_money_amounts/{sendAmountId}": {
+      "schema": { "$ref": "#/entities/GlobalSendMoneyAmount" },
+      "description": "Global SOMTEL Send Money amounts published by Admin (isolated from Telesom)."
+    },
+    "/somtel_money_changers/{changerDocId}": {
+      "schema": { "$ref": "#/entities/MoneyChanger" },
+      "description": "Per-user SOMTEL money changers catalog isolated by user_id."
+    },
+    "/somtel_exchange_amounts/{amountId}": {
+      "schema": { "$ref": "#/entities/ExchangeAmount" },
+      "description": "Per-user SOMTEL Exchange preset amounts isolated by user_id."
+    },
+    "/somtel_currencies/{currencyId}": {
+      "schema": { "$ref": "#/entities/Currency" },
+      "description": "Per-user SOMTEL Exchange currencies isolated by user_id."
+    },
+    "/somtel_send_money_amounts/{sendAmountId}": {
+      "schema": { "$ref": "#/entities/SendMoneyAmount" },
+      "description": "Per-user SOMTEL Send Money preset amounts isolated by user_id."
+    },
+    "/soltelco_global_money_changers/{changerDocId}": {
+      "schema": { "$ref": "#/entities/GlobalMoneyChanger" },
+      "description": "Global SOLTELCO money changers published by Admin (isolated from Telesom & Somtel)."
+    },
+    "/soltelco_global_exchange_amounts/{amountId}": {
+      "schema": { "$ref": "#/entities/GlobalExchangeAmount" },
+      "description": "Global SOLTELCO exchange amounts published by Admin (isolated from Telesom & Somtel)."
+    },
+    "/soltelco_global_currencies/{currencyId}": {
+      "schema": { "$ref": "#/entities/GlobalCurrency" },
+      "description": "Global SOLTELCO currencies published by Admin (isolated from Telesom & Somtel)."
+    },
+    "/soltelco_global_send_money_amounts/{sendAmountId}": {
+      "schema": { "$ref": "#/entities/GlobalSendMoneyAmount" },
+      "description": "Global SOLTELCO Send Money amounts published by Admin (isolated from Telesom & Somtel)."
+    },
+    "/soltelco_money_changers/{changerDocId}": {
+      "schema": { "$ref": "#/entities/MoneyChanger" },
+      "description": "Per-user SOLTELCO money changers catalog isolated by user_id."
+    },
+    "/soltelco_exchange_amounts/{amountId}": {
+      "schema": { "$ref": "#/entities/ExchangeAmount" },
+      "description": "Per-user SOLTELCO Exchange preset amounts isolated by user_id."
+    },
+    "/soltelco_currencies/{currencyId}": {
+      "schema": { "$ref": "#/entities/Currency" },
+      "description": "Per-user SOLTELCO Exchange currencies isolated by user_id."
+    },
+    "/soltelco_send_money_amounts/{sendAmountId}": {
+      "schema": { "$ref": "#/entities/SendMoneyAmount" },
+      "description": "Per-user SOLTELCO Send Money preset amounts isolated by user_id."
     }
   }
 }

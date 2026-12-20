@@ -6,6 +6,7 @@ import type { SendMoneyAmount, SendMoneyCurrency } from '../lib/tsp-types';
 interface SettingsModalProps {
   open: boolean;
   onClose: () => void;
+  serviceLabel?: string;
   sendMoneyAmounts: SendMoneyAmount[];
   onAddAmount: (currency: SendMoneyCurrency, amount: number) => Promise<void>;
   onDeleteAmount: (id: string) => Promise<void>;
@@ -14,6 +15,7 @@ interface SettingsModalProps {
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   open,
   onClose,
+  serviceLabel,
   sendMoneyAmounts,
   onAddAmount,
   onDeleteAmount,
@@ -73,7 +75,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       <div className="tsp-modal-card max-w-lg p-5">
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-bold">Send Money Settings</h2>
+            <h2 className="text-lg font-bold">
+              {serviceLabel ? `${serviceLabel} — Send Money Settings` : 'Send Money Settings'}
+            </h2>
             <p className="text-xs text-[var(--tsp-text-muted)]">
               Maamul qaddarrada USD iyo SLSH ee ka muuqda Send Money.
             </p>

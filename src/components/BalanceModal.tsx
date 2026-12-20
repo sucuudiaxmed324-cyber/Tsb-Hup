@@ -6,11 +6,13 @@ import {
   type ClassifiedNativeError,
 } from '../lib/ussd-native';
 import { emitTspNotification } from '../lib/tsp-notification-events';
-import type { SendMoneyCurrency, SimAccount } from '../lib/tsp-types';
+import type { SendMoneyCurrency, SimAccount, TspService } from '../lib/tsp-types';
 
 interface BalanceModalProps {
   open: boolean;
   onClose: () => void;
+  service?: TspService;
+  isAdmin?: boolean;
   sims?: SimAccount[];
   selectedSimAccountId?: string | null;
   simsLoading?: boolean;
@@ -22,6 +24,8 @@ interface BalanceModalProps {
 export const BalanceModal: React.FC<BalanceModalProps> = ({
   open,
   onClose,
+  service = 'telesom',
+  isAdmin = false,
   sims = [],
   selectedSimAccountId = null,
   simsLoading = false,
@@ -35,7 +39,16 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
 
   if (!open) return null;
 
-  const generatedUssd = currency === 'USD' ? '*882#' : '*228#';
+  const generatedUssd =
+    service === 'somtel'
+      ? '*111#'
+      : service === 'soltelco'
+        ? currency === 'USD'
+          ? '*666#'
+          : '*777#'
+        : currency === 'USD'
+          ? '*882#'
+          : '*228#';
 
   const handleCallNow = async () => {
     setErrorMsg(null);
@@ -186,10 +199,12 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
             </div>
           )}
 
-          <div className="rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-3.5">
-            <div className="text-xs text-[var(--tsp-text-muted)]">Generated USSD</div>
-            <div className="mt-1 font-mono text-lg font-bold tabular-nums">{generatedUssd}</div>
-          </div>
+          {isAdmin && (
+            <div className="rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-3.5">
+              <div className="text-xs text-[var(--tsp-text-muted)]">Generated USSD</div>
+              <div className="mt-1 font-mono text-lg font-bold tabular-nums">{generatedUssd}</div>
+            </div>
+          )}
 
           <p className="text-xs text-[var(--tsp-text-muted)]">
             Qaybtani ma soo dejiso xog API ah; jawaabta hadhaaga waxaa bixisa shirkadda isgaarsiinta.

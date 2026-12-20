@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Film,
+  ImagePlus,
   Loader2,
   Mic,
   Pause,
@@ -8,17 +10,29 @@ import {
   Send,
   ShieldCheck,
   Trash2,
+  Video,
   Volume2,
+  X,
 } from 'lucide-react';
 import {
+  fetchSupportVideoBlobUrl,
   formatAuthError,
   markSupportThreadRead,
   sendSupportAudioMessage,
+  sendSupportImageMessage,
   sendSupportTextMessage,
+  sendSupportVideoMessage,
   subscribeSupportMessages,
 } from '../lib/firebase';
+import {
+  compressImageForSupport,
+  formatBytesCompact,
+  prepareVideoForSupport,
+  type PreparedSupportVideo,
+} from '../lib/support-media';
 import { requestMicrophonePermission } from '../lib/tsp-notifications';
 import type { SupportMessage, SupportSenderRole } from '../lib/tsp-types';
+import { ImageZoomModal } from './ImageZoomModal';
 
 const MAX_RECORDING_SECONDS = 55;
 
@@ -130,6 +144,123 @@ const VoiceNoteBubble: React.FC<VoiceNoteBubbleProps> = ({
   );
 };
 
+interface VideoBubbleProps {
+  threadUid: string;
+  message: SupportMessage;
+  isOwn: boolean;
+  cachedUrl?: string;
+  onCacheUrl: (msgId: string, url: string) => void;
+}
+
+const VideoBubble: React.FC<VideoBubbleProps> = ({
+  threadUid,
+  message,
+  isOwn,
+  cachedUrl,
+  onCacheUrl,
+}) => {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleLoadAndPlay = async () => {
+    if (cachedUrl || loading) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const url = await fetchSupportVideoBlobUrl(threadUid, message);
+      onCacheUrl(message.id, url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Muuqaalka lama daari karin.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (cachedUrl) {
+    return (
+      <div className="space-y-1.5">
+        <video
+          src={cachedUrl}
+          controls
+          playsInline
+          autoPlay
+          className="max-h-[300px] w-full min-w-[210px] rounded-xl bg-black object-contain"
+        />
+        {message.text && (
+          <p className="whitespace-pre-wrap break-words leading-relaxed">{message.text}</p>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-1.5">
+      <button
+        type="button"
+        onClick={() => void handleLoadAndPlay()}
+        disabled={loading}
+        className={`group relative flex h-[170px] w-full min-w-[220px] max-w-[280px] flex-col items-center justify-center overflow-hidden rounded-xl border ${
+          isOwn ? 'border-white/25 bg-black/35' : 'border-[var(--tsp-border)] bg-black/80'
+        }`}
+      >
+        {message.video_thumbnail ? (
+          <img
+            src={message.video_thumbnail}
+            alt="Horudhaca muuqaalka"
+            className="h-full w-full object-cover opacity-85 transition group-hover:scale-[1.02]"
+          />
+        ) : (
+          <div className="flex flex-col items-center gap-2 text-white/80">
+            <Film className="h-9 w-9" />
+            <span className="text-xs font-bold">Muuqaal (Video)</span>
+          </div>
+        )}
+
+        <div className="absolute inset-0 flex items-center justify-center bg-black/25 transition group-hover:bg-black/35">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/95 text-[#063CA4] shadow-lg">
+            {loading ? (
+              <Loader2 className="h-6 w-6 animate-spin" />
+            ) : (
+              <Play className="h-6 w-6 translate-x-0.5 fill-current" />
+            )}
+          </span>
+        </div>
+
+        <div className="absolute right-2 bottom-2 left-2 flex items-center justify-between gap-2 text-[10px] font-bold text-white">
+          <span className="rounded-md bg-black/65 px-2 py-0.5 tabular-nums">
+            {message.video_duration_sec
+              ? formatDurationClock(message.video_duration_sec)
+              : 'Video'}
+          </span>
+          {message.video_size_bytes && (
+            <span className="rounded-md bg-black/65 px-2 py-0.5 tabular-nums">
+              {formatBytesCompact(message.video_size_bytes)}
+            </span>
+          )}
+        </div>
+      </button>
+
+      {error && (
+        <div
+          className={`text-[11px] font-semibold ${
+            isOwn ? 'text-amber-200' : 'text-[#E53935]'
+          }`}
+        >
+          {error}
+        </div>
+      )}
+
+      {message.text && (
+        <p className="whitespace-pre-wrap break-words leading-relaxed">{message.text}</p>
+      )}
+    </div>
+  );
+};
+
+type PendingAttachment =
+  | { kind: 'image'; imageDataUrl: string; previewUrl: string; label: string }
+  | { kind: 'video'; video: PreparedSupportVideo; previewUrl: string; label: string };
+
 interface SupportChatViewProps {
   threadUid: string;
   threadUserName: string;
@@ -149,13 +280,21 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
   currentUserName,
   senderRole,
   emptyTitle = 'Weli wax fariin ah lama dirin',
-  emptyBody = 'Qor cabashadaada ama ku duub cod adigoo taabanaya badhanka makarafoonka.',
+  emptyBody = 'Qor cabashadaada, soo dir sawir ama video, ama ku duub cod makarafoonka hoose.',
 }) => {
   const [messages, setMessages] = useState<SupportMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [chatError, setChatError] = useState<string | null>(null);
   const [textInput, setTextInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [preparingMedia, setPreparingMedia] = useState<'image' | 'video' | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [pendingMedia, setPendingMedia] = useState<PendingAttachment | null>(null);
+  const [zoomImage, setZoomImage] = useState<{ src: string; subtitle?: string } | null>(null);
+
+  // Cached video Blob URLs per message ID
+  const [videoUrls, setVideoUrls] = useState<Record<string, string>>({});
+  const videoUrlsRef = useRef<Record<string, string>>({});
 
   // Voice recording state
   const [recording, setRecording] = useState(false);
@@ -171,6 +310,8 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
   const [playingId, setPlayingId] = useState<string | null>(null);
   const activeAudioRef = useRef<HTMLAudioElement | null>(null);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const videoInputRef = useRef<HTMLInputElement | null>(null);
 
   const stopStreamAndRecorder = useCallback(() => {
     if (recordTimerRef.current !== null) {
@@ -184,6 +325,10 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
     mediaRecorderRef.current = null;
     setRecording(false);
   }, []);
+
+  useEffect(() => {
+    videoUrlsRef.current = videoUrls;
+  }, [videoUrls]);
 
   useEffect(() => {
     return () => {
@@ -200,6 +345,9 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
         activeAudioRef.current.pause();
         activeAudioRef.current = null;
       }
+      Object.values(videoUrlsRef.current).forEach((u) => {
+        if (u.startsWith('blob:')) URL.revokeObjectURL(u);
+      });
     };
   }, [stopStreamAndRecorder]);
 
@@ -229,6 +377,65 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [messages.length]);
+
+  const handleCacheVideoUrl = useCallback((msgId: string, url: string) => {
+    setVideoUrls((prev) => (prev[msgId] ? prev : { ...prev, [msgId]: url }));
+  }, []);
+
+  const clearPendingMedia = useCallback(() => {
+    setPendingMedia((prev) => {
+      if (prev && prev.previewUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(prev.previewUrl);
+      }
+      return null;
+    });
+    setUploadProgress(null);
+  }, []);
+
+  const handleImagePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setChatError(null);
+    setPreparingMedia('image');
+    try {
+      const compressed = await compressImageForSupport(file);
+      clearPendingMedia();
+      setPendingMedia({
+        kind: 'image',
+        imageDataUrl: compressed,
+        previewUrl: compressed,
+        label: file.name || 'Sawir',
+      });
+    } catch (err) {
+      setChatError(err instanceof Error ? err.message : 'Sawirka lama diyaarin karin.');
+    } finally {
+      setPreparingMedia(null);
+    }
+  };
+
+  const handleVideoPicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setChatError(null);
+    setPreparingMedia('video');
+    try {
+      const prepared = await prepareVideoForSupport(file);
+      clearPendingMedia();
+      const previewUrl = prepared.thumbnailDataUrl || '';
+      setPendingMedia({
+        kind: 'video',
+        video: prepared,
+        previewUrl,
+        label: `${file.name || 'Muuqaal'} (${formatBytesCompact(prepared.sizeBytes)})`,
+      });
+    } catch (err) {
+      setChatError(err instanceof Error ? err.message : 'Muuqaalka lama diyaarin karin.');
+    } finally {
+      setPreparingMedia(null);
+    }
+  };
 
   const handleTogglePlayAudio = (msg: SupportMessage) => {
     if (!msg.audio_data) return;
@@ -272,27 +479,61 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
     }
   };
 
-  const handleSendText = async (e?: React.FormEvent) => {
+  const handleSendSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const clean = textInput.trim();
-    if (!clean || sending || !threadUid) return;
+    if (sending || preparingMedia || !threadUid) return;
+
+    const cleanText = textInput.trim();
+    if (!pendingMedia && !cleanText) return;
+
     setChatError(null);
     setSending(true);
     try {
-      await sendSupportTextMessage({
-        threadUid,
-        threadUserName,
-        threadUserEmail,
-        senderUid: currentUserUid,
-        senderName: currentUserName,
-        senderRole,
-        text: clean,
-      });
-      setTextInput('');
+      if (pendingMedia?.kind === 'image') {
+        await sendSupportImageMessage({
+          threadUid,
+          threadUserName,
+          threadUserEmail,
+          senderUid: currentUserUid,
+          senderName: currentUserName,
+          senderRole,
+          imageDataUrl: pendingMedia.imageDataUrl,
+          caption: cleanText || undefined,
+        });
+        clearPendingMedia();
+        setTextInput('');
+      } else if (pendingMedia?.kind === 'video') {
+        setUploadProgress(5);
+        await sendSupportVideoMessage({
+          threadUid,
+          threadUserName,
+          threadUserEmail,
+          senderUid: currentUserUid,
+          senderName: currentUserName,
+          senderRole,
+          video: pendingMedia.video,
+          caption: cleanText || undefined,
+          onProgress: (pct) => setUploadProgress(pct),
+        });
+        clearPendingMedia();
+        setTextInput('');
+      } else {
+        await sendSupportTextMessage({
+          threadUid,
+          threadUserName,
+          threadUserEmail,
+          senderUid: currentUserUid,
+          senderName: currentUserName,
+          senderRole,
+          text: cleanText,
+        });
+        setTextInput('');
+      }
     } catch (err) {
       setChatError(formatAuthError(err));
     } finally {
       setSending(false);
+      setUploadProgress(null);
     }
   };
 
@@ -323,7 +564,7 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
   }, [stopStreamAndRecorder]);
 
   const startVoiceRecording = async () => {
-    if (recording || sending || !threadUid) return;
+    if (recording || sending || preparingMedia || !threadUid) return;
     setChatError(null);
 
     const permOk = await requestMicrophonePermission();
@@ -417,8 +658,24 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
 
   return (
     <div className="flex flex-col rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] overflow-hidden">
+      {/* Hidden native file pickers for Image & Video */}
+      <input
+        ref={imageInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => void handleImagePicked(e)}
+      />
+      <input
+        ref={videoInputRef}
+        type="file"
+        accept="video/*"
+        className="hidden"
+        onChange={(e) => void handleVideoPicked(e)}
+      />
+
       {/* Messages timeline */}
-      <div className="h-[340px] sm:h-[380px] overflow-y-auto p-3.5 sm:p-4 space-y-3">
+      <div className="h-[360px] sm:h-[420px] overflow-y-auto p-3.5 sm:p-4 space-y-3">
         {loading ? (
           <div className="flex h-full items-center justify-center gap-2 text-xs text-[var(--tsp-text-muted)]">
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -461,6 +718,38 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
                       playingId={playingId}
                       onTogglePlay={handleTogglePlayAudio}
                     />
+                  ) : msg.kind === 'image' && msg.image_data ? (
+                    <div className="space-y-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setZoomImage({
+                            src: msg.image_data || '',
+                            subtitle: `${isFromAdmin ? 'TSP Admin' : msg.sender_name} · ${formatMessageTime(msg.created_at)}`,
+                          })
+                        }
+                        className="block overflow-hidden rounded-xl focus:outline-none"
+                      >
+                        <img
+                          src={msg.image_data}
+                          alt="Sawirka caawimada"
+                          className="max-h-[260px] w-full max-w-[260px] rounded-xl object-cover hover:opacity-95 transition"
+                        />
+                      </button>
+                      {msg.text && (
+                        <p className="whitespace-pre-wrap break-words leading-relaxed">
+                          {msg.text}
+                        </p>
+                      )}
+                    </div>
+                  ) : msg.kind === 'video' ? (
+                    <VideoBubble
+                      threadUid={threadUid}
+                      message={msg}
+                      isOwn={isOwn}
+                      cachedUrl={videoUrls[msg.id]}
+                      onCacheUrl={handleCacheVideoUrl}
+                    />
                   ) : (
                     <p className="whitespace-pre-wrap break-words leading-relaxed">{msg.text}</p>
                   )}
@@ -487,7 +776,70 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
         </div>
       )}
 
-      {/* Composer: active voice recording bar OR text + mic bar */}
+      {/* Pending Image / Video Preview Bar */}
+      {(preparingMedia || pendingMedia) && (
+        <div className="border-t border-[var(--tsp-border)] bg-[var(--tsp-card)] px-3 py-2.5">
+          {preparingMedia ? (
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#063CA4] dark:text-[#12C9F3]">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span>
+                {preparingMedia === 'image'
+                  ? 'Sawirka waa la diyaarinayaa...'
+                  : 'Muuqaalka waa la diyaarinayaa...'}
+              </span>
+            </div>
+          ) : pendingMedia ? (
+            <div className="space-y-2">
+              <div className="flex items-center gap-3">
+                {pendingMedia.previewUrl ? (
+                  <img
+                    src={pendingMedia.previewUrl}
+                    alt="Horudhac"
+                    className="h-14 w-14 shrink-0 rounded-xl border border-[var(--tsp-border)] object-cover"
+                  />
+                ) : (
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] text-[#063CA4] dark:text-[#12C9F3]">
+                    <Film className="h-6 w-6" />
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-extrabold text-[var(--tsp-text)]">
+                    {pendingMedia.kind === 'image' ? 'Sawir diyaar ah' : 'Muuqaal (Video) diyaar ah'}
+                  </div>
+                  <div className="truncate text-[11px] text-[var(--tsp-text-muted)]">
+                    {pendingMedia.label}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={sending}
+                  onClick={clearPendingMedia}
+                  aria-label="Ka saar faylka"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--tsp-border)] text-[#E53935] hover:bg-[#E53935]/10 disabled:opacity-40"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              {uploadProgress !== null && (
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] font-bold text-[#063CA4] dark:text-[#12C9F3]">
+                    <span>Muuqaalka waa la dirayaa...</span>
+                    <span className="tabular-nums">{uploadProgress}%</span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--tsp-surface-subtle)]">
+                    <div
+                      className="h-full rounded-full bg-[#063CA4] dark:bg-[#12C9F3] transition-all duration-200"
+                      style={{ width: `${uploadProgress}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : null}
+        </div>
+      )}
+
+      {/* Composer: active voice recording bar OR text + image + video + mic bar */}
       <div className="border-t border-[var(--tsp-border)] bg-[var(--tsp-card)] p-2.5 sm:p-3">
         {recording ? (
           <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3 py-2">
@@ -519,31 +871,55 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
             </div>
           </div>
         ) : (
-          <form onSubmit={(e) => void handleSendText(e)} className="flex items-center gap-2">
-            <input
-              type="text"
-              maxLength={2000}
-              value={textInput}
-              onChange={(e) => setTextInput(e.target.value)}
-              placeholder="Qor fariintaada ama cabashadaada..."
-              disabled={sending}
-              className="tsp-input flex-1 min-h-[44px] py-2 text-sm"
-            />
+          <form onSubmit={(e) => void handleSendSubmit(e)} className="flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
-              disabled={sending}
-              onClick={() => void startVoiceRecording()}
-              aria-label="Duub fariin cod ah"
-              title="Duub fariin cod ah"
-              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] text-[#063CA4] dark:text-[#12C9F3] hover:bg-[var(--tsp-surface-subtle)] disabled:opacity-50"
+              disabled={sending || preparingMedia !== null}
+              onClick={() => imageInputRef.current?.click()}
+              aria-label="Soo dir sawir"
+              title="Soo dir sawir"
+              className="inline-flex h-11 w-10 sm:w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] text-[#063CA4] dark:text-[#12C9F3] hover:bg-[var(--tsp-surface-subtle)] disabled:opacity-50"
             >
-              <Mic className="h-5 w-5" />
+              <ImagePlus className="h-5 w-5" />
             </button>
             <button
+              type="button"
+              disabled={sending || preparingMedia !== null}
+              onClick={() => videoInputRef.current?.click()}
+              aria-label="Soo dir video"
+              title="Soo dir video (ugu badnaan 8 MB)"
+              className="inline-flex h-11 w-10 sm:w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] text-[#063CA4] dark:text-[#12C9F3] hover:bg-[var(--tsp-surface-subtle)] disabled:opacity-50"
+            >
+              <Video className="h-5 w-5" />
+            </button>
+            <input
+              type="text"
+              maxLength={pendingMedia ? 500 : 2000}
+              value={textInput}
+              onChange={(e) => setTextInput(e.target.value)}
+              placeholder={
+                pendingMedia ? 'Faallo ku dar (ikhtiyaari)...' : 'Qor fariin ama cabasho...'
+              }
+              disabled={sending}
+              className="tsp-input flex-1 min-h-[44px] min-w-0 py-2 px-3 text-sm"
+            />
+            {!pendingMedia && (
+              <button
+                type="button"
+                disabled={sending || preparingMedia !== null}
+                onClick={() => void startVoiceRecording()}
+                aria-label="Duub fariin cod ah"
+                title="Duub fariin cod ah"
+                className="inline-flex h-11 w-10 sm:w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] text-[#063CA4] dark:text-[#12C9F3] hover:bg-[var(--tsp-surface-subtle)] disabled:opacity-50"
+              >
+                <Mic className="h-5 w-5" />
+              </button>
+            )}
+            <button
               type="submit"
-              disabled={sending || !textInput.trim()}
+              disabled={sending || preparingMedia !== null || (!pendingMedia && !textInput.trim())}
               aria-label="Dir fariinta"
-              className="inline-flex h-11 min-w-[46px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#063CA4] px-3.5 text-xs font-bold text-white hover:opacity-95 disabled:opacity-45"
+              className="inline-flex h-11 min-w-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#063CA4] px-3 text-xs font-bold text-white hover:opacity-95 disabled:opacity-45"
             >
               {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
               <span className="hidden sm:inline">Dir</span>
@@ -551,6 +927,16 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
           </form>
         )}
       </div>
+
+      {/* Fullscreen Pinch-Zoom Image Viewer */}
+      <ImageZoomModal
+        open={Boolean(zoomImage)}
+        src={zoomImage?.src ?? null}
+        alt="Sawirka caawimada"
+        title="Sawirka Wada-Hadalka"
+        subtitle={zoomImage?.subtitle}
+        onClose={() => setZoomImage(null)}
+      />
     </div>
   );
 };

@@ -29,6 +29,7 @@ import type {
   QueuedOperation,
   SendMoneyAmount,
   SendMoneyCurrency,
+  TspService,
   TspTableName,
 } from './tsp-types';
 
@@ -37,12 +38,61 @@ const GLOBAL_CACHE_PREFIX = 'tsp_fb_global_v1_';
 const QUEUE_PREFIX = 'tsp_fb_queue_v1_';
 const CACHE_META_PREFIX = 'tsp_fb_meta_v1_';
 
-const GLOBAL_COLLECTION_MAP: Record<TspTableName, string> = {
-  money_changers: 'global_money_changers',
-  exchange_amounts: 'global_exchange_amounts',
-  currencies: 'global_currencies',
-  send_money_amounts: 'global_send_money_amounts',
+const GLOBAL_COLLECTION_MAP: Record<TspService, Record<TspTableName, string>> = {
+  telesom: {
+    money_changers: 'global_money_changers',
+    exchange_amounts: 'global_exchange_amounts',
+    currencies: 'global_currencies',
+    send_money_amounts: 'global_send_money_amounts',
+  },
+  somtel: {
+    money_changers: 'somtel_global_money_changers',
+    exchange_amounts: 'somtel_global_exchange_amounts',
+    currencies: 'somtel_global_currencies',
+    send_money_amounts: 'somtel_global_send_money_amounts',
+  },
+  soltelco: {
+    money_changers: 'soltelco_global_money_changers',
+    exchange_amounts: 'soltelco_global_exchange_amounts',
+    currencies: 'soltelco_global_currencies',
+    send_money_amounts: 'soltelco_global_send_money_amounts',
+  },
 };
+
+const PERSONAL_COLLECTION_MAP: Record<TspService, Record<TspTableName, string>> = {
+  telesom: {
+    money_changers: 'money_changers',
+    exchange_amounts: 'exchange_amounts',
+    currencies: 'currencies',
+    send_money_amounts: 'send_money_amounts',
+  },
+  somtel: {
+    money_changers: 'somtel_money_changers',
+    exchange_amounts: 'somtel_exchange_amounts',
+    currencies: 'somtel_currencies',
+    send_money_amounts: 'somtel_send_money_amounts',
+  },
+  soltelco: {
+    money_changers: 'soltelco_money_changers',
+    exchange_amounts: 'soltelco_exchange_amounts',
+    currencies: 'soltelco_currencies',
+    send_money_amounts: 'soltelco_send_money_amounts',
+  },
+};
+
+function getPersonalCollection(table: TspTableName, service: TspService = 'telesom'): string {
+  return PERSONAL_COLLECTION_MAP[service][table];
+}
+
+function getGlobalCollection(table: TspTableName, service: TspService = 'telesom'): string {
+  return GLOBAL_COLLECTION_MAP[service][table];
+}
+
+function getServicePrefix(service: TspService = 'telesom'): string {
+  if (service === 'somtel') return 'somtel_';
+  if (service === 'soltelco') return 'soltelco_';
+  return '';
+}
 
 export interface TableFetchResult<T> {
   rows: T[];
@@ -56,20 +106,24 @@ function resolveUserScope(userId?: string): string {
   return uid.replace(/[^a-zA-Z0-9_-]/g, '_') || 'anon';
 }
 
-function getCacheKey(table: TspTableName, userId?: string): string {
-  return `${CACHE_PREFIX}${resolveUserScope(userId)}_${table}`;
+function getCacheKey(
+  table: TspTableName,
+  userId?: string,
+  service: TspService = 'telesom',
+): string {
+  return `${CACHE_PREFIX}${getServicePrefix(service)}${resolveUserScope(userId)}_${table}`;
 }
 
-function getGlobalCacheKey(table: TspTableName): string {
-  return `${GLOBAL_CACHE_PREFIX}${table}`;
+function getGlobalCacheKey(table: TspTableName, service: TspService = 'telesom'): string {
+  return `${GLOBAL_CACHE_PREFIX}${getServicePrefix(service)}${table}`;
 }
 
-function getQueueKey(userId?: string): string {
-  return `${QUEUE_PREFIX}${resolveUserScope(userId)}`;
+function getQueueKey(userId?: string, service: TspService = 'telesom'): string {
+  return `${QUEUE_PREFIX}${getServicePrefix(service)}${resolveUserScope(userId)}`;
 }
 
-function getCacheMetaKey(userId?: string): string {
-  return `${CACHE_META_PREFIX}${resolveUserScope(userId)}`;
+function getCacheMetaKey(userId?: string, service: TspService = 'telesom'): string {
+  return `${CACHE_META_PREFIX}${getServicePrefix(service)}${resolveUserScope(userId)}`;
 }
 
 function makeDocId(prefix: string): string {
@@ -92,9 +146,13 @@ function toIsoTimestamp(value: unknown): string {
   return new Date().toISOString();
 }
 
-export function readCache<T>(table: TspTableName, userId?: string): T[] {
+export function readCache<T>(
+  table: TspTableName,
+  userId?: string,
+  service: TspService = 'telesom',
+): T[] {
   try {
-    const raw = localStorage.getItem(getCacheKey(table, userId));
+    const raw = localStorage.getItem(getCacheKey(table, userId, service));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as T[]) : [];
@@ -103,20 +161,25 @@ export function readCache<T>(table: TspTableName, userId?: string): T[] {
   }
 }
 
-export function writeCache<T>(table: TspTableName, rows: T[], userId?: string): void {
+export function writeCache<T>(
+  table: TspTableName,
+  rows: T[],
+  userId?: string,
+  service: TspService = 'telesom',
+): void {
   try {
-    localStorage.setItem(getCacheKey(table, userId), JSON.stringify(rows));
-    const meta = readCacheMeta(userId);
+    localStorage.setItem(getCacheKey(table, userId, service), JSON.stringify(rows));
+    const meta = readCacheMeta(userId, service);
     meta[table] = Date.now();
-    localStorage.setItem(getCacheMetaKey(userId), JSON.stringify(meta));
+    localStorage.setItem(getCacheMetaKey(userId, service), JSON.stringify(meta));
   } catch {
     // Ignore storage quota errors
   }
 }
 
-function readGlobalCache<T>(table: TspTableName): T[] {
+function readGlobalCache<T>(table: TspTableName, service: TspService = 'telesom'): T[] {
   try {
-    const raw = localStorage.getItem(getGlobalCacheKey(table));
+    const raw = localStorage.getItem(getGlobalCacheKey(table, service));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as T[]) : [];
@@ -125,31 +188,45 @@ function readGlobalCache<T>(table: TspTableName): T[] {
   }
 }
 
-function writeGlobalCache<T>(table: TspTableName, rows: T[]): void {
+function writeGlobalCache<T>(
+  table: TspTableName,
+  rows: T[],
+  service: TspService = 'telesom',
+): void {
   try {
-    localStorage.setItem(getGlobalCacheKey(table), JSON.stringify(rows));
+    localStorage.setItem(getGlobalCacheKey(table, service), JSON.stringify(rows));
   } catch {
     // Ignore storage quota errors
   }
 }
 
-function readCacheMeta(userId?: string): Record<string, number> {
+function readCacheMeta(
+  userId?: string,
+  service: TspService = 'telesom',
+): Record<string, number> {
   try {
-    const raw = localStorage.getItem(getCacheMetaKey(userId));
+    const raw = localStorage.getItem(getCacheMetaKey(userId, service));
     return raw ? (JSON.parse(raw) as Record<string, number>) : {};
   } catch {
     return {};
   }
 }
 
-export function hasDownloadedTable(table: TspTableName, userId?: string): boolean {
-  const meta = readCacheMeta(userId);
+export function hasDownloadedTable(
+  table: TspTableName,
+  userId?: string,
+  service: TspService = 'telesom',
+): boolean {
+  const meta = readCacheMeta(userId, service);
   return typeof meta[table] === 'number';
 }
 
-export function readPendingQueue(userId?: string): QueuedOperation[] {
+export function readPendingQueue(
+  userId?: string,
+  service: TspService = 'telesom',
+): QueuedOperation[] {
   try {
-    const raw = localStorage.getItem(getQueueKey(userId));
+    const raw = localStorage.getItem(getQueueKey(userId, service));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as QueuedOperation[]) : [];
@@ -158,9 +235,13 @@ export function readPendingQueue(userId?: string): QueuedOperation[] {
   }
 }
 
-function writePendingQueue(ops: QueuedOperation[], userId?: string): void {
+function writePendingQueue(
+  ops: QueuedOperation[],
+  userId?: string,
+  service: TspService = 'telesom',
+): void {
   try {
-    localStorage.setItem(getQueueKey(userId), JSON.stringify(ops));
+    localStorage.setItem(getQueueKey(userId, service), JSON.stringify(ops));
   } catch {
     // Ignore storage errors
   }
@@ -170,8 +251,9 @@ export function applyPending<T extends { id: string }>(
   table: TspTableName,
   baseRows: T[],
   userId?: string,
+  service: TspService = 'telesom',
 ): T[] {
-  const ops = readPendingQueue(userId).filter((op) => op.table === table);
+  const ops = readPendingQueue(userId, service).filter((op) => op.table === table);
   let next = [...baseRows];
   for (const op of ops) {
     if (op.kind === 'insert' && op.row) {
@@ -292,15 +374,17 @@ function sanitizeGlobalPayload(
 export async function fetchTable<T extends { id: string; created_at?: string }>(
   table: TspTableName,
   userId?: string,
+  service: TspService = 'telesom',
 ): Promise<TableFetchResult<T>> {
   const uid = (userId ?? auth.currentUser?.uid ?? '').trim();
   if (!uid) {
     return { rows: [], source: 'cache', hasDownloadedBefore: false };
   }
-  const cachedBefore = hasDownloadedTable(table, uid);
+  const colName = getPersonalCollection(table, service);
+  const cachedBefore = hasDownloadedTable(table, uid, service);
 
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    const cached = applyPending(table, readCache<T>(table, uid), uid);
+    const cached = applyPending(table, readCache<T>(table, uid, service), uid, service);
     return {
       rows: sortByCreatedAt(cached),
       source: 'cache',
@@ -312,24 +396,24 @@ export async function fetchTable<T extends { id: string; created_at?: string }>(
   }
 
   try {
-    const q = query(collection(db, table), where('user_id', '==', uid), limit(250));
+    const q = query(collection(db, colName), where('user_id', '==', uid), limit(250));
     const snap = await getDocs(q);
     const serverRows = sortByCreatedAt(
       snap.docs.map(
         (d) => mapDocToRow(table, d.id, d.data() as Record<string, unknown>, 'personal') as unknown as T,
       ),
     );
-    writeCache(table, serverRows, uid);
+    writeCache(table, serverRows, uid, service);
     return {
-      rows: sortByCreatedAt(applyPending(table, serverRows, uid)),
+      rows: sortByCreatedAt(applyPending(table, serverRows, uid, service)),
       source: 'server',
       hasDownloadedBefore: true,
     };
   } catch (error) {
     if (isPermissionDeniedError(error)) {
-      handleFirestoreError(error, OperationType.LIST, table);
+      handleFirestoreError(error, OperationType.LIST, colName);
     }
-    const cached = applyPending(table, readCache<T>(table, uid), uid);
+    const cached = applyPending(table, readCache<T>(table, uid, service), uid, service);
     return {
       rows: sortByCreatedAt(cached),
       source: 'cache',
@@ -347,8 +431,10 @@ export function subscribeTable<T extends { id: string; created_at?: string }>(
   table: TspTableName,
   userId: string,
   onData: (result: TableFetchResult<T>) => void,
+  service: TspService = 'telesom',
 ): () => void {
-  const q = query(collection(db, table), where('user_id', '==', userId), limit(250));
+  const colName = getPersonalCollection(table, service);
+  const q = query(collection(db, colName), where('user_id', '==', userId), limit(250));
   return onSnapshot(
     q,
     (snap) => {
@@ -357,9 +443,9 @@ export function subscribeTable<T extends { id: string; created_at?: string }>(
           (d) => mapDocToRow(table, d.id, d.data() as Record<string, unknown>, 'personal') as unknown as T,
         ),
       );
-      writeCache(table, serverRows, userId);
+      writeCache(table, serverRows, userId, service);
       onData({
-        rows: sortByCreatedAt(applyPending(table, serverRows, userId)),
+        rows: sortByCreatedAt(applyPending(table, serverRows, userId, service)),
         source: 'server',
         hasDownloadedBefore: true,
       });
@@ -367,7 +453,7 @@ export function subscribeTable<T extends { id: string; created_at?: string }>(
     (error) => {
       if (isPermissionDeniedError(error)) {
         try {
-          handleFirestoreError(error, OperationType.LIST, table);
+          handleFirestoreError(error, OperationType.LIST, colName);
         } catch (err) {
           console.error(err);
         }
@@ -378,10 +464,11 @@ export function subscribeTable<T extends { id: string; created_at?: string }>(
 
 export async function fetchGlobalTable<T extends { id: string; created_at?: string }>(
   table: TspTableName,
+  service: TspService = 'telesom',
 ): Promise<T[]> {
-  const globalCol = GLOBAL_COLLECTION_MAP[table];
+  const globalCol = getGlobalCollection(table, service);
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    return sortByCreatedAt(readGlobalCache<T>(table));
+    return sortByCreatedAt(readGlobalCache<T>(table, service));
   }
   try {
     const q = query(
@@ -395,21 +482,22 @@ export async function fetchGlobalTable<T extends { id: string; created_at?: stri
         (d) => mapDocToRow(table, d.id, d.data() as Record<string, unknown>, 'global') as unknown as T,
       ),
     );
-    writeGlobalCache(table, rows);
+    writeGlobalCache(table, rows, service);
     return rows;
   } catch (error) {
     if (isPermissionDeniedError(error)) {
       handleFirestoreError(error, OperationType.LIST, globalCol);
     }
-    return sortByCreatedAt(readGlobalCache<T>(table));
+    return sortByCreatedAt(readGlobalCache<T>(table, service));
   }
 }
 
 export function subscribeGlobalTable<T extends { id: string; created_at?: string }>(
   table: TspTableName,
   onData: (rows: T[]) => void,
+  service: TspService = 'telesom',
 ): () => void {
-  const globalCol = GLOBAL_COLLECTION_MAP[table];
+  const globalCol = getGlobalCollection(table, service);
   const q = query(
     collection(db, globalCol),
     where('published_by_admin', '==', true),
@@ -423,7 +511,7 @@ export function subscribeGlobalTable<T extends { id: string; created_at?: string
           (d) => mapDocToRow(table, d.id, d.data() as Record<string, unknown>, 'global') as unknown as T,
         ),
       );
-      writeGlobalCache(table, rows);
+      writeGlobalCache(table, rows, service);
       onData(rows);
     },
     (error) => {
@@ -442,14 +530,21 @@ export async function insertGlobalRow(
   table: TspTableName,
   payload: Record<string, unknown>,
   adminUid?: string,
+  service: TspService = 'telesom',
 ): Promise<string> {
   const uid = (adminUid ?? auth.currentUser?.uid ?? '').trim();
   if (!uid) {
     throw new Error('Fadlan ku gal akoonka Admin-ka.');
   }
-  const globalCol = GLOBAL_COLLECTION_MAP[table];
+  const globalCol = getGlobalCollection(table, service);
   const clean = sanitizeGlobalPayload(table, payload, uid);
-  const rowId = makeDocId(`g_${table.slice(0, 3)}`);
+  const idPrefix =
+    service === 'somtel'
+      ? `sg_${table.slice(0, 3)}`
+      : service === 'soltelco'
+        ? `slg_${table.slice(0, 3)}`
+        : `g_${table.slice(0, 3)}`;
+  const rowId = makeDocId(idPrefix);
   try {
     await setDoc(doc(db, globalCol, rowId), {
       ...clean,
@@ -469,12 +564,13 @@ export async function updateGlobalRow(
   rowId: string,
   payload: Record<string, unknown>,
   adminUid?: string,
+  service: TspService = 'telesom',
 ): Promise<void> {
   const uid = (adminUid ?? auth.currentUser?.uid ?? '').trim();
   if (!uid) {
     throw new Error('Fadlan ku gal akoonka Admin-ka.');
   }
-  const globalCol = GLOBAL_COLLECTION_MAP[table];
+  const globalCol = getGlobalCollection(table, service);
   const { user_id: _ignored, ...editableFields } = sanitizePersonalPayload(table, payload, uid);
   try {
     await updateDoc(doc(db, globalCol, rowId), editableFields);
@@ -489,6 +585,7 @@ export async function updateGlobalRow(
 export async function batchInsertGlobalChangers(
   items: Array<{ changer_id: string; name: string }>,
   adminUid?: string,
+  service: TspService = 'telesom',
 ): Promise<{ inserted: number }> {
   const uid = (adminUid ?? auth.currentUser?.uid ?? '').trim();
   if (!uid) {
@@ -507,6 +604,9 @@ export async function batchInsertGlobalChangers(
     throw new Error('Ma jiro sarrifle sax ah oo la kaydin karo.');
   }
 
+  const globalCol = getGlobalCollection('money_changers', service);
+  const idPrefix =
+    service === 'somtel' ? 'sg_xls' : service === 'soltelco' ? 'slg_xls' : 'g_xls';
   const CHUNK_SIZE = 400;
   let inserted = 0;
 
@@ -515,8 +615,8 @@ export async function batchInsertGlobalChangers(
       const chunk = sanitized.slice(i, i + CHUNK_SIZE);
       const batch = writeBatch(db);
       for (const item of chunk) {
-        const rowId = makeDocId('g_xls');
-        batch.set(doc(db, 'global_money_changers', rowId), {
+        const rowId = makeDocId(idPrefix);
+        batch.set(doc(db, globalCol, rowId), {
           changer_id: item.changer_id,
           name: item.name,
           published_by_admin: true,
@@ -530,14 +630,18 @@ export async function batchInsertGlobalChangers(
     return { inserted };
   } catch (error) {
     if (isPermissionDeniedError(error)) {
-      handleFirestoreError(error, OperationType.CREATE, 'global_money_changers');
+      handleFirestoreError(error, OperationType.CREATE, globalCol);
     }
     throw error;
   }
 }
 
-export async function deleteGlobalRow(table: TspTableName, rowId: string): Promise<void> {
-  const globalCol = GLOBAL_COLLECTION_MAP[table];
+export async function deleteGlobalRow(
+  table: TspTableName,
+  rowId: string,
+  service: TspService = 'telesom',
+): Promise<void> {
+  const globalCol = getGlobalCollection(table, service);
   try {
     await deleteDoc(doc(db, globalCol, rowId));
   } catch (error) {
@@ -569,10 +673,14 @@ export function mergeCatalogRows<T extends { id: string }>(
   return combined;
 }
 
-function enqueueOp(op: QueuedOperation, userId: string): void {
-  const queue = readPendingQueue(userId);
-  queue.push(op);
-  writePendingQueue(queue, userId);
+function enqueueOp(
+  op: QueuedOperation,
+  userId: string,
+  service: TspService = 'telesom',
+): void {
+  const queue = readPendingQueue(userId, service);
+  queue.push({ ...op, service });
+  writePendingQueue(queue, userId, service);
 }
 
 export interface MutationOutcome {
@@ -585,27 +693,34 @@ async function executeInsertOnServer(
   rowId: string,
   payload: Record<string, unknown>,
   uid: string,
+  service: TspService = 'telesom',
 ): Promise<void> {
+  const colName = getPersonalCollection(table, service);
   const clean = sanitizePersonalPayload(table, payload, uid);
   try {
-    await setDoc(doc(db, table, rowId), {
+    await setDoc(doc(db, colName, rowId), {
       ...clean,
       created_at: serverTimestamp(),
     });
   } catch (error) {
     if (isPermissionDeniedError(error)) {
-      handleFirestoreError(error, OperationType.CREATE, `${table}/${rowId}`);
+      handleFirestoreError(error, OperationType.CREATE, `${colName}/${rowId}`);
     }
     throw error;
   }
 }
 
-async function executeDeleteOnServer(table: TspTableName, rowId: string): Promise<void> {
+async function executeDeleteOnServer(
+  table: TspTableName,
+  rowId: string,
+  service: TspService = 'telesom',
+): Promise<void> {
+  const colName = getPersonalCollection(table, service);
   try {
-    await deleteDoc(doc(db, table, rowId));
+    await deleteDoc(doc(db, colName, rowId));
   } catch (error) {
     if (isPermissionDeniedError(error)) {
-      handleFirestoreError(error, OperationType.DELETE, `${table}/${rowId}`);
+      handleFirestoreError(error, OperationType.DELETE, `${colName}/${rowId}`);
     }
     throw error;
   }
@@ -615,6 +730,7 @@ export async function insertRow(
   table: TspTableName,
   payload: Record<string, unknown>,
   userId?: string,
+  service: TspService = 'telesom',
 ): Promise<MutationOutcome> {
   const uid = (userId ?? auth.currentUser?.uid ?? '').trim();
   if (!uid) {
@@ -623,10 +739,14 @@ export async function insertRow(
 
   const clean = sanitizePersonalPayload(table, payload, uid);
   const prefixMap: Record<TspTableName, string> = {
-    money_changers: 'mc',
-    exchange_amounts: 'ea',
-    currencies: 'cur',
-    send_money_amounts: 'sma',
+    money_changers:
+      service === 'somtel' ? 'smc' : service === 'soltelco' ? 'slmc' : 'mc',
+    exchange_amounts:
+      service === 'somtel' ? 'sea' : service === 'soltelco' ? 'slea' : 'ea',
+    currencies:
+      service === 'somtel' ? 'scur' : service === 'soltelco' ? 'slcur' : 'cur',
+    send_money_amounts:
+      service === 'somtel' ? 'ssma' : service === 'soltelco' ? 'slsma' : 'sma',
   };
   const rowId = makeDocId(prefixMap[table]);
   const optimisticRow = {
@@ -641,20 +761,22 @@ export async function insertRow(
       {
         opId: makeDocId('op'),
         table,
+        service,
         kind: 'insert',
         rowId,
         row: optimisticRow,
         createdAt: new Date().toISOString(),
       },
       uid,
+      service,
     );
     return { status: 'queued', rowId };
   }
 
   try {
-    await executeInsertOnServer(table, rowId, clean, uid);
-    const current = readCache<Record<string, unknown> & { id: string }>(table, uid);
-    writeCache(table, [...current, optimisticRow], uid);
+    await executeInsertOnServer(table, rowId, clean, uid, service);
+    const current = readCache<Record<string, unknown> & { id: string }>(table, uid, service);
+    writeCache(table, [...current, optimisticRow], uid, service);
     return { status: 'saved', rowId };
   } catch (error) {
     if (isNetworkOrOfflineError(error)) {
@@ -662,12 +784,14 @@ export async function insertRow(
         {
           opId: makeDocId('op'),
           table,
+          service,
           kind: 'insert',
           rowId,
           row: optimisticRow,
           createdAt: new Date().toISOString(),
         },
         uid,
+        service,
       );
       return { status: 'queued', rowId };
     }
@@ -679,6 +803,7 @@ export async function deleteRow(
   table: TspTableName,
   rowId: string,
   userId?: string,
+  service: TspService = 'telesom',
 ): Promise<MutationOutcome> {
   const uid = (userId ?? auth.currentUser?.uid ?? '').trim();
   if (!uid) {
@@ -690,22 +815,25 @@ export async function deleteRow(
       {
         opId: makeDocId('op'),
         table,
+        service,
         kind: 'delete',
         rowId,
         createdAt: new Date().toISOString(),
       },
       uid,
+      service,
     );
     return { status: 'queued', rowId };
   }
 
   try {
-    await executeDeleteOnServer(table, rowId);
-    const current = readCache<{ id: string }>(table, uid);
+    await executeDeleteOnServer(table, rowId, service);
+    const current = readCache<{ id: string }>(table, uid, service);
     writeCache(
       table,
       current.filter((item) => item.id !== rowId),
       uid,
+      service,
     );
     return { status: 'saved', rowId };
   } catch (error) {
@@ -714,11 +842,13 @@ export async function deleteRow(
         {
           opId: makeDocId('op'),
           table,
+          service,
           kind: 'delete',
           rowId,
           createdAt: new Date().toISOString(),
         },
         uid,
+        service,
       );
       return { status: 'queued', rowId };
     }
@@ -732,21 +862,28 @@ export interface FlushResult {
   lastError?: string;
 }
 
-let flushing = false;
+const flushingByService: Record<TspService, boolean> = {
+  telesom: false,
+  somtel: false,
+  soltelco: false,
+};
 
-export async function flushQueue(userId?: string): Promise<FlushResult> {
+export async function flushQueue(
+  userId?: string,
+  service: TspService = 'telesom',
+): Promise<FlushResult> {
   const uid = (userId ?? auth.currentUser?.uid ?? '').trim();
   if (!uid) return { syncedCount: 0, remainingCount: 0 };
 
-  const queue = readPendingQueue(uid);
+  const queue = readPendingQueue(uid, service);
   if (queue.length === 0) {
     return { syncedCount: 0, remainingCount: 0 };
   }
-  if (flushing || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+  if (flushingByService[service] || (typeof navigator !== 'undefined' && !navigator.onLine)) {
     return { syncedCount: 0, remainingCount: queue.length };
   }
 
-  flushing = true;
+  flushingByService[service] = true;
   const remaining: QueuedOperation[] = [];
   let syncedCount = 0;
   let lastError: string | undefined;
@@ -754,6 +891,7 @@ export async function flushQueue(userId?: string): Promise<FlushResult> {
   try {
     for (let i = 0; i < queue.length; i += 1) {
       const op = queue[i];
+      const opService = op.service ?? service;
       try {
         if (op.kind === 'insert' && op.row) {
           const {
@@ -762,9 +900,9 @@ export async function flushQueue(userId?: string): Promise<FlushResult> {
             source: _ignoredSource,
             ...cleanPayload
           } = op.row;
-          await executeInsertOnServer(op.table, op.rowId, cleanPayload, uid);
+          await executeInsertOnServer(op.table, op.rowId, cleanPayload, uid, opService);
         } else if (op.kind === 'delete') {
-          await executeDeleteOnServer(op.table, op.rowId);
+          await executeDeleteOnServer(op.table, op.rowId, opService);
         }
         syncedCount += 1;
       } catch (err) {
@@ -779,14 +917,14 @@ export async function flushQueue(userId?: string): Promise<FlushResult> {
         break;
       }
     }
-    writePendingQueue(remaining, uid);
+    writePendingQueue(remaining, uid, service);
     return {
       syncedCount,
       remainingCount: remaining.length,
       lastError,
     };
   } finally {
-    flushing = false;
+    flushingByService[service] = false;
   }
 }
 

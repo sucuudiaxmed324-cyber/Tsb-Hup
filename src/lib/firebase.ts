@@ -19,6 +19,7 @@ import {
   doc,
   getDoc,
   getDocFromServer,
+  getDocs,
   getFirestore,
   limit,
   onSnapshot,
@@ -33,6 +34,11 @@ import {
 import firebaseConfig from '../../firebase-applet-config.json';
 import { normalizeSemver } from './app-version';
 import { getClientDeviceTelemetry } from './device-info';
+import {
+  base64ToBlobUrl,
+  SUPPORT_VIDEO_CHUNK_CHAR_LEN,
+  type PreparedSupportVideo,
+} from './support-media';
 import type {
   AdminBroadcast,
   AdminUserRow,
@@ -1374,16 +1380,30 @@ export function subscribeSupportMessages(
     (snap) => {
       const rows: SupportMessage[] = snap.docs.map((d) => {
         const data = d.data() as Record<string, unknown>;
+        const rawKind = data.kind;
+        const kind: SupportMessage['kind'] =
+          rawKind === 'audio' || rawKind === 'image' || rawKind === 'video' ? rawKind : 'text';
         return {
           id: d.id,
           sender_uid: String(data.sender_uid ?? ''),
           sender_name: String(data.sender_name ?? 'User'),
           sender_role: data.sender_role === 'admin' ? 'admin' : 'user',
-          kind: data.kind === 'audio' ? 'audio' : 'text',
+          kind,
           text: typeof data.text === 'string' ? data.text : undefined,
           audio_data: typeof data.audio_data === 'string' ? data.audio_data : undefined,
           audio_duration_sec:
             typeof data.audio_duration_sec === 'number' ? data.audio_duration_sec : undefined,
+          image_data: typeof data.image_data === 'string' ? data.image_data : undefined,
+          video_data: typeof data.video_data === 'string' ? data.video_data : undefined,
+          video_mime: typeof data.video_mime === 'string' ? data.video_mime : undefined,
+          video_size_bytes:
+            typeof data.video_size_bytes === 'number' ? data.video_size_bytes : undefined,
+          video_duration_sec:
+            typeof data.video_duration_sec === 'number' ? data.video_duration_sec : undefined,
+          video_chunk_count:
+            typeof data.video_chunk_count === 'number' ? data.video_chunk_count : undefined,
+          video_thumbnail:
+            typeof data.video_thumbnail === 'string' ? data.video_thumbnail : undefined,
           created_at: toIsoTimestamp(data.created_at) || new Date().toISOString(),
         };
       });
@@ -1523,6 +1543,264 @@ export async function sendSupportAudioMessage(params: {
   audioDurationSec?: number;
 }): Promise<string> {
   return sendSupportMessageInternal({ ...params, kind: 'audio' });
+}
+
+export async function sendSupportImageMessage(params: {
+  threadUid: string;
+  threadUserName: string;
+  threadUserEmail: string;
+  senderUid: string;
+  senderName: string;
+  senderRole: SupportSenderRole;
+  imageDataUrl: string;
+  caption?: string;
+}): Promise<string> {
+  const cleanThreadUid = params.threadUid.trim();
+  const cleanThreadUserName = params.threadUserName.trim().slice(0, 100) || 'TSP User';
+  const cleanThreadUserEmail = params.threadUserEmail.trim().slice(0, 160) || 'user@tsp.local';
+  const cleanSenderName = params.senderName.trim().slice(0, 100) || 'TSP User';
+  const cleanImage = params.imageDataUrl.trim();
+  if (
+    cleanImage.length < 50 ||
+    cleanImage.length > 460_000 ||
+    !/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(cleanImage.slice(0, 30))
+  ) {
+    throw new Error('Sawirka qaabkiisu ma saxna ama aad buu u weyn yahay.');
+  }
+  const cleanCaption = (params.caption || '').trim().slice(0, 500);
+  const lastPreview = cleanCaption ? `Sawir: ${cleanCaption}`.slice(0, 280) : 'Sawir la soo diray';
+  const msgId = makeDocId('sup_img');
+  const threadRef = doc(db, 'support_threads', cleanThreadUid);
+  const msgRef = doc(db, 'support_threads', cleanThreadUid, 'messages', msgId);
+
+  try {
+    const existingSnap = await getDoc(threadRef);
+    const batch = writeBatch(db);
+    if (!existingSnap.exists()) {
+      batch.set(threadRef, {
+        user_uid: cleanThreadUid,
+        user_name: cleanThreadUserName,
+        user_email: cleanThreadUserEmail.length >= 3 ? cleanThreadUserEmail : 'user@tsp.local',
+        last_message: lastPreview,
+        last_sender_role: params.senderRole,
+        unread_by_admin: params.senderRole === 'user',
+        unread_by_user: params.senderRole === 'admin',
+        created_at: serverTimestamp(),
+        updated_at: serverTimestamp(),
+      });
+    } else {
+      batch.update(threadRef, {
+        user_name: cleanThreadUserName,
+        user_email: cleanThreadUserEmail.length >= 3 ? cleanThreadUserEmail : 'user@tsp.local',
+        last_message: lastPreview,
+        last_sender_role: params.senderRole,
+        unread_by_admin: params.senderRole === 'user',
+        unread_by_user: params.senderRole === 'admin',
+        updated_at: serverTimestamp(),
+      });
+    }
+    batch.set(msgRef, {
+      sender_uid: params.senderUid,
+      sender_name: cleanSenderName,
+      sender_role: params.senderRole,
+      kind: 'image',
+      image_data: cleanImage,
+      ...(cleanCaption ? { text: cleanCaption } : {}),
+      created_at: serverTimestamp(),
+    });
+    await batch.commit();
+    return msgId;
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      handleFirestoreError(error, OperationType.WRITE, `support_threads/${cleanThreadUid}`);
+    }
+    throw error;
+  }
+}
+
+export async function sendSupportVideoMessage(params: {
+  threadUid: string;
+  threadUserName: string;
+  threadUserEmail: string;
+  senderUid: string;
+  senderName: string;
+  senderRole: SupportSenderRole;
+  video: PreparedSupportVideo;
+  caption?: string;
+  onProgress?: (percent: number) => void;
+}): Promise<string> {
+  const cleanThreadUid = params.threadUid.trim();
+  const cleanThreadUserName = params.threadUserName.trim().slice(0, 100) || 'TSP User';
+  const cleanThreadUserEmail = params.threadUserEmail.trim().slice(0, 160) || 'user@tsp.local';
+  const cleanSenderName = params.senderName.trim().slice(0, 100) || 'TSP User';
+  const cleanCaption = (params.caption || '').trim().slice(0, 500);
+  const { video } = params;
+  const lastPreview = cleanCaption
+    ? `Muuqaal: ${cleanCaption}`.slice(0, 280)
+    : video.durationSec
+      ? `Muuqaal (${video.durationSec} ilbiriqsi)`
+      : 'Muuqaal (Video)';
+  const msgId = makeDocId('sup_vid');
+  const threadRef = doc(db, 'support_threads', cleanThreadUid);
+  const msgRef = doc(db, 'support_threads', cleanThreadUid, 'messages', msgId);
+
+  const safeThumb =
+    video.thumbnailDataUrl &&
+    video.thumbnailDataUrl.length >= 50 &&
+    video.thumbnailDataUrl.length <= 130_000 &&
+    /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(video.thumbnailDataUrl.slice(0, 30))
+      ? video.thumbnailDataUrl
+      : undefined;
+
+  try {
+    const existingSnap = await getDoc(threadRef);
+    const threadBase = {
+      user_name: cleanThreadUserName,
+      user_email: cleanThreadUserEmail.length >= 3 ? cleanThreadUserEmail : 'user@tsp.local',
+      last_message: lastPreview,
+      last_sender_role: params.senderRole,
+      unread_by_admin: params.senderRole === 'user',
+      unread_by_user: params.senderRole === 'admin',
+      updated_at: serverTimestamp(),
+    };
+
+    if (video.isInline) {
+      params.onProgress?.(40);
+      const batch = writeBatch(db);
+      if (!existingSnap.exists()) {
+        batch.set(threadRef, {
+          user_uid: cleanThreadUid,
+          ...threadBase,
+          created_at: serverTimestamp(),
+        });
+      } else {
+        batch.update(threadRef, threadBase);
+      }
+      batch.set(msgRef, {
+        sender_uid: params.senderUid,
+        sender_name: cleanSenderName,
+        sender_role: params.senderRole,
+        kind: 'video',
+        video_data: video.dataUrl,
+        video_mime: video.mimeType,
+        video_size_bytes: video.sizeBytes,
+        ...(video.durationSec ? { video_duration_sec: video.durationSec } : {}),
+        ...(safeThumb ? { video_thumbnail: safeThumb } : {}),
+        ...(cleanCaption ? { text: cleanCaption } : {}),
+        created_at: serverTimestamp(),
+      });
+      await batch.commit();
+      params.onProgress?.(100);
+      return msgId;
+    }
+
+    // Ensure thread exists before uploading chunks (Firestore rule verifies parent thread)
+    if (!existingSnap.exists()) {
+      await setDoc(threadRef, {
+        user_uid: cleanThreadUid,
+        ...threadBase,
+        created_at: serverTimestamp(),
+      });
+    }
+
+    const chunks: string[] = [];
+    for (let offset = 0; offset < video.base64Payload.length; offset += SUPPORT_VIDEO_CHUNK_CHAR_LEN) {
+      chunks.push(video.base64Payload.slice(offset, offset + SUPPORT_VIDEO_CHUNK_CHAR_LEN));
+    }
+    if (chunks.length === 0 || chunks.length > 30) {
+      throw new Error('Muuqaalku aad buu u weyn yahay. Fadlan soo dir muuqaal ka yar 8 MB.');
+    }
+
+    params.onProgress?.(8);
+    const BATCH_CHUNK_COUNT = 2;
+    for (let i = 0; i < chunks.length; i += BATCH_CHUNK_COUNT) {
+      const batch = writeBatch(db);
+      const end = Math.min(i + BATCH_CHUNK_COUNT, chunks.length);
+      for (let idx = i; idx < end; idx += 1) {
+        const chunkDocRef = doc(
+          db,
+          'support_threads',
+          cleanThreadUid,
+          'messages',
+          msgId,
+          'chunks',
+          `c_${idx}`,
+        );
+        batch.set(chunkDocRef, {
+          index: idx,
+          data: chunks[idx],
+          sender_uid: params.senderUid,
+          created_at: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+      const pct = Math.min(92, Math.round(8 + (end / chunks.length) * 84));
+      params.onProgress?.(pct);
+    }
+
+    const finalBatch = writeBatch(db);
+    finalBatch.set(msgRef, {
+      sender_uid: params.senderUid,
+      sender_name: cleanSenderName,
+      sender_role: params.senderRole,
+      kind: 'video',
+      video_chunk_count: chunks.length,
+      video_mime: video.mimeType,
+      video_size_bytes: video.sizeBytes,
+      ...(video.durationSec ? { video_duration_sec: video.durationSec } : {}),
+      ...(safeThumb ? { video_thumbnail: safeThumb } : {}),
+      ...(cleanCaption ? { text: cleanCaption } : {}),
+      created_at: serverTimestamp(),
+    });
+    finalBatch.update(threadRef, threadBase);
+    await finalBatch.commit();
+    params.onProgress?.(100);
+    return msgId;
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      handleFirestoreError(error, OperationType.WRITE, `support_threads/${cleanThreadUid}`);
+    }
+    throw error;
+  }
+}
+
+export async function fetchSupportVideoBlobUrl(
+  threadUid: string,
+  message: SupportMessage,
+): Promise<string> {
+  const mime = message.video_mime || 'video/mp4';
+  if (message.video_data) {
+    const idx = message.video_data.indexOf(';base64,');
+    if (idx !== -1) {
+      return base64ToBlobUrl(message.video_data.slice(idx + 8), mime);
+    }
+    return message.video_data;
+  }
+
+  const snap = await getDocs(
+    query(
+      collection(db, 'support_threads', threadUid, 'messages', message.id, 'chunks'),
+      limit(32),
+    ),
+  );
+  if (snap.empty) {
+    throw new Error('Muuqaalka lama heli karin ama waa la tirtiray.');
+  }
+  const ordered = snap.docs
+    .map((d) => {
+      const data = d.data() as Record<string, unknown>;
+      return {
+        index: typeof data.index === 'number' ? data.index : 0,
+        data: typeof data.data === 'string' ? data.data : '',
+      };
+    })
+    .sort((a, b) => a.index - b.index);
+
+  const joined = ordered.map((c) => c.data).join('');
+  if (!joined) {
+    throw new Error('Xogta muuqaalku way maqan tahay.');
+  }
+  return base64ToBlobUrl(joined, mime);
 }
 
 export async function markSupportThreadRead(

@@ -356,6 +356,22 @@ service cloud.firestore {
         data.created_at is timestamp;
     }
 
+    function isValidSupportVideoChunk(data) {
+      return data.keys().hasAll(['index', 'data', 'sender_uid', 'created_at']) &&
+        data.keys().hasOnly(['index', 'data', 'sender_uid', 'created_at']) &&
+        data.index is int &&
+        data.index >= 0 &&
+        data.index <= 30 &&
+        data.data is string &&
+        data.data.size() >= 1 &&
+        data.data.size() <= 550000 &&
+        data.sender_uid is string &&
+        data.sender_uid.size() >= 1 &&
+        data.sender_uid.size() <= 128 &&
+        data.sender_uid == request.auth.uid &&
+        data.created_at is timestamp;
+    }
+
     function isValidSupportMessage(data) {
       return data.keys().hasAll(['sender_uid', 'sender_name', 'sender_role', 'kind', 'created_at']) &&
         data.keys().hasOnly([
@@ -366,6 +382,13 @@ service cloud.firestore {
           'text',
           'audio_data',
           'audio_duration_sec',
+          'image_data',
+          'video_data',
+          'video_mime',
+          'video_size_bytes',
+          'video_duration_sec',
+          'video_chunk_count',
+          'video_thumbnail',
           'created_at'
         ]) &&
         data.sender_uid is string &&
@@ -378,7 +401,7 @@ service cloud.firestore {
         data.sender_role is string &&
         ((data.sender_role == 'user' && !isAdmin()) || (data.sender_role == 'admin' && isAdmin())) &&
         data.kind is string &&
-        data.kind in ['text', 'audio'] &&
+        data.kind in ['text', 'audio', 'image', 'video'] &&
         (
           (
             data.kind == 'text' &&
@@ -387,7 +410,10 @@ service cloud.firestore {
             data.text.size() >= 1 &&
             data.text.size() <= 2000 &&
             !('audio_data' in data) &&
-            !('audio_duration_sec' in data)
+            !('audio_duration_sec' in data) &&
+            !('image_data' in data) &&
+            !('video_data' in data) &&
+            !('video_chunk_count' in data)
           ) ||
           (
             data.kind == 'audio' &&
@@ -397,7 +423,54 @@ service cloud.firestore {
             data.audio_data.size() <= 650000 &&
             data.audio_data.matches('^data:audio/[a-zA-Z0-9.+\\-]+(?:;[a-zA-Z0-9=+\\-.]+)*;base64,[A-Za-z0-9+/=]+$') &&
             (!('audio_duration_sec' in data) || (data.audio_duration_sec is number && data.audio_duration_sec >= 1 && data.audio_duration_sec <= 180)) &&
-            !('text' in data)
+            !('text' in data) &&
+            !('image_data' in data) &&
+            !('video_data' in data) &&
+            !('video_chunk_count' in data)
+          ) ||
+          (
+            data.kind == 'image' &&
+            'image_data' in data &&
+            data.image_data is string &&
+            data.image_data.size() >= 50 &&
+            data.image_data.size() <= 460000 &&
+            data.image_data[0:30].matches('^data:image/(jpeg|jpg|png|webp);base64,.*') &&
+            (!('text' in data) || (data.text is string && data.text.size() >= 1 && data.text.size() <= 500)) &&
+            !('audio_data' in data) &&
+            !('video_data' in data) &&
+            !('video_chunk_count' in data)
+          ) ||
+          (
+            data.kind == 'video' &&
+            'video_mime' in data &&
+            data.video_mime is string &&
+            data.video_mime in ['video/mp4', 'video/webm', 'video/quicktime', 'video/3gpp', 'video/x-matroska'] &&
+            'video_size_bytes' in data &&
+            data.video_size_bytes is number &&
+            data.video_size_bytes >= 1 &&
+            data.video_size_bytes <= 10485760 &&
+            (!('video_duration_sec' in data) || (data.video_duration_sec is number && data.video_duration_sec >= 1 && data.video_duration_sec <= 600)) &&
+            (!('video_thumbnail' in data) || (data.video_thumbnail is string && data.video_thumbnail.size() >= 50 && data.video_thumbnail.size() <= 130000 && data.video_thumbnail[0:30].matches('^data:image/(jpeg|jpg|png|webp);base64,.*'))) &&
+            (!('text' in data) || (data.text is string && data.text.size() >= 1 && data.text.size() <= 500)) &&
+            !('audio_data' in data) &&
+            !('image_data' in data) &&
+            (
+              (
+                'video_data' in data &&
+                data.video_data is string &&
+                data.video_data.size() >= 40 &&
+                data.video_data.size() <= 780000 &&
+                data.video_data[0:36].matches('^data:video/[a-zA-Z0-9.+\\-]+;base64,.*') &&
+                !('video_chunk_count' in data)
+              ) ||
+              (
+                'video_chunk_count' in data &&
+                data.video_chunk_count is int &&
+                data.video_chunk_count >= 1 &&
+                data.video_chunk_count <= 30 &&
+                !('video_data' in data)
+              )
+            )
           )
         ) &&
         data.created_at is timestamp;
@@ -778,6 +851,29 @@ service cloud.firestore {
           existsAfter(/databases/$(database)/documents/support_threads/$(threadId));
         allow update: if false;
         allow delete: if isAdmin() && isValidId(threadId) && isValidId(messageId);
+
+        match /chunks/{chunkId} {
+          allow list: if isSignedIn() &&
+            isValidId(threadId) &&
+            isValidId(messageId) &&
+            (request.auth.uid == threadId || isAdmin());
+          allow get: if isSignedIn() &&
+            isValidId(threadId) &&
+            isValidId(messageId) &&
+            isValidId(chunkId) &&
+            (request.auth.uid == threadId || isAdmin());
+          allow create: if isSignedIn() &&
+            isValidId(threadId) &&
+            isValidId(messageId) &&
+            isValidId(chunkId) &&
+            !isBlockedUser() &&
+            (request.auth.uid == threadId || isAdmin()) &&
+            isValidSupportVideoChunk(incoming()) &&
+            incoming().created_at == request.time &&
+            exists(/databases/$(database)/documents/support_threads/$(threadId));
+          allow update: if false;
+          allow delete: if isAdmin() && isValidId(threadId) && isValidId(messageId) && isValidId(chunkId);
+        }
       }
     }
 
@@ -807,6 +903,138 @@ service cloud.firestore {
     }
 
     match /send_money_amounts/{sendAmountId} {
+      allow list: if isSignedIn() && existing().user_id == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(sendAmountId) && existing().user_id == request.auth.uid;
+      allow create: if isSignedIn() && !isBlockedUser() && isValidId(sendAmountId) && isValidSendMoneyAmount(incoming()) && incoming().created_at == request.time;
+      allow update: if isSignedIn() && !isBlockedUser() && isValidId(sendAmountId) && isValidSendMoneyAmount(incoming()) && existing().user_id == request.auth.uid && incoming().user_id == existing().user_id && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['currency', 'amount']);
+      allow delete: if isSignedIn() && !isBlockedUser() && isValidId(sendAmountId) && existing().user_id == request.auth.uid;
+    }
+
+    // SOMTEL Global Admin-published catalog collections (completely separate from Telesom)
+    match /somtel_global_money_changers/{changerDocId} {
+      allow list: if isSignedIn() && (existing().published_by_admin == true || isAdmin());
+      allow get: if isSignedIn() && isValidId(changerDocId) && (existing().published_by_admin == true || isAdmin());
+      allow create: if isAdmin() && isValidId(changerDocId) && isValidGlobalMoneyChanger(incoming()) && incoming().created_at == request.time;
+      allow update: if isAdmin() && isValidId(changerDocId) && isValidGlobalMoneyChanger(incoming()) && incoming().created_by == existing().created_by && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['changer_id', 'name']);
+      allow delete: if isAdmin() && isValidId(changerDocId);
+    }
+
+    match /somtel_global_exchange_amounts/{amountId} {
+      allow list: if isSignedIn() && (existing().published_by_admin == true || isAdmin());
+      allow get: if isSignedIn() && isValidId(amountId) && (existing().published_by_admin == true || isAdmin());
+      allow create: if isAdmin() && isValidId(amountId) && isValidGlobalExchangeAmount(incoming()) && incoming().created_at == request.time;
+      allow update: if isAdmin() && isValidId(amountId) && isValidGlobalExchangeAmount(incoming()) && incoming().created_by == existing().created_by && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['amount']);
+      allow delete: if isAdmin() && isValidId(amountId);
+    }
+
+    match /somtel_global_currencies/{currencyId} {
+      allow list: if isSignedIn() && (existing().published_by_admin == true || isAdmin());
+      allow get: if isSignedIn() && isValidId(currencyId) && (existing().published_by_admin == true || isAdmin());
+      allow create: if isAdmin() && isValidId(currencyId) && isValidGlobalCurrency(incoming()) && incoming().created_at == request.time;
+      allow update: if isAdmin() && isValidId(currencyId) && isValidGlobalCurrency(incoming()) && incoming().created_by == existing().created_by && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name']);
+      allow delete: if isAdmin() && isValidId(currencyId);
+    }
+
+    match /somtel_global_send_money_amounts/{sendAmountId} {
+      allow list: if isSignedIn() && (existing().published_by_admin == true || isAdmin());
+      allow get: if isSignedIn() && isValidId(sendAmountId) && (existing().published_by_admin == true || isAdmin());
+      allow create: if isAdmin() && isValidId(sendAmountId) && isValidGlobalSendMoneyAmount(incoming()) && incoming().created_at == request.time;
+      allow update: if isAdmin() && isValidId(sendAmountId) && isValidGlobalSendMoneyAmount(incoming()) && incoming().created_by == existing().created_by && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['currency', 'amount']);
+      allow delete: if isAdmin() && isValidId(sendAmountId);
+    }
+
+    // SOMTEL Per-user isolated collections (completely separate from Telesom)
+    match /somtel_money_changers/{changerDocId} {
+      allow list: if isSignedIn() && existing().user_id == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(changerDocId) && existing().user_id == request.auth.uid;
+      allow create: if isSignedIn() && !isBlockedUser() && isValidId(changerDocId) && isValidMoneyChanger(incoming()) && incoming().created_at == request.time;
+      allow update: if isSignedIn() && !isBlockedUser() && isValidId(changerDocId) && isValidMoneyChanger(incoming()) && existing().user_id == request.auth.uid && incoming().user_id == existing().user_id && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['changer_id', 'name']);
+      allow delete: if isSignedIn() && !isBlockedUser() && isValidId(changerDocId) && existing().user_id == request.auth.uid;
+    }
+
+    match /somtel_exchange_amounts/{amountId} {
+      allow list: if isSignedIn() && existing().user_id == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(amountId) && existing().user_id == request.auth.uid;
+      allow create: if isSignedIn() && !isBlockedUser() && isValidId(amountId) && isValidExchangeAmount(incoming()) && incoming().created_at == request.time;
+      allow update: if isSignedIn() && !isBlockedUser() && isValidId(amountId) && isValidExchangeAmount(incoming()) && existing().user_id == request.auth.uid && incoming().user_id == existing().user_id && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['amount']);
+      allow delete: if isSignedIn() && !isBlockedUser() && isValidId(amountId) && existing().user_id == request.auth.uid;
+    }
+
+    match /somtel_currencies/{currencyId} {
+      allow list: if isSignedIn() && existing().user_id == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(currencyId) && existing().user_id == request.auth.uid;
+      allow create: if isSignedIn() && !isBlockedUser() && isValidId(currencyId) && isValidCurrency(incoming()) && incoming().created_at == request.time;
+      allow update: if isSignedIn() && !isBlockedUser() && isValidId(currencyId) && isValidCurrency(incoming()) && existing().user_id == request.auth.uid && incoming().user_id == existing().user_id && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name']);
+      allow delete: if isSignedIn() && !isBlockedUser() && isValidId(currencyId) && existing().user_id == request.auth.uid;
+    }
+
+    match /somtel_send_money_amounts/{sendAmountId} {
+      allow list: if isSignedIn() && existing().user_id == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(sendAmountId) && existing().user_id == request.auth.uid;
+      allow create: if isSignedIn() && !isBlockedUser() && isValidId(sendAmountId) && isValidSendMoneyAmount(incoming()) && incoming().created_at == request.time;
+      allow update: if isSignedIn() && !isBlockedUser() && isValidId(sendAmountId) && isValidSendMoneyAmount(incoming()) && existing().user_id == request.auth.uid && incoming().user_id == existing().user_id && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['currency', 'amount']);
+      allow delete: if isSignedIn() && !isBlockedUser() && isValidId(sendAmountId) && existing().user_id == request.auth.uid;
+    }
+
+    // SOLTELCO Global Admin-published catalog collections (completely separate from Telesom & Somtel)
+    match /soltelco_global_money_changers/{changerDocId} {
+      allow list: if isSignedIn() && (existing().published_by_admin == true || isAdmin());
+      allow get: if isSignedIn() && isValidId(changerDocId) && (existing().published_by_admin == true || isAdmin());
+      allow create: if isAdmin() && isValidId(changerDocId) && isValidGlobalMoneyChanger(incoming()) && incoming().created_at == request.time;
+      allow update: if isAdmin() && isValidId(changerDocId) && isValidGlobalMoneyChanger(incoming()) && incoming().created_by == existing().created_by && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['changer_id', 'name']);
+      allow delete: if isAdmin() && isValidId(changerDocId);
+    }
+
+    match /soltelco_global_exchange_amounts/{amountId} {
+      allow list: if isSignedIn() && (existing().published_by_admin == true || isAdmin());
+      allow get: if isSignedIn() && isValidId(amountId) && (existing().published_by_admin == true || isAdmin());
+      allow create: if isAdmin() && isValidId(amountId) && isValidGlobalExchangeAmount(incoming()) && incoming().created_at == request.time;
+      allow update: if isAdmin() && isValidId(amountId) && isValidGlobalExchangeAmount(incoming()) && incoming().created_by == existing().created_by && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['amount']);
+      allow delete: if isAdmin() && isValidId(amountId);
+    }
+
+    match /soltelco_global_currencies/{currencyId} {
+      allow list: if isSignedIn() && (existing().published_by_admin == true || isAdmin());
+      allow get: if isSignedIn() && isValidId(currencyId) && (existing().published_by_admin == true || isAdmin());
+      allow create: if isAdmin() && isValidId(currencyId) && isValidGlobalCurrency(incoming()) && incoming().created_at == request.time;
+      allow update: if isAdmin() && isValidId(currencyId) && isValidGlobalCurrency(incoming()) && incoming().created_by == existing().created_by && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name']);
+      allow delete: if isAdmin() && isValidId(currencyId);
+    }
+
+    match /soltelco_global_send_money_amounts/{sendAmountId} {
+      allow list: if isSignedIn() && (existing().published_by_admin == true || isAdmin());
+      allow get: if isSignedIn() && isValidId(sendAmountId) && (existing().published_by_admin == true || isAdmin());
+      allow create: if isAdmin() && isValidId(sendAmountId) && isValidGlobalSendMoneyAmount(incoming()) && incoming().created_at == request.time;
+      allow update: if isAdmin() && isValidId(sendAmountId) && isValidGlobalSendMoneyAmount(incoming()) && incoming().created_by == existing().created_by && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['currency', 'amount']);
+      allow delete: if isAdmin() && isValidId(sendAmountId);
+    }
+
+    // SOLTELCO Per-user isolated collections (completely separate from Telesom & Somtel)
+    match /soltelco_money_changers/{changerDocId} {
+      allow list: if isSignedIn() && existing().user_id == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(changerDocId) && existing().user_id == request.auth.uid;
+      allow create: if isSignedIn() && !isBlockedUser() && isValidId(changerDocId) && isValidMoneyChanger(incoming()) && incoming().created_at == request.time;
+      allow update: if isSignedIn() && !isBlockedUser() && isValidId(changerDocId) && isValidMoneyChanger(incoming()) && existing().user_id == request.auth.uid && incoming().user_id == existing().user_id && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['changer_id', 'name']);
+      allow delete: if isSignedIn() && !isBlockedUser() && isValidId(changerDocId) && existing().user_id == request.auth.uid;
+    }
+
+    match /soltelco_exchange_amounts/{amountId} {
+      allow list: if isSignedIn() && existing().user_id == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(amountId) && existing().user_id == request.auth.uid;
+      allow create: if isSignedIn() && !isBlockedUser() && isValidId(amountId) && isValidExchangeAmount(incoming()) && incoming().created_at == request.time;
+      allow update: if isSignedIn() && !isBlockedUser() && isValidId(amountId) && isValidExchangeAmount(incoming()) && existing().user_id == request.auth.uid && incoming().user_id == existing().user_id && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['amount']);
+      allow delete: if isSignedIn() && !isBlockedUser() && isValidId(amountId) && existing().user_id == request.auth.uid;
+    }
+
+    match /soltelco_currencies/{currencyId} {
+      allow list: if isSignedIn() && existing().user_id == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(currencyId) && existing().user_id == request.auth.uid;
+      allow create: if isSignedIn() && !isBlockedUser() && isValidId(currencyId) && isValidCurrency(incoming()) && incoming().created_at == request.time;
+      allow update: if isSignedIn() && !isBlockedUser() && isValidId(currencyId) && isValidCurrency(incoming()) && existing().user_id == request.auth.uid && incoming().user_id == existing().user_id && incoming().created_at == existing().created_at && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name']);
+      allow delete: if isSignedIn() && !isBlockedUser() && isValidId(currencyId) && existing().user_id == request.auth.uid;
+    }
+
+    match /soltelco_send_money_amounts/{sendAmountId} {
       allow list: if isSignedIn() && existing().user_id == request.auth.uid;
       allow get: if isSignedIn() && isValidId(sendAmountId) && existing().user_id == request.auth.uid;
       allow create: if isSignedIn() && !isBlockedUser() && isValidId(sendAmountId) && isValidSendMoneyAmount(incoming()) && incoming().created_at == request.time;

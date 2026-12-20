@@ -2,12 +2,16 @@ import React, { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Outlet } from '@tanstack/react-router';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { Ban, LogOut, RefreshCw, Sun, Wrench } from 'lucide-react';
+import { ArrowLeft, Ban, LogOut, RefreshCw, Sun, Wrench } from 'lucide-react';
+import { AdminCaawimoView } from '../components/AdminCaawimoView';
 import { AuthScreen, LoadingSplashScreen } from '../components/AuthScreen';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { ForceUpdateModal } from '../components/ForceUpdateModal';
+import { HelpChatTab } from '../components/HelpChatTab';
 import { RegistrationPaymentScreen } from '../components/RegistrationPaymentScreen';
+import { ServiceBrandBadge, SERVICE_THEMES, type BrandServiceKey } from '../components/ServiceBrandBadge';
 import { ToastHost } from '../components/ToastHost';
+import { TspHubScreen } from '../components/TspHubScreen';
 import { TspLogo } from '../components/TspLogo';
 import {
   compareSemver,
@@ -33,7 +37,13 @@ import {
   type UserProfileData,
 } from '../lib/firebase';
 import { initializeTspNotifications, notifyTspActivity } from '../lib/tsp-notifications';
-import type { AdminBroadcast, AppUpdateRelease, SystemAppConfig } from '../lib/tsp-types';
+import type {
+  AdminBroadcast,
+  AppUpdateRelease,
+  DashboardTab,
+  SystemAppConfig,
+  TspService,
+} from '../lib/tsp-types';
 
 interface RootShellContextValue {
   openScanner: () => void;
@@ -51,6 +61,11 @@ interface RootShellContextValue {
   applyAppUpdate: (targetVersion: string) => Promise<void>;
   preferAdminLanding: boolean;
   clearAdminLandingHint: () => void;
+  activeService: TspService;
+  pendingTabHint: DashboardTab | null;
+  clearPendingTabHint: () => void;
+  openService: (service: TspService, targetTab?: DashboardTab) => void;
+  openHubHome: () => void;
 }
 
 const DEFAULT_BASELINE_RELEASE = getDefaultBaselineUpdate();
@@ -75,6 +90,11 @@ export const RootShellContext = React.createContext<RootShellContextValue>({
   applyAppUpdate: async () => undefined,
   preferAdminLanding: false,
   clearAdminLandingHint: () => undefined,
+  activeService: 'telesom',
+  pendingTabHint: null,
+  clearPendingTabHint: () => undefined,
+  openService: () => undefined,
+  openHubHome: () => undefined,
 });
 
 const SEEN_BROADCASTS_PREFIX = 'tsp_seen_broadcasts_v1_';
@@ -165,6 +185,8 @@ export const RootLayout: React.FC = () => {
     registration_fee_slsh: REGISTRATION_PAYMENT_AMOUNT,
   });
   const [preferAdminLanding, setPreferAdminLanding] = useState(false);
+  const [activeHubService, setActiveHubService] = useState<'hub' | 'caawimo' | TspService>('hub');
+  const [pendingTabHint, setPendingTabHint] = useState<DashboardTab | null>(null);
   const lastFetchedUidRef = React.useRef<string | null>(null);
 
   useEffect(() => {
@@ -514,6 +536,15 @@ export const RootLayout: React.FC = () => {
         }
       }
 
+      if (typeof window !== 'undefined' && 'caches' in window) {
+        try {
+          const keys = await window.caches.keys();
+          await Promise.all(keys.map((key) => window.caches.delete(key)));
+        } catch {
+          // Best-effort cache cleanup
+        }
+      }
+
       await queryClient.invalidateQueries();
       if (user?.uid) {
         try {
@@ -542,11 +573,50 @@ export const RootLayout: React.FC = () => {
     setUserProfile(null);
     setPendingSignup(null);
     setReturnedDraft(null);
-      setBroadcasts([]);
+    setBroadcasts([]);
     setAppUpdates([]);
     setPreferAdminLanding(false);
+    setActiveHubService('hub');
+    setPendingTabHint(null);
     queryClient.clear();
   };
+
+  const openService = React.useCallback((service: TspService, targetTab?: DashboardTab) => {
+    setPreferAdminLanding(false);
+    setPendingTabHint(targetTab ?? null);
+    setActiveHubService(service);
+  }, []);
+
+  const openHubHome = React.useCallback(() => {
+    setPreferAdminLanding(false);
+    setPendingTabHint(null);
+    setActiveHubService('hub');
+  }, []);
+
+  const clearPendingTabHint = React.useCallback(() => {
+    setPendingTabHint(null);
+  }, []);
+
+  const isCaawimoOpen = activeHubService === 'caawimo';
+  const resolvedActiveService: TspService =
+    activeHubService === 'hub' || activeHubService === 'caawimo' ? 'telesom' : activeHubService;
+  const headerBrandService: BrandServiceKey | null =
+    user && registrationPaid && !isBlocked && !inMaintenance
+      ? isCaawimoOpen
+        ? 'caawimo'
+        : resolvedActiveService
+      : null;
+  const headerTheme = headerBrandService ? SERVICE_THEMES[headerBrandService] : null;
+
+  const showHubScreen = Boolean(
+    authReady &&
+      user &&
+      registrationPaid &&
+      !isBlocked &&
+      !inMaintenance &&
+      !preferAdminLanding &&
+      activeHubService === 'hub',
+  );
 
   if (!authReady) {
     return (
@@ -575,25 +645,97 @@ export const RootLayout: React.FC = () => {
         applyAppUpdate,
         preferAdminLanding,
         clearAdminLandingHint: () => setPreferAdminLanding(false),
+        activeService: resolvedActiveService,
+        pendingTabHint,
+        clearPendingTabHint,
+        openService,
+        openHubHome,
       }}
     >
-      <div className="min-h-dvh flex flex-col bg-[var(--tsp-bg)] text-[var(--tsp-text)]">
-        <header className="sticky top-0 z-40 border-b border-[var(--tsp-border)] bg-[var(--tsp-card)]/95 backdrop-blur-md">
+      {showHubScreen ? (
+        <>
+          <TspHubScreen
+            userName={userProfile?.name || user?.displayName || undefined}
+            userEmail={user?.email || undefined}
+            isAdmin={isAdmin}
+            darkMode={darkMode}
+            onToggleDarkMode={() => setDarkMode((prev) => !prev)}
+            onOpenTelesom={() => openService('telesom')}
+            onOpenSomtel={() => openService('somtel')}
+            onOpenSoltelco={() => openService('soltelco')}
+            onOpenCaawimo={() => {
+              setPreferAdminLanding(false);
+              setPendingTabHint(null);
+              setActiveHubService('caawimo');
+            }}
+            onOpenAdmin={
+              isAdmin
+                ? () => {
+                    setPreferAdminLanding(true);
+                    setActiveHubService('telesom');
+                  }
+                : undefined
+            }
+            onSignOut={handleSignOut}
+          />
+          <ForceUpdateModal
+            open={Boolean(!isAdmin && !isBlocked && !inMaintenance && hasPendingUpdate)}
+            appliedVersion={appliedVersion}
+            latestRelease={latestRelease}
+            onApplyUpdate={applyAppUpdate}
+          />
+          <ToastHost />
+        </>
+      ) : (
+      <div
+        className="min-h-dvh flex flex-col bg-[var(--tsp-bg)] text-[var(--tsp-text)]"
+        style={
+          headerTheme
+            ? {
+                backgroundImage: `radial-gradient(ellipse 90% 240px at 50% 0%, ${headerTheme.ambientGlowColor} 0%, transparent 100%)`,
+              }
+            : undefined
+        }
+      >
+        <header
+          className={`sticky top-0 z-40 border-b bg-[var(--tsp-card)]/95 backdrop-blur-md ${
+            headerTheme ? headerTheme.headerBorderClass : 'border-[var(--tsp-border)]'
+          }`}
+        >
           <div className="mx-auto flex max-w-3xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-            <div className="flex items-center gap-3 min-w-0">
-              <TspLogo size="md" />
+            <div className="flex items-center gap-2.5 min-w-0">
+              {user && registrationPaid && !isBlocked && !inMaintenance && (
+                <button
+                  type="button"
+                  onClick={openHubHome}
+                  aria-label="Ku noqo TSP HUp"
+                  title="Ku noqo TSP HUp"
+                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-card)] text-[var(--tsp-text)] hover:bg-[var(--tsp-surface-subtle)] active:scale-95 transition"
+                >
+                  <ArrowLeft className="h-5 w-5" />
+                </button>
+              )}
+              {headerBrandService ? (
+                <ServiceBrandBadge service={headerBrandService} size="md" />
+              ) : (
+                <TspLogo size="md" />
+              )}
               <div className="min-w-0">
                 <div className="text-lg font-extrabold leading-tight tracking-tight truncate">
-                  TSP
+                  {headerTheme ? headerTheme.label : 'TSP'}
                 </div>
-                <div className="text-xs text-[var(--tsp-text-muted)] truncate">
-                  Exchange System
+                <div
+                  className={`text-xs font-semibold truncate ${
+                    headerTheme ? headerTheme.accentDarkClass : 'text-[var(--tsp-text-muted)]'
+                  }`}
+                >
+                  {headerTheme ? headerTheme.subtitle : 'Exchange System'}
                 </div>
               </div>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              {user && registrationPaid && !isBlocked && !inMaintenance && (
+              {user && registrationPaid && !isBlocked && !inMaintenance && !isCaawimoOpen && (
                 <button
                   type="button"
                   onClick={openScanner}
@@ -656,6 +798,7 @@ export const RootLayout: React.FC = () => {
                   setUser(signedInUser);
                   setUserProfile(profile);
                   setProfileLoading(false);
+                  setActiveHubService('hub');
                 }}
                 onBackOrSignOut={() => {
                   setReturnedDraft(pendingSignup);
@@ -724,9 +867,16 @@ export const RootLayout: React.FC = () => {
                   setUser(signedInUser);
                   setUserProfile(profile);
                   setProfileLoading(false);
+                  setActiveHubService('hub');
                 }}
                 onBackOrSignOut={handleSignOut}
               />
+            ) : isCaawimoOpen && user ? (
+              isAdmin ? (
+                <AdminCaawimoView user={user} onBack={openHubHome} />
+              ) : (
+                <HelpChatTab user={user} onBack={openHubHome} />
+              )
             ) : (
               <Outlet />
             )}
@@ -746,6 +896,7 @@ export const RootLayout: React.FC = () => {
 
         <ToastHost />
       </div>
+      )}
     </RootShellContext.Provider>
   );
 };

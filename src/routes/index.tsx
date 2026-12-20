@@ -21,7 +21,8 @@ import { HelpChatTab } from '../components/HelpChatTab';
 import { SettingsModal } from '../components/SettingsModal';
 import { SimPickerModal } from '../components/SimPickerModal';
 import { SmsInboxModal } from '../components/SmsInboxModal';
-import { TspLogo } from '../components/TspLogo';
+import { SomtelAdminPanel } from '../components/SomtelAdminPanel';
+import { ServiceBrandBadge, SERVICE_THEMES } from '../components/ServiceBrandBadge';
 import { UpdatesTab } from '../components/UpdatesTab';
 import { formatVersionBadge } from '../lib/app-version';
 import { subscribeMySupportThread } from '../lib/firebase';
@@ -53,6 +54,7 @@ import type {
   SendMoneyCurrency,
   SimAccount,
   SupportThread,
+  TspService,
 } from '../lib/tsp-types';
 import {
   dialUssdCode,
@@ -64,15 +66,23 @@ import { prepareAndStartExchangeSmsWatch } from '../lib/ussd-sms-watch';
 import { RootShellContext } from './__root';
 
 const PHONE_HISTORY_PREFIX = 'tsp_send_phone_history_v2_';
+const SOMTEL_PHONE_HISTORY_PREFIX = 'tsp_somtel_send_phone_history_v1_';
+const SOLTELCO_PHONE_HISTORY_PREFIX = 'tsp_soltelco_send_phone_history_v1_';
 const MAX_PHONE_HISTORY = 15;
 
-function getPhoneHistoryKey(userId?: string): string {
-  return `${PHONE_HISTORY_PREFIX}${userId || 'guest'}`;
+function getPhoneHistoryKey(userId?: string, service: TspService = 'telesom'): string {
+  const prefix =
+    service === 'somtel'
+      ? SOMTEL_PHONE_HISTORY_PREFIX
+      : service === 'soltelco'
+        ? SOLTELCO_PHONE_HISTORY_PREFIX
+        : PHONE_HISTORY_PREFIX;
+  return `${prefix}${userId || 'guest'}`;
 }
 
-function readPhoneHistory(userId?: string): string[] {
+function readPhoneHistory(userId?: string, service: TspService = 'telesom'): string[] {
   try {
-    const raw = localStorage.getItem(getPhoneHistoryKey(userId));
+    const raw = localStorage.getItem(getPhoneHistoryKey(userId, service));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed)
@@ -83,9 +93,16 @@ function readPhoneHistory(userId?: string): string[] {
   }
 }
 
-function savePhoneHistory(list: string[], userId?: string): void {
+function savePhoneHistory(
+  list: string[],
+  userId?: string,
+  service: TspService = 'telesom',
+): void {
   try {
-    localStorage.setItem(getPhoneHistoryKey(userId), JSON.stringify(list.slice(0, MAX_PHONE_HISTORY)));
+    localStorage.setItem(
+      getPhoneHistoryKey(userId, service),
+      JSON.stringify(list.slice(0, MAX_PHONE_HISTORY)),
+    );
   } catch {
     // Ignore storage error
   }
@@ -180,17 +197,26 @@ export const DashboardPage: React.FC = () => {
     applyAppUpdate,
     preferAdminLanding,
     clearAdminLandingHint,
+    activeService,
+    pendingTabHint,
+    clearPendingTabHint,
+    openService,
   } = useContext(RootShellContext);
 
+  const isSomtel = activeService === 'somtel';
+  const isSoltelco = activeService === 'soltelco';
+  const serviceLabel = isSomtel ? 'SOMTEL' : isSoltelco ? 'SOLTELCO' : 'TELESOM';
+  const serviceTheme = SERVICE_THEMES[activeService];
+
   const [activeTab, setActiveTab] = useState<DashboardTab>(() =>
-    isAdmin ? 'admin' : 'exchange',
+    pendingTabHint ?? (isAdmin && !isSomtel && !isSoltelco ? 'admin' : 'exchange'),
   );
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
   const userId = user?.uid;
   const [pendingQueueCount, setPendingQueueCount] = useState<number>(() =>
-    readPendingQueue(userId).length,
+    readPendingQueue(userId, activeService).length,
   );
   const [syncError, setSyncError] = useState<string | null>(null);
 
@@ -220,7 +246,9 @@ export const DashboardPage: React.FC = () => {
   const [sendCustomAmount, setSendCustomAmount] = useState('');
   const [sendUssd, setSendUssd] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
-  const [phoneHistory, setPhoneHistory] = useState<string[]>(() => readPhoneHistory(userId));
+  const [phoneHistory, setPhoneHistory] = useState<string[]>(() =>
+    readPhoneHistory(userId, activeService),
+  );
   const [phoneHistoryOpen, setPhoneHistoryOpen] = useState(false);
   const phoneContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -246,19 +274,41 @@ export const DashboardPage: React.FC = () => {
   const [manageError, setManageError] = useState<string | null>(null);
   const [manageBusy, setManageBusy] = useState<string | null>(null);
 
+  // Reset form selections & reload isolated service history whenever switching Telesom <-> Somtel
   useEffect(() => {
-    setPhoneHistory(readPhoneHistory(userId));
-    setPendingQueueCount(readPendingQueue(userId).length);
-  }, [userId]);
+    setPhoneHistory(readPhoneHistory(userId, activeService));
+    setPendingQueueCount(readPendingQueue(userId, activeService).length);
+    setSelectedChangerDocId('');
+    setSelectedExchangeCurrency('');
+    setSelectedExchangeAmountId('');
+    setExchangeUssd(null);
+    setExchangeError(null);
+    setSendAmountId('');
+    setSendCustomAmount('');
+    setSendUssd(null);
+    setSendError(null);
+    setPhoneHistoryOpen(false);
+    setManageError(null);
+    setSyncError(null);
+  }, [userId, activeService]);
 
   useEffect(() => {
+    if (pendingTabHint) {
+      if (isAdmin || (pendingTabHint !== 'admin' && pendingTabHint !== 'currencies')) {
+        setActiveTab(pendingTabHint);
+      } else {
+        setActiveTab('exchange');
+      }
+      clearPendingTabHint();
+      return;
+    }
     if (isAdmin && preferAdminLanding) {
       setActiveTab('admin');
       clearAdminLandingHint();
     } else if (!isAdmin && (activeTab === 'admin' || activeTab === 'currencies')) {
       setActiveTab('exchange');
     }
-  }, [activeTab, clearAdminLandingHint, isAdmin, preferAdminLanding]);
+  }, [activeTab, clearAdminLandingHint, clearPendingTabHint, isAdmin, pendingTabHint, preferAdminLanding]);
 
   useEffect(() => {
     if (scannerSignal > 0) {
@@ -291,107 +341,143 @@ export const DashboardPage: React.FC = () => {
 
   const queriesEnabled = authReady && Boolean(userId);
 
-  // Personal per-user queries
+  // Personal per-user queries (isolated by activeService)
   const changersQuery = useQuery({
-    queryKey: ['money_changers', userId],
-    queryFn: () => fetchTable<MoneyChanger>('money_changers', userId),
+    queryKey: ['money_changers', userId, activeService],
+    queryFn: () => fetchTable<MoneyChanger>('money_changers', userId, activeService),
     enabled: queriesEnabled,
   });
 
   const exchangeAmountsQuery = useQuery({
-    queryKey: ['exchange_amounts', userId],
-    queryFn: () => fetchTable<ExchangeAmount>('exchange_amounts', userId),
+    queryKey: ['exchange_amounts', userId, activeService],
+    queryFn: () => fetchTable<ExchangeAmount>('exchange_amounts', userId, activeService),
     enabled: queriesEnabled,
   });
 
   const currenciesQuery = useQuery({
-    queryKey: ['currencies', userId],
-    queryFn: () => fetchTable<CurrencyItem>('currencies', userId),
+    queryKey: ['currencies', userId, activeService],
+    queryFn: () => fetchTable<CurrencyItem>('currencies', userId, activeService),
     enabled: queriesEnabled,
   });
 
   const sendMoneyAmountsQuery = useQuery({
-    queryKey: ['send_money_amounts', userId],
-    queryFn: () => fetchTable<SendMoneyAmount>('send_money_amounts', userId),
+    queryKey: ['send_money_amounts', userId, activeService],
+    queryFn: () => fetchTable<SendMoneyAmount>('send_money_amounts', userId, activeService),
     enabled: queriesEnabled,
   });
 
-  // Global Admin-published catalog queries
+  // Global Admin-published catalog queries (isolated by activeService)
   const globalChangersQuery = useQuery({
-    queryKey: ['global_money_changers'],
-    queryFn: () => fetchGlobalTable<MoneyChanger>('money_changers'),
+    queryKey: ['global_money_changers', activeService],
+    queryFn: () => fetchGlobalTable<MoneyChanger>('money_changers', activeService),
     enabled: queriesEnabled,
   });
 
   const globalExchangeAmountsQuery = useQuery({
-    queryKey: ['global_exchange_amounts'],
-    queryFn: () => fetchGlobalTable<ExchangeAmount>('exchange_amounts'),
+    queryKey: ['global_exchange_amounts', activeService],
+    queryFn: () => fetchGlobalTable<ExchangeAmount>('exchange_amounts', activeService),
     enabled: queriesEnabled,
   });
 
   const globalCurrenciesQuery = useQuery({
-    queryKey: ['global_currencies'],
-    queryFn: () => fetchGlobalTable<CurrencyItem>('currencies'),
+    queryKey: ['global_currencies', activeService],
+    queryFn: () => fetchGlobalTable<CurrencyItem>('currencies', activeService),
     enabled: queriesEnabled,
   });
 
   const globalSendAmountsQuery = useQuery({
-    queryKey: ['global_send_money_amounts'],
-    queryFn: () => fetchGlobalTable<SendMoneyAmount>('send_money_amounts'),
+    queryKey: ['global_send_money_amounts', activeService],
+    queryFn: () => fetchGlobalTable<SendMoneyAmount>('send_money_amounts', activeService),
     enabled: queriesEnabled,
   });
 
   useEffect(() => {
     if (!authReady || !userId || !isOnline) return;
     const unsubs = [
-      subscribeTable<MoneyChanger>('money_changers', userId, (res) => {
-        queryClient.setQueryData(['money_changers', userId], res);
-      }),
-      subscribeTable<ExchangeAmount>('exchange_amounts', userId, (res) => {
-        queryClient.setQueryData(['exchange_amounts', userId], res);
-      }),
-      subscribeTable<CurrencyItem>('currencies', userId, (res) => {
-        queryClient.setQueryData(['currencies', userId], res);
-      }),
-      subscribeTable<SendMoneyAmount>('send_money_amounts', userId, (res) => {
-        queryClient.setQueryData(['send_money_amounts', userId], res);
-      }),
-      subscribeGlobalTable<MoneyChanger>('money_changers', (rows) => {
-        queryClient.setQueryData(['global_money_changers'], rows);
-      }),
-      subscribeGlobalTable<ExchangeAmount>('exchange_amounts', (rows) => {
-        queryClient.setQueryData(['global_exchange_amounts'], rows);
-      }),
-      subscribeGlobalTable<CurrencyItem>('currencies', (rows) => {
-        queryClient.setQueryData(['global_currencies'], rows);
-      }),
-      subscribeGlobalTable<SendMoneyAmount>('send_money_amounts', (rows) => {
-        queryClient.setQueryData(['global_send_money_amounts'], rows);
-      }),
+      subscribeTable<MoneyChanger>(
+        'money_changers',
+        userId,
+        (res) => {
+          queryClient.setQueryData(['money_changers', userId, activeService], res);
+        },
+        activeService,
+      ),
+      subscribeTable<ExchangeAmount>(
+        'exchange_amounts',
+        userId,
+        (res) => {
+          queryClient.setQueryData(['exchange_amounts', userId, activeService], res);
+        },
+        activeService,
+      ),
+      subscribeTable<CurrencyItem>(
+        'currencies',
+        userId,
+        (res) => {
+          queryClient.setQueryData(['currencies', userId, activeService], res);
+        },
+        activeService,
+      ),
+      subscribeTable<SendMoneyAmount>(
+        'send_money_amounts',
+        userId,
+        (res) => {
+          queryClient.setQueryData(['send_money_amounts', userId, activeService], res);
+        },
+        activeService,
+      ),
+      subscribeGlobalTable<MoneyChanger>(
+        'money_changers',
+        (rows) => {
+          queryClient.setQueryData(['global_money_changers', activeService], rows);
+        },
+        activeService,
+      ),
+      subscribeGlobalTable<ExchangeAmount>(
+        'exchange_amounts',
+        (rows) => {
+          queryClient.setQueryData(['global_exchange_amounts', activeService], rows);
+        },
+        activeService,
+      ),
+      subscribeGlobalTable<CurrencyItem>(
+        'currencies',
+        (rows) => {
+          queryClient.setQueryData(['global_currencies', activeService], rows);
+        },
+        activeService,
+      ),
+      subscribeGlobalTable<SendMoneyAmount>(
+        'send_money_amounts',
+        (rows) => {
+          queryClient.setQueryData(['global_send_money_amounts', activeService], rows);
+        },
+        activeService,
+      ),
     ];
     return () => {
       for (const unsub of unsubs) {
         unsub();
       }
     };
-  }, [authReady, isOnline, queryClient, userId]);
+  }, [activeService, authReady, isOnline, queryClient, userId]);
 
   const invalidateAllTables = useCallback(async () => {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['money_changers', userId] }),
-      queryClient.invalidateQueries({ queryKey: ['exchange_amounts', userId] }),
-      queryClient.invalidateQueries({ queryKey: ['currencies', userId] }),
-      queryClient.invalidateQueries({ queryKey: ['send_money_amounts', userId] }),
-      queryClient.invalidateQueries({ queryKey: ['global_money_changers'] }),
-      queryClient.invalidateQueries({ queryKey: ['global_exchange_amounts'] }),
-      queryClient.invalidateQueries({ queryKey: ['global_currencies'] }),
-      queryClient.invalidateQueries({ queryKey: ['global_send_money_amounts'] }),
+      queryClient.invalidateQueries({ queryKey: ['money_changers', userId, activeService] }),
+      queryClient.invalidateQueries({ queryKey: ['exchange_amounts', userId, activeService] }),
+      queryClient.invalidateQueries({ queryKey: ['currencies', userId, activeService] }),
+      queryClient.invalidateQueries({ queryKey: ['send_money_amounts', userId, activeService] }),
+      queryClient.invalidateQueries({ queryKey: ['global_money_changers', activeService] }),
+      queryClient.invalidateQueries({ queryKey: ['global_exchange_amounts', activeService] }),
+      queryClient.invalidateQueries({ queryKey: ['global_currencies', activeService] }),
+      queryClient.invalidateQueries({ queryKey: ['global_send_money_amounts', activeService] }),
     ]);
-  }, [queryClient, userId]);
+  }, [activeService, queryClient, userId]);
 
   const runQueueSync = useCallback(async () => {
     if (!userId) return;
-    const res = await flushQueue(userId);
+    const res = await flushQueue(userId, activeService);
     setPendingQueueCount(res.remainingCount);
     if (res.lastError) {
       setSyncError(res.lastError);
@@ -406,7 +492,7 @@ export const DashboardPage: React.FC = () => {
         'success',
       );
     }
-  }, [invalidateAllTables, userId]);
+  }, [activeService, invalidateAllTables, userId]);
 
   useEffect(() => {
     if (authReady && userId && isOnline && pendingQueueCount > 0) {
@@ -602,11 +688,19 @@ export const DashboardPage: React.FC = () => {
     const simCheck = await resolveTargetSimForCall('exchange', setExchangeError);
     if (!simCheck.ok) return;
 
-    const code = `*277*${changer.changer_id}*${cleanDigits}#`;
+    const code = isSoltelco
+      ? `*577*${changer.changer_id}*${cleanDigits}#`
+      : isSomtel
+        ? `*119*${changer.changer_id}*${cleanDigits}#`
+        : `*277*${changer.changer_id}*${cleanDigits}#`;
     setExchangeUssd(code);
 
     void notifyTspActivity(
-      'Sarrif Cusub',
+      isSoltelco
+        ? 'Sarrif Cusub (SOLTELCO)'
+        : isSomtel
+          ? 'Sarrif Cusub (SOMTEL)'
+          : 'Sarrif Cusub',
       `Sarrifka ${formatPlainNumber(amountRow.amount)} (${changer.name}) ayaa la diyaariyey; adeegga USSD ha laga xaqiijiyo.`,
       'info',
     );
@@ -669,7 +763,17 @@ export const DashboardPage: React.FC = () => {
     const simCheck = await resolveTargetSimForCall('send', setSendError);
     if (!simCheck.ok) return;
 
-    const prefix = sendCurrency === 'USD' ? '*880' : '*220';
+    const prefix = isSoltelco
+      ? sendCurrency === 'USD'
+        ? '*660'
+        : '*770'
+      : isSomtel
+        ? sendCurrency === 'USD'
+          ? '*110'
+          : '*770'
+        : sendCurrency === 'USD'
+          ? '*880'
+          : '*220';
     const code = `${prefix}*${cleanPhone}*${cleanAmountDigits}#`;
     setSendUssd(code);
 
@@ -678,11 +782,15 @@ export const DashboardPage: React.FC = () => {
       ...phoneHistory.filter((item) => item !== cleanPhone),
     ].slice(0, MAX_PHONE_HISTORY);
     setPhoneHistory(nextHistory);
-    savePhoneHistory(nextHistory, userId);
+    savePhoneHistory(nextHistory, userId, activeService);
     setPhoneHistoryOpen(false);
 
     void notifyTspActivity(
-      'Lacag-Diris Cusub',
+      isSoltelco
+        ? 'Lacag-Diris Cusub (SOLTELCO)'
+        : isSomtel
+          ? 'Lacag-Diris Cusub (SOMTEL)'
+          : 'Lacag-Diris Cusub',
       `Lacag-dirista ${formatCurrencyAmount(sendCurrency, resolvedAmountNum)} ee ${cleanPhone} waa la diyaariyey; adeegga USSD ha laga xaqiijiyo.`,
       'info',
     );
@@ -719,8 +827,8 @@ export const DashboardPage: React.FC = () => {
     fn: () => Promise<{ status: 'saved' | 'queued' }>,
   ) => {
     const res = await fn();
-    setPendingQueueCount(readPendingQueue(userId).length);
-    await queryClient.invalidateQueries({ queryKey: [queryKey, userId] });
+    setPendingQueueCount(readPendingQueue(userId, activeService).length);
+    await queryClient.invalidateQueries({ queryKey: [queryKey, userId, activeService] });
     if (res.status === 'saved') {
       void notifyTspActivity(actionLabel, 'Xogta waa la kaydiyey.', 'success');
     } else {
@@ -747,12 +855,17 @@ export const DashboardPage: React.FC = () => {
     setManageBusy('add_changer');
     try {
       if (isAdmin) {
-        await insertGlobalRow('money_changers', { changer_id: cleanId, name: cleanName }, userId);
-        await queryClient.invalidateQueries({ queryKey: ['global_money_changers'] });
-        void notifyTspActivity('Money Changer', 'Xogta waa la kaydiyey.', 'success');
+        await insertGlobalRow(
+          'money_changers',
+          { changer_id: cleanId, name: cleanName },
+          userId,
+          activeService,
+        );
+        await queryClient.invalidateQueries({ queryKey: ['global_money_changers', activeService] });
+        void notifyTspActivity(`${serviceLabel} — Money Changer`, 'Xogta waa la kaydiyey.', 'success');
       } else {
-        await mutateAndNotify('Money Changer', 'money_changers', () =>
-          insertRow('money_changers', { changer_id: cleanId, name: cleanName }, userId),
+        await mutateAndNotify(`${serviceLabel} — Money Changer`, 'money_changers', () =>
+          insertRow('money_changers', { changer_id: cleanId, name: cleanName }, userId, activeService),
         );
       }
       setNewChangerId('');
@@ -771,12 +884,12 @@ export const DashboardPage: React.FC = () => {
     setManageBusy(`del_changer_${mc.id}`);
     try {
       if (mc.source === 'global') {
-        await deleteGlobalRow('money_changers', mc.id);
-        await queryClient.invalidateQueries({ queryKey: ['global_money_changers'] });
-        void notifyTspActivity('Money Changer', 'Xogta waa la kaydiyey.', 'success');
+        await deleteGlobalRow('money_changers', mc.id, activeService);
+        await queryClient.invalidateQueries({ queryKey: ['global_money_changers', activeService] });
+        void notifyTspActivity(`${serviceLabel} — Money Changer`, 'Xogta waa la kaydiyey.', 'success');
       } else {
-        await mutateAndNotify('Money Changer Tirtiris', 'money_changers', () =>
-          deleteRow('money_changers', mc.id, userId),
+        await mutateAndNotify(`${serviceLabel} — Money Changer Tirtiris`, 'money_changers', () =>
+          deleteRow('money_changers', mc.id, userId, activeService),
         );
       }
     } catch (err) {
@@ -800,9 +913,9 @@ export const DashboardPage: React.FC = () => {
 
     setManageBusy('add_ex_amount');
     try {
-      await insertGlobalRow('exchange_amounts', { amount }, userId);
-      await queryClient.invalidateQueries({ queryKey: ['global_exchange_amounts'] });
-      void notifyTspActivity('Exchange Amount', 'Xogta waa la kaydiyey.', 'success');
+      await insertGlobalRow('exchange_amounts', { amount }, userId, activeService);
+      await queryClient.invalidateQueries({ queryKey: ['global_exchange_amounts', activeService] });
+      void notifyTspActivity(`${serviceLabel} — Exchange Amount`, 'Xogta waa la kaydiyey.', 'success');
       setNewExchangeAmount('');
     } catch (err) {
       setManageError(err instanceof Error ? err.message : 'Kaydinta qaddarka way fashilantay.');
@@ -817,12 +930,12 @@ export const DashboardPage: React.FC = () => {
     setManageBusy(`del_ex_${amt.id}`);
     try {
       if (amt.source === 'global') {
-        await deleteGlobalRow('exchange_amounts', amt.id);
-        await queryClient.invalidateQueries({ queryKey: ['global_exchange_amounts'] });
-        void notifyTspActivity('Exchange Amount', 'Xogta waa la kaydiyey.', 'success');
+        await deleteGlobalRow('exchange_amounts', amt.id, activeService);
+        await queryClient.invalidateQueries({ queryKey: ['global_exchange_amounts', activeService] });
+        void notifyTspActivity(`${serviceLabel} — Exchange Amount`, 'Xogta waa la kaydiyey.', 'success');
       } else {
-        await mutateAndNotify('Exchange Amount Tirtiris', 'exchange_amounts', () =>
-          deleteRow('exchange_amounts', amt.id, userId),
+        await mutateAndNotify(`${serviceLabel} — Exchange Amount Tirtiris`, 'exchange_amounts', () =>
+          deleteRow('exchange_amounts', amt.id, userId, activeService),
         );
       }
     } catch (err) {
@@ -846,9 +959,9 @@ export const DashboardPage: React.FC = () => {
 
     setManageBusy('add_currency');
     try {
-      await insertGlobalRow('currencies', { code, name }, userId);
-      await queryClient.invalidateQueries({ queryKey: ['global_currencies'] });
-      void notifyTspActivity('Currency', 'Xogta waa la kaydiyey.', 'success');
+      await insertGlobalRow('currencies', { code, name }, userId, activeService);
+      await queryClient.invalidateQueries({ queryKey: ['global_currencies', activeService] });
+      void notifyTspActivity(`${serviceLabel} — Currency`, 'Xogta waa la kaydiyey.', 'success');
       setNewCurrencyCode('');
       setNewCurrencyName('');
     } catch (err) {
@@ -864,12 +977,12 @@ export const DashboardPage: React.FC = () => {
     setManageBusy(`del_cur_${cur.id}`);
     try {
       if (cur.source === 'global') {
-        await deleteGlobalRow('currencies', cur.id);
-        await queryClient.invalidateQueries({ queryKey: ['global_currencies'] });
-        void notifyTspActivity('Currency', 'Xogta waa la kaydiyey.', 'success');
+        await deleteGlobalRow('currencies', cur.id, activeService);
+        await queryClient.invalidateQueries({ queryKey: ['global_currencies', activeService] });
+        void notifyTspActivity(`${serviceLabel} — Currency`, 'Xogta waa la kaydiyey.', 'success');
       } else {
-        await mutateAndNotify('Currency Tirtiris', 'currencies', () =>
-          deleteRow('currencies', cur.id, userId),
+        await mutateAndNotify(`${serviceLabel} — Currency Tirtiris`, 'currencies', () =>
+          deleteRow('currencies', cur.id, userId, activeService),
         );
       }
     } catch (err) {
@@ -881,23 +994,23 @@ export const DashboardPage: React.FC = () => {
 
   const handleAddSendMoneyAmount = async (currency: SendMoneyCurrency, amount: number) => {
     if (!isAdmin) return;
-    await insertGlobalRow('send_money_amounts', { currency, amount }, userId);
-    await queryClient.invalidateQueries({ queryKey: ['global_send_money_amounts'] });
-    void notifyTspActivity('Send Money Amount', 'Xogta waa la kaydiyey.', 'success');
+    await insertGlobalRow('send_money_amounts', { currency, amount }, userId, activeService);
+    await queryClient.invalidateQueries({ queryKey: ['global_send_money_amounts', activeService] });
+    void notifyTspActivity(`${serviceLabel} — Send Money Amount`, 'Xogta waa la kaydiyey.', 'success');
   };
 
   const handleDeleteSendMoneyAmount = async (id: string) => {
     if (!isAdmin) return;
     const target = sendMoneyAmounts.find((x) => x.id === id);
     if (target?.source === 'personal') {
-      await mutateAndNotify('Send Money Amount Tirtiris', 'send_money_amounts', () =>
-        deleteRow('send_money_amounts', id, userId),
+      await mutateAndNotify(`${serviceLabel} — Send Money Amount Tirtiris`, 'send_money_amounts', () =>
+        deleteRow('send_money_amounts', id, userId, activeService),
       );
       return;
     }
-    await deleteGlobalRow('send_money_amounts', id);
-    await queryClient.invalidateQueries({ queryKey: ['global_send_money_amounts'] });
-    void notifyTspActivity('Send Money Amount', 'Xogta waa la kaydiyey.', 'success');
+    await deleteGlobalRow('send_money_amounts', id, activeService);
+    await queryClient.invalidateQueries({ queryKey: ['global_send_money_amounts', activeService] });
+    void notifyTspActivity(`${serviceLabel} — Send Money Amount`, 'Xogta waa la kaydiyey.', 'success');
   };
 
   const anyCacheNotice =
@@ -961,9 +1074,10 @@ export const DashboardPage: React.FC = () => {
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
+              style={active ? serviceTheme.accentButtonStyle : undefined}
               className={`relative flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] sm:text-xs font-semibold transition whitespace-nowrap ${
                 active
-                  ? 'tsp-tab-active'
+                  ? 'text-white shadow-sm'
                   : 'text-[var(--tsp-text-muted)] hover:bg-[var(--tsp-surface-subtle)] hover:text-[var(--tsp-text)]'
               }`}
             >
@@ -1063,25 +1177,43 @@ export const DashboardPage: React.FC = () => {
 
       {/* ADMIN TAB */}
       {activeTab === 'admin' && isAdmin && user && (
-        <AdminPanel
-          user={user}
-          globalChangers={globalChangers}
-          globalCurrencies={globalCurrencies}
-          globalExchangeAmounts={globalExchangeAmounts}
-          globalSendAmounts={globalSendAmounts}
-          broadcasts={broadcasts}
-          systemConfig={systemConfig}
-          appUpdates={appUpdates}
-          latestRelease={latestRelease}
-        />
+        isSomtel || isSoltelco ? (
+          <SomtelAdminPanel
+            user={user}
+            service={isSoltelco ? 'soltelco' : 'somtel'}
+            somtelChangers={globalChangers}
+            somtelCurrencies={globalCurrencies}
+            somtelExchangeAmounts={globalExchangeAmounts}
+            somtelSendAmounts={globalSendAmounts}
+            onBack={() => openService('telesom', 'admin')}
+            onRefresh={invalidateAllTables}
+          />
+        ) : (
+          <AdminPanel
+            user={user}
+            globalChangers={globalChangers}
+            globalCurrencies={globalCurrencies}
+            globalExchangeAmounts={globalExchangeAmounts}
+            globalSendAmounts={globalSendAmounts}
+            broadcasts={broadcasts}
+            systemConfig={systemConfig}
+            appUpdates={appUpdates}
+            latestRelease={latestRelease}
+            onOpenSomtelAdmin={() => openService('somtel', 'admin')}
+            onOpenSoltelcoAdmin={() => openService('soltelco', 'admin')}
+          />
+        )
       )}
 
       {/* TAB 1: EXCHANGE */}
       {activeTab === 'exchange' && (
-        <section className="tsp-card mx-auto w-full p-5 sm:p-7">
+        <section className={`tsp-card mx-auto w-full p-5 sm:p-7 ${serviceTheme.cardBorderClass}`}>
           <div className="mb-6 flex flex-col items-center text-center">
-            <TspLogo size="xl" />
-            <h1 className="mt-4 text-2xl font-extrabold tracking-tight">Money Exchange</h1>
+            <ServiceBrandBadge service={activeService} size="xl" />
+            <span className={`mt-2.5 text-xs font-extrabold tracking-widest ${serviceTheme.accentDarkClass}`}>
+              {serviceLabel}
+            </span>
+            <h1 className="mt-1 text-2xl font-extrabold tracking-tight">Money Exchange</h1>
             <p className="mt-1.5 max-w-xs text-sm text-[var(--tsp-text-muted)]">
               Select the money changer, currency and registered amount.
             </p>
@@ -1202,21 +1334,29 @@ export const DashboardPage: React.FC = () => {
               </div>
             )}
 
-            <button type="submit" className="tsp-btn-primary mt-2 w-full px-5 text-sm uppercase">
+            <button
+              type="submit"
+              style={serviceTheme.accentButtonStyle}
+              className="tsp-btn-primary mt-2 w-full px-5 text-sm uppercase"
+            >
               EXCHANGE
             </button>
           </form>
 
           {exchangeUssd && (
             <div className="mt-5 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-4">
-              <div className="text-xs text-[var(--tsp-text-muted)]">Generated USSD Code</div>
-              <div className="mt-1 font-mono text-lg font-bold tabular-nums break-all">
-                {exchangeUssd}
-              </div>
+              {isAdmin && (
+                <>
+                  <div className="text-xs text-[var(--tsp-text-muted)]">Generated USSD Code</div>
+                  <div className="mt-1 mb-3 font-mono text-lg font-bold tabular-nums break-all">
+                    {exchangeUssd}
+                  </div>
+                </>
+              )}
               <button
                 type="button"
                 onClick={() => void handleRetryExchangeUssd()}
-                className="mt-3 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#12A150] px-4 text-sm font-semibold text-white hover:opacity-95"
+                className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#12A150] px-4 text-sm font-semibold text-white hover:opacity-95"
               >
                 <PhoneCall className="h-4 w-4" />
                 CALL USSD
@@ -1228,7 +1368,7 @@ export const DashboardPage: React.FC = () => {
 
       {/* TAB 2: SEND MONEY */}
       {activeTab === 'send' && (
-        <section className="tsp-card mx-auto w-full p-5 sm:p-7">
+        <section className={`tsp-card mx-auto w-full p-5 sm:p-7 ${serviceTheme.cardBorderClass}`}>
           {/* Action buttons on Send Money card: Settings restricted to Admin */}
           <div
             className={`mb-6 grid gap-2 ${
@@ -1272,8 +1412,11 @@ export const DashboardPage: React.FC = () => {
           </div>
 
           <div className="mb-6 flex flex-col items-center text-center">
-            <TspLogo size="xl" />
-            <h1 className="mt-4 text-2xl font-extrabold tracking-tight">Send Money</h1>
+            <ServiceBrandBadge service={activeService} size="xl" />
+            <span className={`mt-2.5 text-xs font-extrabold tracking-widest ${serviceTheme.accentDarkClass}`}>
+              {serviceLabel}
+            </span>
+            <h1 className="mt-1 text-2xl font-extrabold tracking-tight">Send Money</h1>
             <p className="mt-1.5 max-w-xs text-sm text-[var(--tsp-text-muted)]">
               Select currency, enter phone number, then select or enter the amount.
             </p>
@@ -1347,7 +1490,7 @@ export const DashboardPage: React.FC = () => {
                           e.stopPropagation();
                           const next = phoneHistory.filter((p) => p !== item);
                           setPhoneHistory(next);
-                          savePhoneHistory(next, userId);
+                          savePhoneHistory(next, userId, activeService);
                         }}
                         className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--tsp-text-muted)] hover:text-[#E53935]"
                       >
@@ -1453,21 +1596,29 @@ export const DashboardPage: React.FC = () => {
               </div>
             )}
 
-            <button type="submit" className="tsp-btn-primary mt-2 w-full px-5 text-sm uppercase">
+            <button
+              type="submit"
+              style={serviceTheme.accentButtonStyle}
+              className="tsp-btn-primary mt-2 w-full px-5 text-sm uppercase"
+            >
               SEND
             </button>
           </form>
 
           {sendUssd && (
             <div className="mt-5 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-4">
-              <div className="text-xs text-[var(--tsp-text-muted)]">Generated USSD Code</div>
-              <div className="mt-1 font-mono text-lg font-bold tabular-nums break-all">
-                {sendUssd}
-              </div>
+              {isAdmin && (
+                <>
+                  <div className="text-xs text-[var(--tsp-text-muted)]">Generated USSD Code</div>
+                  <div className="mt-1 mb-3 font-mono text-lg font-bold tabular-nums break-all">
+                    {sendUssd}
+                  </div>
+                </>
+              )}
               <button
                 type="button"
                 onClick={() => void handleRetrySendUssd()}
-                className="mt-3 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#12A150] px-4 text-sm font-semibold text-white hover:opacity-95"
+                className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#12A150] px-4 text-sm font-semibold text-white hover:opacity-95"
               >
                 <PhoneCall className="h-4 w-4" />
                 CALL USSD
@@ -1758,6 +1909,7 @@ export const DashboardPage: React.FC = () => {
         <SettingsModal
           open={settingsOpen}
           onClose={() => setSettingsOpen(false)}
+          serviceLabel={isSomtel ? 'SOMTEL' : isSoltelco ? 'SOLTELCO' : undefined}
           sendMoneyAmounts={sendMoneyAmounts}
           onAddAmount={handleAddSendMoneyAmount}
           onDeleteAmount={handleDeleteSendMoneyAmount}
@@ -1767,6 +1919,8 @@ export const DashboardPage: React.FC = () => {
       <BalanceModal
         open={balanceOpen}
         onClose={() => setBalanceOpen(false)}
+        service={activeService}
+        isAdmin={isAdmin}
         sims={sims}
         selectedSimAccountId={selectedSimAccountId}
         simsLoading={simsLoading}

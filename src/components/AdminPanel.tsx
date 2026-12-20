@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
+  ArrowLeft,
   ArrowUpCircle,
   Ban,
   Bell,
@@ -154,6 +155,8 @@ interface AdminPanelProps {
   systemConfig: SystemAppConfig;
   appUpdates: AppUpdateRelease[];
   latestRelease: AppUpdateRelease;
+  onOpenSomtelAdmin?: () => void;
+  onOpenSoltelcoAdmin?: () => void;
 }
 
 export const AdminPanel: React.FC<AdminPanelProps> = ({
@@ -166,6 +169,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   systemConfig,
   appUpdates,
   latestRelease,
+  onOpenSomtelAdmin,
+  onOpenSoltelcoAdmin,
 }) => {
   const [subTab, setSubTab] = useState<AdminSubTab>('users');
   const [users, setUsers] = useState<AdminUserRow[]>([]);
@@ -1282,6 +1287,28 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {onOpenSomtelAdmin && (
+              <button
+                type="button"
+                onClick={onOpenSomtelAdmin}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#FFE000]/60 bg-[#02329E] px-3 text-xs font-extrabold text-white whitespace-nowrap transition hover:brightness-110 active:scale-95"
+              >
+                <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#FFE000]" aria-hidden="true" />
+                <span>Maamul SOMTEL</span>
+              </button>
+            )}
+
+            {onOpenSoltelcoAdmin && (
+              <button
+                type="button"
+                onClick={onOpenSoltelcoAdmin}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-fuchsia-300/60 bg-[#3B178F] px-3 text-xs font-extrabold text-white whitespace-nowrap transition hover:brightness-110 active:scale-95"
+              >
+                <span className="inline-block h-2.5 w-2.5 rounded-full bg-fuchsia-300" aria-hidden="true" />
+                <span>Maamul SOLTELCO</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setSubTab('revenue')}
@@ -3139,26 +3166,37 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <div>
                   <h2 className="text-lg font-bold">Cabashooyinka &amp; Wada-Hadalka Users-ka</h2>
                   <p className="text-xs text-[var(--tsp-text-muted)]">
-                    Halkan ka arag cabashooyinka users-ka, dhegeyso fariimaha codka, toosna ugaga jawaab qoraal ama cod.
+                    Halkan ka arag fariimaha, sawirrada, video-yada, iyo codadka users-ka, toosna ugaga jawaab.
                   </p>
                 </div>
               </div>
 
-              {regularUsers.length > 0 && (
-                <select
-                  aria-label="Dooro user aad la hadasho"
-                  value={selectedSupportUid}
-                  onChange={(e) => setSelectedSupportUid(e.target.value)}
-                  className="tsp-select max-w-xs py-2 text-xs"
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSubTab('users')}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-3 text-xs font-bold text-[var(--tsp-text)] hover:bg-[var(--tsp-surface-subtle)] active:scale-95 transition whitespace-nowrap"
                 >
-                  <option value="">-- Dooro User aad la hadasho --</option>
-                  {regularUsers.map((u) => (
-                    <option key={u.uid} value={u.uid}>
-                      {u.name} ({u.email})
-                    </option>
-                  ))}
-                </select>
-              )}
+                  <ArrowLeft className="h-4 w-4" />
+                  <span>Ku noqo Dashboard-ka</span>
+                </button>
+
+                {regularUsers.length > 0 && (
+                  <select
+                    aria-label="Dooro user aad la hadasho"
+                    value={selectedSupportUid}
+                    onChange={(e) => setSelectedSupportUid(e.target.value)}
+                    className="tsp-select max-w-xs py-2 text-xs"
+                  >
+                    <option value="">-- Dooro User aad la hadasho --</option>
+                    {regularUsers.map((u) => (
+                      <option key={u.uid} value={u.uid}>
+                        {u.name} ({u.email})
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
             </div>
 
             {supportError && (
@@ -3245,7 +3283,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         </div>
                       </div>
                       <span className="rounded-lg bg-[#063CA4]/10 px-2.5 py-1 text-[11px] font-bold text-[#063CA4] dark:bg-[#12C9F3]/15 dark:text-[#12C9F3]">
-                        Qoraal &amp; Cod Toos ah
+                        Qoraal, Cod, Sawir &amp; Video
                       </span>
                     </div>
 
@@ -3265,7 +3303,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       currentUserName={user.displayName || 'TSP Admin'}
                       senderRole="admin"
                       emptyTitle="Wada-hadal cusub la bilow user-kan"
-                      emptyBody="Qor jawaabtaada ama duub cod adigoo taabanaya makarafoonka hoose."
+                      emptyBody="Qor jawaabtaada, soo dir sawir ama video, ama duub cod adigoo taabanaya makarafoonka hoose."
                     />
                   </>
                 ) : (

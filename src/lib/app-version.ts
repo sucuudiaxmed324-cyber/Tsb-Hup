@@ -1,13 +1,13 @@
 import type { AppUpdateRelease } from './tsp-types';
 
-export const APP_BUILTIN_VERSION = '2.5.4';
+export const APP_BUILTIN_VERSION = '2.9.0';
 
-export const BUILTIN_RELEASE_TITLE = 'TSP Exchange v2.5.4 — Xaqiijin Degdeg ah (10s Max)';
+export const BUILTIN_RELEASE_TITLE = 'TSP HUp v2.9.0 — Midabka & Icon-ka Qayb Kasta';
 
 export const BUILTIN_RELEASE_NOTES = [
-  '• Scan-ka sawirku mar dambe ma dhaafayo 10 ilbiriqsi (wuxuu si degdeg ah u furayaa ama u diidayaa).',
-  '• Haddii fariinta SMS-ka si toos ah loo helo oo sawirka la soo geliyo, user-ku kuma xanibmayo sugitaanka.',
-  '• Xeerka kaydinta lacag-bixinta iyo weynaynta sawirka ee Admin-ka waa la dhammaystiray.',
+  '• Qayb kasta (TELESOM, SOMTEL, SOLTELCO, iyo CAAWIMO) waxaa lagu daray icon-keeda iyo midabkeeda u gaarka ah.',
+  '• Midabka iyo icon-ka waxaa si fudud looga arkaa madaxa bogga, tab-ka firfircoon, kaararka waaweyn iyo badhamada.',
+  '• Qaybta CAAWIMO (qoraal, cod, sawir iyo video) iyo dhammaan adeegyada kale sidoodii ayay u shaqaynayaan.',
 ].join('\n');
 
 export const APPLIED_VERSION_STORAGE_KEY = 'tsp_applied_app_version_v1';
@@ -81,12 +81,12 @@ export function getEffectiveAppVersion(): string {
 
 export function getDefaultBaselineUpdate(): AppUpdateRelease {
   return {
-    id: 'builtin_2_5_4',
+    id: 'builtin_2_9_0',
     version: APP_BUILTIN_VERSION,
     title: BUILTIN_RELEASE_TITLE,
     notes: BUILTIN_RELEASE_NOTES,
     is_mandatory: true,
     created_by: 'system',
-    created_at: '2026-12-18T14:10:00.000Z',
+    created_at: '2026-12-20T14:36:00.000Z',
   };
 }

@@ -9,6 +9,8 @@ export type DashboardTab =
 
 export type SendMoneyCurrency = 'USD' | 'SLSH';
 
+export type TspService = 'telesom' | 'somtel' | 'soltelco';
+
 export type CatalogSource = 'global' | 'personal';
 
 export type RegistrationVerificationMethod =
@@ -59,6 +61,7 @@ export type TspTableName =
 export interface QueuedOperation {
   opId: string;
   table: TspTableName;
+  service?: TspService;
   kind: 'insert' | 'delete';
   rowId: string;
   row?: Record<string, unknown>;
@@ -149,7 +152,7 @@ export interface AppUpdateRelease {
 }
 
 export type SupportSenderRole = 'user' | 'admin';
-export type SupportMessageKind = 'text' | 'audio';
+export type SupportMessageKind = 'text' | 'audio' | 'image' | 'video';
 
 export interface SupportThread {
   id: string;
@@ -173,5 +176,12 @@ export interface SupportMessage {
   text?: string;
   audio_data?: string;
   audio_duration_sec?: number;
+  image_data?: string;
+  video_data?: string;
+  video_mime?: string;
+  video_size_bytes?: number;
+  video_duration_sec?: number;
+  video_chunk_count?: number;
+  video_thumbnail?: string;
   created_at: string;
 }
