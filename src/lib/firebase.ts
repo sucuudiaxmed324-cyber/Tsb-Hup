@@ -50,6 +50,7 @@ import type {
   SupportSenderRole,
   SupportThread,
   SystemAppConfig,
+  TspService,
 } from './tsp-types';
 
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
@@ -67,6 +68,8 @@ export const REGISTRATION_PAYMENT_RECIPIENT = '51134045';
 export const REGISTRATION_PAYMENT_AMOUNT = 4000;
 export const DEFAULT_MAINTENANCE_MESSAGE =
   'App-ka waxaa ku socda dayactir iyo hagaajin kooban. Fadlan dib u soo noqo wax yar kadib.';
+export const DEFAULT_SERVICE_CLOSED_MESSAGE =
+  'Adeeggan waa la soo wadaa. Waan ku shaqaynaynaa si dhakhso ah — fadlan dib u soo noqo dhowaan.';
 
 export enum OperationType {
   CREATE = 'create',
@@ -1017,6 +1020,10 @@ export function subscribeSystemConfig(
           maintenance_mode: false,
           maintenance_message: DEFAULT_MAINTENANCE_MESSAGE,
           registration_fee_slsh: REGISTRATION_PAYMENT_AMOUNT,
+          telesom_enabled: true,
+          somtel_enabled: true,
+          soltelco_enabled: true,
+          service_closed_message: DEFAULT_SERVICE_CLOSED_MESSAGE,
         });
         return;
       }
@@ -1034,6 +1041,13 @@ export function subscribeSystemConfig(
             ? data.maintenance_message
             : DEFAULT_MAINTENANCE_MESSAGE,
         registration_fee_slsh: fee,
+        telesom_enabled: data.telesom_enabled !== false,
+        somtel_enabled: data.somtel_enabled !== false,
+        soltelco_enabled: data.soltelco_enabled !== false,
+        service_closed_message:
+          typeof data.service_closed_message === 'string' && data.service_closed_message.trim()
+            ? data.service_closed_message
+            : DEFAULT_SERVICE_CLOSED_MESSAGE,
         updated_by: typeof data.updated_by === 'string' ? data.updated_by : undefined,
         updated_at: toIsoTimestamp(data.updated_at) || undefined,
       });
@@ -1044,20 +1058,24 @@ export function subscribeSystemConfig(
   );
 }
 
-export async function setMaintenanceMode(
-  enabled: boolean,
-  message: string,
+async function writeSystemConfigDoc(
+  config: SystemAppConfig,
   adminUid: string,
-  registrationFeeSlsh: number = REGISTRATION_PAYMENT_AMOUNT,
 ): Promise<void> {
-  const cleanMsg = message.trim().slice(0, 500) || DEFAULT_MAINTENANCE_MESSAGE;
-  const cleanFee = Math.min(10_000_000, Math.max(1, Math.round(registrationFeeSlsh)));
+  const cleanMsg = config.maintenance_message.trim().slice(0, 500) || DEFAULT_MAINTENANCE_MESSAGE;
+  const cleanFee = Math.min(10_000_000, Math.max(1, Math.round(config.registration_fee_slsh)));
+  const cleanClosedMsg =
+    config.service_closed_message.trim().slice(0, 500) || DEFAULT_SERVICE_CLOSED_MESSAGE;
   try {
     await setDoc(doc(db, 'app_config', 'system'), {
       config_key: 'system',
-      maintenance_mode: Boolean(enabled),
+      maintenance_mode: Boolean(config.maintenance_mode),
       maintenance_message: cleanMsg,
       registration_fee_slsh: cleanFee,
+      telesom_enabled: config.telesom_enabled !== false,
+      somtel_enabled: config.somtel_enabled !== false,
+      soltelco_enabled: config.soltelco_enabled !== false,
+      service_closed_message: cleanClosedMsg,
       updated_by: adminUid,
       updated_at: serverTimestamp(),
     });
@@ -1067,6 +1085,28 @@ export async function setMaintenanceMode(
     }
     throw error;
   }
+}
+
+export async function setMaintenanceMode(
+  enabled: boolean,
+  message: string,
+  adminUid: string,
+  registrationFeeSlsh: number = REGISTRATION_PAYMENT_AMOUNT,
+  currentConfig?: Partial<SystemAppConfig>,
+): Promise<void> {
+  await writeSystemConfigDoc(
+    {
+      maintenance_mode: Boolean(enabled),
+      maintenance_message: message,
+      registration_fee_slsh: registrationFeeSlsh,
+      telesom_enabled: currentConfig?.telesom_enabled !== false,
+      somtel_enabled: currentConfig?.somtel_enabled !== false,
+      soltelco_enabled: currentConfig?.soltelco_enabled !== false,
+      service_closed_message:
+        currentConfig?.service_closed_message || DEFAULT_SERVICE_CLOSED_MESSAGE,
+    },
+    adminUid,
+  );
 }
 
 export async function setRegistrationFeeSlsh(
@@ -1078,23 +1118,49 @@ export async function setRegistrationFeeSlsh(
   if (!Number.isFinite(cleanFee) || cleanFee < 1 || cleanFee > 10_000_000) {
     throw new Error('Lacagta diiwaangelintu waa inay u dhexaysaa 1 iyo 10,000,000 SLSH.');
   }
-  const cleanMsg =
-    currentConfig.maintenance_message.trim().slice(0, 500) || DEFAULT_MAINTENANCE_MESSAGE;
-  try {
-    await setDoc(doc(db, 'app_config', 'system'), {
-      config_key: 'system',
-      maintenance_mode: Boolean(currentConfig.maintenance_mode),
-      maintenance_message: cleanMsg,
+  await writeSystemConfigDoc(
+    {
+      ...currentConfig,
       registration_fee_slsh: cleanFee,
-      updated_by: adminUid,
-      updated_at: serverTimestamp(),
-    });
-  } catch (error) {
-    if (isPermissionDeniedError(error)) {
-      handleFirestoreError(error, OperationType.WRITE, 'app_config/system');
-    }
-    throw error;
-  }
+    },
+    adminUid,
+  );
+}
+
+export async function setServiceAvailability(
+  service: TspService,
+  enabled: boolean,
+  currentConfig: SystemAppConfig,
+  adminUid: string,
+  closedMessageOverride?: string,
+): Promise<void> {
+  await writeSystemConfigDoc(
+    {
+      ...currentConfig,
+      telesom_enabled: service === 'telesom' ? Boolean(enabled) : currentConfig.telesom_enabled !== false,
+      somtel_enabled: service === 'somtel' ? Boolean(enabled) : currentConfig.somtel_enabled !== false,
+      soltelco_enabled: service === 'soltelco' ? Boolean(enabled) : currentConfig.soltelco_enabled !== false,
+      service_closed_message:
+        closedMessageOverride !== undefined
+          ? closedMessageOverride
+          : currentConfig.service_closed_message,
+    },
+    adminUid,
+  );
+}
+
+export async function saveServiceClosedMessage(
+  message: string,
+  currentConfig: SystemAppConfig,
+  adminUid: string,
+): Promise<void> {
+  await writeSystemConfigDoc(
+    {
+      ...currentConfig,
+      service_closed_message: message,
+    },
+    adminUid,
+  );
 }
 
 // =========================================================================

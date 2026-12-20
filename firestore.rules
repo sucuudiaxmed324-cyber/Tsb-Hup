@@ -273,7 +273,18 @@ service cloud.firestore {
 
     function isValidAppConfig(data) {
       return data.keys().hasAll(['config_key', 'maintenance_mode', 'maintenance_message', 'updated_by', 'updated_at']) &&
-        data.keys().hasOnly(['config_key', 'maintenance_mode', 'maintenance_message', 'registration_fee_slsh', 'updated_by', 'updated_at']) &&
+        data.keys().hasOnly([
+          'config_key',
+          'maintenance_mode',
+          'maintenance_message',
+          'registration_fee_slsh',
+          'telesom_enabled',
+          'somtel_enabled',
+          'soltelco_enabled',
+          'service_closed_message',
+          'updated_by',
+          'updated_at'
+        ]) &&
         data.config_key is string &&
         data.config_key == 'system' &&
         data.maintenance_mode is bool &&
@@ -281,6 +292,10 @@ service cloud.firestore {
         data.maintenance_message.size() >= 1 &&
         data.maintenance_message.size() <= 500 &&
         (!('registration_fee_slsh' in data) || (data.registration_fee_slsh is number && data.registration_fee_slsh >= 1 && data.registration_fee_slsh <= 10000000)) &&
+        (!('telesom_enabled' in data) || data.telesom_enabled is bool) &&
+        (!('somtel_enabled' in data) || data.somtel_enabled is bool) &&
+        (!('soltelco_enabled' in data) || data.soltelco_enabled is bool) &&
+        (!('service_closed_message' in data) || (data.service_closed_message is string && data.service_closed_message.size() >= 1 && data.service_closed_message.size() <= 500)) &&
         data.updated_by is string &&
         data.updated_by.size() >= 1 &&
         data.updated_by.size() <= 128 &&

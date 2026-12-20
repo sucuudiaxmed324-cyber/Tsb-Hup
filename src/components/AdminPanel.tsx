@@ -14,6 +14,7 @@ import {
   Globe,
   Headphones,
   Loader2,
+  Lock,
   LockOpen,
   MailCheck,
   Minus,
@@ -52,18 +53,21 @@ import {
   adminSetPaymentReviewStatus,
   adminSetUserBlocked,
   DEFAULT_MAINTENANCE_MESSAGE,
+  DEFAULT_SERVICE_CLOSED_MESSAGE,
   deleteAdminBroadcast,
   deleteAppUpdate,
   deleteDirectUserMessage,
   formatAuthError,
   publishAppUpdate,
   REGISTRATION_PAYMENT_AMOUNT,
+  saveServiceClosedMessage,
   sendAdminBroadcast,
   sendAdminVerificationEmail,
   sendDirectUserMessage,
   sendUpdateReminderToOutdatedUsers,
   setMaintenanceMode,
   setRegistrationFeeSlsh,
+  setServiceAvailability,
   subscribeAllDirectMessagesForAdmin,
   subscribeAllSupportThreadsForAdmin,
   subscribeAllUsersForAdmin,
@@ -92,7 +96,9 @@ import type {
   SendMoneyCurrency,
   SupportThread,
   SystemAppConfig,
+  TspService,
 } from '../lib/tsp-types';
+import { SERVICE_THEMES, ServiceBrandBadge } from './ServiceBrandBadge';
 import { SupportChatView } from './SupportChatView';
 
 type AdminSubTab =
@@ -217,6 +223,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [maintBusy, setMaintBusy] = useState(false);
   const [maintError, setMaintError] = useState<string | null>(null);
 
+  // Per-service ON/OFF controls (TELESOM, SOMTEL, SOLTELCO)
+  const [serviceClosedMessage, setServiceClosedMessage] = useState(
+    systemConfig.service_closed_message || DEFAULT_SERVICE_CLOSED_MESSAGE,
+  );
+  const [serviceBusyKey, setServiceBusyKey] = useState<TspService | 'message' | null>(null);
+  const [serviceError, setServiceError] = useState<string | null>(null);
+
   const [feeInput, setFeeInput] = useState(() => String(currentRegistrationFee));
   const [feeBusy, setFeeBusy] = useState(false);
   const [feeError, setFeeError] = useState<string | null>(null);
@@ -295,6 +308,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   useEffect(() => {
     setMaintMessage(systemConfig.maintenance_message || DEFAULT_MAINTENANCE_MESSAGE);
   }, [systemConfig.maintenance_message]);
+
+  useEffect(() => {
+    setServiceClosedMessage(
+      systemConfig.service_closed_message || DEFAULT_SERVICE_CLOSED_MESSAGE,
+    );
+  }, [systemConfig.service_closed_message]);
 
   useEffect(() => {
     setFeeInput(String(currentRegistrationFee));
@@ -609,7 +628,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setMaintError(null);
     setMaintBusy(true);
     try {
-      await setMaintenanceMode(nextEnabled, maintMessage, user.uid, currentRegistrationFee);
+      await setMaintenanceMode(
+        nextEnabled,
+        maintMessage,
+        user.uid,
+        currentRegistrationFee,
+        {
+          ...systemConfig,
+          service_closed_message: serviceClosedMessage,
+        },
+      );
       void notifyTspActivity(
         nextEnabled ? 'Dayactir Waa La Daaray' : 'App-ku Waa Furan Yahay',
         'Xogta waa la kaydiyey.',
@@ -619,6 +647,67 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setMaintError(err instanceof Error ? err.message : 'Kaydinta way fashilantay.');
     } finally {
       setMaintBusy(false);
+    }
+  };
+
+  const handleToggleService = async (service: TspService, nextEnabled: boolean) => {
+    if (serviceBusyKey !== null) return;
+    setServiceError(null);
+    setServiceBusyKey(service);
+    const label = SERVICE_THEMES[service].label;
+    try {
+      await setServiceAvailability(
+        service,
+        nextEnabled,
+        {
+          ...systemConfig,
+          maintenance_message: maintMessage,
+          registration_fee_slsh: currentRegistrationFee,
+        },
+        user.uid,
+        serviceClosedMessage,
+      );
+      void notifyTspActivity(
+        nextEnabled ? `${label} — Waa La Furay (ON)` : `${label} — Waa La Xidhay (OFF)`,
+        nextEnabled
+          ? `Users-ka hadda way gali karaan adeegga ${label}.`
+          : `Users-ka waxaa loo sheegayaa in ${label} la soo wado.`,
+        nextEnabled ? 'success' : 'warning',
+      );
+    } catch (err) {
+      setServiceError(
+        err instanceof Error ? err.message : 'Kaydinta xaaladda adeegga way fashilantay.',
+      );
+    } finally {
+      setServiceBusyKey(null);
+    }
+  };
+
+  const handleSaveServiceClosedMessage = async () => {
+    if (serviceBusyKey !== null) return;
+    setServiceError(null);
+    setServiceBusyKey('message');
+    try {
+      await saveServiceClosedMessage(
+        serviceClosedMessage,
+        {
+          ...systemConfig,
+          maintenance_message: maintMessage,
+          registration_fee_slsh: currentRegistrationFee,
+        },
+        user.uid,
+      );
+      void notifyTspActivity(
+        'Fariinta Adeegga Xidhan',
+        'Fariinta cusub ee users-ka waa la kaydiyey.',
+        'success',
+      );
+    } catch (err) {
+      setServiceError(
+        err instanceof Error ? err.message : 'Kaydinta fariinta way fashilantay.',
+      );
+    } finally {
+      setServiceBusyKey(null);
     }
   };
 
@@ -645,9 +734,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       await setRegistrationFeeSlsh(
         rounded,
         {
-          maintenance_mode: systemConfig.maintenance_mode,
+          ...systemConfig,
           maintenance_message: maintMessage,
           registration_fee_slsh: rounded,
+          service_closed_message: serviceClosedMessage,
         },
         user.uid,
       );
@@ -1316,6 +1406,32 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             >
               <Coins className="h-3.5 w-3.5 shrink-0" />
               <span>Khidmada: {formatPlainNumber(currentRegistrationFee)} SLSH</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSubTab('system')}
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold whitespace-nowrap transition ${
+                !systemConfig.telesom_enabled ||
+                !systemConfig.somtel_enabled ||
+                !systemConfig.soltelco_enabled
+                  ? 'border-amber-500/60 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                  : 'border-[#12A150]/40 bg-[#12A150]/10 text-[#12A150]'
+              }`}
+            >
+              <Lock className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                {(() => {
+                  const openCount = [
+                    systemConfig.telesom_enabled !== false,
+                    systemConfig.somtel_enabled !== false,
+                    systemConfig.soltelco_enabled !== false,
+                  ].filter(Boolean).length;
+                  return openCount === 3
+                    ? 'Adeegyada: 3/3 ON'
+                    : `Adeegyada: ${openCount}/3 ON`;
+                })()}
+              </span>
             </button>
 
             <button
@@ -3671,9 +3787,155 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         </section>
       )}
 
-      {/* SUB-TAB 7: SYSTEM MAINTENANCE MODE & REGISTRATION FEE */}
+      {/* SUB-TAB 7: SYSTEM SERVICES ON/OFF, MAINTENANCE MODE & REGISTRATION FEE */}
       {subTab === 'system' && (
         <div className="space-y-5">
+          {/* Per-service ON / OFF Switch Controls */}
+          <section className="tsp-card p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#063CA4]/10 text-[#063CA4] dark:bg-[#12C9F3]/15 dark:text-[#12C9F3]">
+                  <Lock className="h-6 w-6" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold">Xakamaynta Adeegyada (ON / OFF)</h2>
+                  <p className="text-xs text-[var(--tsp-text-muted)]">
+                    Xidh (OFF) ama fur (ON) mid kasta oo ka mid ah 3-da adeeg. Marka adeeg OFF yahay, users-ku waxay arkayaan in adeeggaas la soo wado. Adigu Admin ahaan mar walba waad gali kartaa.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="divide-y divide-[var(--tsp-border)] rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)]">
+              {(
+                [
+                  {
+                    service: 'telesom' as TspService,
+                    enabled: systemConfig.telesom_enabled !== false,
+                    desc: 'Adeegga ZAAD / Sarrif & Lacag Diris (Telesom)',
+                  },
+                  {
+                    service: 'somtel' as TspService,
+                    enabled: systemConfig.somtel_enabled !== false,
+                    desc: 'Adeegga eDahab / Sarrif & Lacag Diris (Somtel)',
+                  },
+                  {
+                    service: 'soltelco' as TspService,
+                    enabled: systemConfig.soltelco_enabled !== false,
+                    desc: 'Adeegga Soltelco / Sarrif & Lacag Diris',
+                  },
+                ]
+              ).map(({ service, enabled, desc }) => {
+                const theme = SERVICE_THEMES[service];
+                const isBusy = serviceBusyKey === service;
+                return (
+                  <div
+                    key={service}
+                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <ServiceBrandBadge service={service} size="md" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className={`text-sm font-black tracking-wide ${theme.accentDarkClass}`}>
+                            {theme.label}
+                          </span>
+                          <span
+                            className={`text-xs font-extrabold ${
+                              enabled
+                                ? 'text-[#12A150]'
+                                : 'text-amber-600 dark:text-amber-400'
+                            }`}
+                          >
+                            {enabled ? '· FURAN' : '· XIDHAN'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[var(--tsp-text-muted)] truncate">{desc}</p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={enabled}
+                      aria-label={`${theme.label} ${enabled ? 'ON' : 'OFF'}`}
+                      disabled={serviceBusyKey !== null}
+                      onClick={() => void handleToggleService(service, !enabled)}
+                      className={`inline-flex min-h-[42px] min-w-[96px] shrink-0 items-center justify-between gap-2 rounded-full border-2 px-1.5 py-1 text-xs font-black transition active:scale-95 disabled:opacity-60 ${
+                        enabled
+                          ? 'border-[#12A150] bg-[#12A150] text-white'
+                          : 'border-amber-500/70 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                      }`}
+                    >
+                      {enabled ? (
+                        <>
+                          <span className="pl-2 tracking-wider">ON</span>
+                          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-[#12A150] shadow-sm">
+                            {isBusy ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <LockOpen className="h-3.5 w-3.5" />
+                            )}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-600 text-white shadow-sm">
+                            {isBusy ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Lock className="h-3.5 w-3.5" />
+                            )}
+                          </span>
+                          <span className="pr-2 tracking-wider">OFF</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div>
+              <label htmlFor="service-closed-msg" className="mb-1.5 block text-sm font-bold">
+                Fariinta Users-ka Loo Sheegayo Marka Adeeg Xidhan Yahay
+              </label>
+              <textarea
+                id="service-closed-msg"
+                rows={2}
+                maxLength={500}
+                value={serviceClosedMessage}
+                onChange={(e) => setServiceClosedMessage(e.target.value)}
+                placeholder="Tusaale: Adeeggan waa la soo wadaa — fadlan dib u soo noqo dhowaan."
+                className="tsp-input min-h-[76px] py-2.5 text-sm"
+              />
+            </div>
+
+            {serviceError && (
+              <div className="rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3.5 py-2.5 text-sm text-[#E53935]">
+                {serviceError}
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="button"
+                disabled={serviceBusyKey !== null}
+                onClick={() => void handleSaveServiceClosedMessage()}
+                className="tsp-btn-primary inline-flex min-h-[44px] items-center justify-center gap-2 px-5 text-xs uppercase disabled:opacity-50 whitespace-nowrap"
+              >
+                {serviceBusyKey === 'message' ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Check className="h-4 w-4" />
+                )}
+                <span>
+                  {serviceBusyKey === 'message' ? 'Waa la kaydinayaa...' : 'KAYDI FARIINTA'}
+                </span>
+              </button>
+            </div>
+          </section>
+
           {renderRegistrationFeeEditorCard()}
 
           <section className="tsp-card p-5 space-y-4">

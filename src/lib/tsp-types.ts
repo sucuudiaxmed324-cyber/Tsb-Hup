@@ -110,6 +110,10 @@ export interface SystemAppConfig {
   maintenance_mode: boolean;
   maintenance_message: string;
   registration_fee_slsh: number;
+  telesom_enabled: boolean;
+  somtel_enabled: boolean;
+  soltelco_enabled: boolean;
+  service_closed_message: string;
   updated_by?: string;
   updated_at?: string;
 }

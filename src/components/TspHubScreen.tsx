@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
   ArrowRight,
+  Clock,
+  Lock,
   LogOut,
   Moon,
   Settings,
@@ -8,12 +10,16 @@ import {
   Sun,
   X,
 } from 'lucide-react';
+import type { TspService } from '../lib/tsp-types';
+import { SERVICE_THEMES, ServiceBrandBadge } from './ServiceBrandBadge';
 
 interface TspHubScreenProps {
   userName?: string;
   userEmail?: string;
   isAdmin?: boolean;
   darkMode: boolean;
+  serviceStatus?: Record<TspService, boolean>;
+  serviceClosedMessage?: string;
   onToggleDarkMode: () => void;
   onOpenTelesom: () => void;
   onOpenSomtel: () => void;
@@ -108,6 +114,8 @@ export const TspHubScreen: React.FC<TspHubScreenProps> = ({
   userEmail,
   isAdmin,
   darkMode,
+  serviceStatus = { telesom: true, somtel: true, soltelco: true },
+  serviceClosedMessage = 'Adeeggan waa la soo wadaa. Waan ku shaqaynaynaa si dhakhso ah — fadlan dib u soo noqo dhowaan.',
   onToggleDarkMode,
   onOpenTelesom,
   onOpenSomtel,
@@ -117,6 +125,20 @@ export const TspHubScreen: React.FC<TspHubScreenProps> = ({
   onSignOut,
 }) => {
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [closedModalService, setClosedModalService] = useState<TspService | null>(null);
+
+  const handleSelectService = (service: TspService, openFn: () => void) => {
+    const enabled = serviceStatus[service] !== false;
+    if (!enabled && !isAdmin) {
+      setClosedModalService(service);
+      return;
+    }
+    openFn();
+  };
+
+  const telesomOpen = serviceStatus.telesom !== false;
+  const somtelOpen = serviceStatus.somtel !== false;
+  const soltelcoOpen = serviceStatus.soltelco !== false;
 
   return (
     <div
@@ -173,18 +195,36 @@ export const TspHubScreen: React.FC<TspHubScreenProps> = ({
           {/* 1. TELESOM — Opens all existing app services */}
           <button
             type="button"
-            onClick={onOpenTelesom}
-            className="group flex w-full items-center gap-3.5 rounded-[22px] border-[3px] border-white bg-[#02329E]/85 px-4 py-4 text-left shadow-[0_12px_28px_rgba(0,10,55,0.35)] backdrop-blur-sm transition duration-150 hover:bg-[#053DB8]/95 active:scale-[0.98] sm:px-5"
+            onClick={() => handleSelectService('telesom', onOpenTelesom)}
+            className={`group relative flex w-full items-center gap-3.5 rounded-[22px] border-[3px] px-4 py-4 text-left shadow-[0_12px_28px_rgba(0,10,55,0.35)] backdrop-blur-sm transition duration-150 active:scale-[0.98] sm:px-5 ${
+              !telesomOpen && !isAdmin
+                ? 'border-white/60 bg-[#02329E]/60 opacity-85 hover:opacity-100'
+                : 'border-white bg-[#02329E]/85 hover:bg-[#053DB8]/95'
+            }`}
           >
             <TelesomMark />
             <div className="h-14 w-[2.5px] shrink-0 rounded-full bg-white/85" aria-hidden="true" />
             <div className="min-w-0 flex-1 pl-1">
-              <div className="text-2xl font-black tracking-wide text-white sm:text-[27px]">
-                TELESOM
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-2xl font-black tracking-wide text-white sm:text-[27px]">
+                  TELESOM
+                </span>
+                {!telesomOpen && isAdmin && (
+                  <span className="text-[11px] font-extrabold text-[#FFE000]">· OFF</span>
+                )}
               </div>
               <div className="mt-0.5 flex items-center gap-1.5 text-base font-semibold text-white/90">
-                <span>Apps</span>
-                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                {!telesomOpen && !isAdmin ? (
+                  <>
+                    <Lock className="h-4 w-4 text-[#FFE000]" />
+                    <span className="text-[#FFE000]">Waa la soo wadaa</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Apps</span>
+                    <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                  </>
+                )}
               </div>
             </div>
           </button>
@@ -194,9 +234,18 @@ export const TspHubScreen: React.FC<TspHubScreenProps> = ({
             {/* SOMTEL — Opens isolated Somtel service */}
             <button
               type="button"
-              onClick={onOpenSomtel}
-              className="group flex flex-col items-start rounded-[22px] border-[3px] border-white bg-[#02329E]/85 px-4 pt-4 pb-3.5 text-left shadow-[0_12px_28px_rgba(0,10,55,0.32)] backdrop-blur-sm transition duration-150 hover:bg-[#053DB8]/95 active:scale-[0.98]"
+              onClick={() => handleSelectService('somtel', onOpenSomtel)}
+              className={`group relative flex flex-col items-start rounded-[22px] border-[3px] px-4 pt-4 pb-3.5 text-left shadow-[0_12px_28px_rgba(0,10,55,0.32)] backdrop-blur-sm transition duration-150 active:scale-[0.98] ${
+                !somtelOpen && !isAdmin
+                  ? 'border-white/60 bg-[#02329E]/60 opacity-85 hover:opacity-100'
+                  : 'border-white bg-[#02329E]/85 hover:bg-[#053DB8]/95'
+              }`}
             >
+              {!somtelOpen && isAdmin && (
+                <span className="absolute top-2.5 right-3 text-[10px] font-extrabold text-[#FFE000]">
+                  OFF
+                </span>
+              )}
               <div className="mb-1.5 flex w-full justify-center">
                 <SomtelFlameMark />
               </div>
@@ -204,8 +253,17 @@ export const TspHubScreen: React.FC<TspHubScreenProps> = ({
                 SOMTEL
               </div>
               <div className="mt-1 flex min-h-[34px] w-full items-center justify-center gap-1 text-xs font-semibold leading-tight text-white/95">
-                <span>Apps</span>
-                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                {!somtelOpen && !isAdmin ? (
+                  <>
+                    <Lock className="h-3.5 w-3.5 shrink-0 text-[#FFE000]" />
+                    <span className="text-[#FFE000]">Waa la soo wadaa</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Apps</span>
+                    <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                  </>
+                )}
               </div>
               <div className="mt-2 h-[3px] w-full rounded-full bg-[#FFE000]" />
             </button>
@@ -213,13 +271,22 @@ export const TspHubScreen: React.FC<TspHubScreenProps> = ({
             {/* SOLTELCO — Opens isolated Soltelco service */}
             <button
               type="button"
-              onClick={onOpenSoltelco}
-              className="group relative flex flex-col items-start overflow-hidden rounded-[22px] border-[3px] border-white px-4 pt-4 pb-3.5 text-left shadow-[0_12px_28px_rgba(0,10,55,0.32)] backdrop-blur-sm transition duration-150 hover:brightness-110 active:scale-[0.98]"
+              onClick={() => handleSelectService('soltelco', onOpenSoltelco)}
+              className={`group relative flex flex-col items-start overflow-hidden rounded-[22px] border-[3px] px-4 pt-4 pb-3.5 text-left shadow-[0_12px_28px_rgba(0,10,55,0.32)] backdrop-blur-sm transition duration-150 active:scale-[0.98] ${
+                !soltelcoOpen && !isAdmin
+                  ? 'border-white/60 opacity-85 hover:opacity-100'
+                  : 'border-white hover:brightness-110'
+              }`}
               style={{
                 background:
                   'radial-gradient(circle at 50% 24%, rgba(168, 38, 255, 0.85) 0%, rgba(45, 22, 165, 0.92) 55%, #02329E 100%)',
               }}
             >
+              {!soltelcoOpen && isAdmin && (
+                <span className="absolute top-2.5 right-3 text-[10px] font-extrabold text-[#FFE000]">
+                  OFF
+                </span>
+              )}
               <div className="mb-1.5 flex w-full justify-center">
                 <SoltelcoBoltMark />
               </div>
@@ -227,8 +294,17 @@ export const TspHubScreen: React.FC<TspHubScreenProps> = ({
                 SOLTELCO
               </div>
               <div className="mt-1 flex min-h-[34px] w-full items-center justify-center gap-1 text-xs font-semibold leading-tight text-white/95">
-                <span>Apps</span>
-                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                {!soltelcoOpen && !isAdmin ? (
+                  <>
+                    <Lock className="h-3.5 w-3.5 shrink-0 text-[#FFE000]" />
+                    <span className="text-[#FFE000]">Waa la soo wadaa</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Apps</span>
+                    <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                  </>
+                )}
               </div>
               <div className="mt-2 h-[3px] w-full rounded-full bg-fuchsia-300" />
             </button>
@@ -336,6 +412,44 @@ export const TspHubScreen: React.FC<TspHubScreenProps> = ({
                 <span>Ka Bax Akoonka (Sign Out)</span>
               </button>
             </div>
+          </div>
+        </div>
+      )}
+      {/* Closed / Coming Soon Service Modal */}
+      {closedModalService && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="closed-service-title"
+          onClick={() => setClosedModalService(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl border-2 border-white/30 bg-[#05237A] p-6 text-center text-white shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-center">
+              <ServiceBrandBadge service={closedModalService} size="xl" />
+            </div>
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#FFE000]">
+                <Clock className="h-3.5 w-3.5" />
+                <span>Adeeggan Waa Xidhan Yahay</span>
+              </div>
+              <h2 id="closed-service-title" className="text-xl font-black tracking-tight">
+                {SERVICE_THEMES[closedModalService].label} — Waa La Soo Wadaa
+              </h2>
+              <p className="text-sm leading-relaxed text-white/90 whitespace-pre-wrap break-words">
+                {serviceClosedMessage}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setClosedModalService(null)}
+              className="flex min-h-[48px] w-full items-center justify-center rounded-2xl bg-white px-5 text-sm font-extrabold uppercase text-[#02329E] shadow-lg transition hover:bg-white/95 active:scale-[0.98]"
+            >
+              Waa Yahay
+            </button>
           </div>
         </div>
       )}

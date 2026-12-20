@@ -388,6 +388,24 @@
           "type": "number",
           "description": "Admin-configurable one-time registration fee in SLSH (default 4000)."
         },
+        "telesom_enabled": {
+          "type": "boolean",
+          "description": "Whether the TELESOM service is open (ON) to regular users (default true)."
+        },
+        "somtel_enabled": {
+          "type": "boolean",
+          "description": "Whether the SOMTEL service is open (ON) to regular users (default true)."
+        },
+        "soltelco_enabled": {
+          "type": "boolean",
+          "description": "Whether the SOLTELCO service is open (ON) to regular users (default true)."
+        },
+        "service_closed_message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Message shown to regular users when they try to open a service that is turned OFF."
+        },
         "updated_by": {
           "type": "string",
           "minLength": 1,

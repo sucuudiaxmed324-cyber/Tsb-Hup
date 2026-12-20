@@ -24,6 +24,7 @@ import { clearDeviceTelemetryCache } from '../lib/device-info';
 import {
   auth,
   DEFAULT_MAINTENANCE_MESSAGE,
+  DEFAULT_SERVICE_CLOSED_MESSAGE,
   fetchUserProfile,
   REGISTRATION_PAYMENT_AMOUNT,
   reportDevicePresence,
@@ -81,6 +82,10 @@ export const RootShellContext = React.createContext<RootShellContextValue>({
     maintenance_mode: false,
     maintenance_message: DEFAULT_MAINTENANCE_MESSAGE,
     registration_fee_slsh: REGISTRATION_PAYMENT_AMOUNT,
+    telesom_enabled: true,
+    somtel_enabled: true,
+    soltelco_enabled: true,
+    service_closed_message: DEFAULT_SERVICE_CLOSED_MESSAGE,
   },
   appUpdates: [],
   releasesWithBaseline: [DEFAULT_BASELINE_RELEASE],
@@ -183,6 +188,10 @@ export const RootLayout: React.FC = () => {
     maintenance_mode: false,
     maintenance_message: DEFAULT_MAINTENANCE_MESSAGE,
     registration_fee_slsh: REGISTRATION_PAYMENT_AMOUNT,
+    telesom_enabled: true,
+    somtel_enabled: true,
+    soltelco_enabled: true,
+    service_closed_message: DEFAULT_SERVICE_CLOSED_MESSAGE,
   });
   const [preferAdminLanding, setPreferAdminLanding] = useState(false);
   const [activeHubService, setActiveHubService] = useState<'hub' | 'caawimo' | TspService>('hub');
@@ -581,11 +590,30 @@ export const RootLayout: React.FC = () => {
     queryClient.clear();
   };
 
-  const openService = React.useCallback((service: TspService, targetTab?: DashboardTab) => {
-    setPreferAdminLanding(false);
-    setPendingTabHint(targetTab ?? null);
-    setActiveHubService(service);
-  }, []);
+  const serviceStatus = React.useMemo<Record<TspService, boolean>>(
+    () => ({
+      telesom: systemConfig.telesom_enabled !== false,
+      somtel: systemConfig.somtel_enabled !== false,
+      soltelco: systemConfig.soltelco_enabled !== false,
+    }),
+    [
+      systemConfig.soltelco_enabled,
+      systemConfig.somtel_enabled,
+      systemConfig.telesom_enabled,
+    ],
+  );
+
+  const openService = React.useCallback(
+    (service: TspService, targetTab?: DashboardTab) => {
+      if (!isAdmin && !serviceStatus[service]) {
+        return;
+      }
+      setPreferAdminLanding(false);
+      setPendingTabHint(targetTab ?? null);
+      setActiveHubService(service);
+    },
+    [isAdmin, serviceStatus],
+  );
 
   const openHubHome = React.useCallback(() => {
     setPreferAdminLanding(false);
@@ -600,6 +628,16 @@ export const RootLayout: React.FC = () => {
   const isCaawimoOpen = activeHubService === 'caawimo';
   const resolvedActiveService: TspService =
     activeHubService === 'hub' || activeHubService === 'caawimo' ? 'telesom' : activeHubService;
+  const isActiveServiceClosedForUser = Boolean(
+    user &&
+      registrationPaid &&
+      !isBlocked &&
+      !inMaintenance &&
+      !isAdmin &&
+      activeHubService !== 'hub' &&
+      activeHubService !== 'caawimo' &&
+      !serviceStatus[activeHubService],
+  );
   const headerBrandService: BrandServiceKey | null =
     user && registrationPaid && !isBlocked && !inMaintenance
       ? isCaawimoOpen
@@ -659,6 +697,8 @@ export const RootLayout: React.FC = () => {
             userEmail={user?.email || undefined}
             isAdmin={isAdmin}
             darkMode={darkMode}
+            serviceStatus={serviceStatus}
+            serviceClosedMessage={systemConfig.service_closed_message}
             onToggleDarkMode={() => setDarkMode((prev) => !prev)}
             onOpenTelesom={() => openService('telesom')}
             onOpenSomtel={() => openService('somtel')}
@@ -871,6 +911,30 @@ export const RootLayout: React.FC = () => {
                 }}
                 onBackOrSignOut={handleSignOut}
               />
+            ) : isActiveServiceClosedForUser ? (
+              <section className="tsp-card mx-auto mt-6 max-w-md p-6 text-center space-y-4">
+                <div className="flex justify-center">
+                  <ServiceBrandBadge service={resolvedActiveService} size="xl" />
+                </div>
+                <div className="space-y-1.5">
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                    Adeeggan Waa Xidhan Yahay
+                  </p>
+                  <h1 className="text-xl font-extrabold tracking-tight">
+                    {SERVICE_THEMES[resolvedActiveService].label} — Waa La Soo Wadaa
+                  </h1>
+                  <p className="text-sm leading-relaxed text-[var(--tsp-text)] whitespace-pre-wrap break-words">
+                    {systemConfig.service_closed_message}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={openHubHome}
+                  className="tsp-btn-primary flex min-h-[48px] w-full items-center justify-center px-5 text-sm uppercase"
+                >
+                  Ku Noqo Bogga Hore
+                </button>
+              </section>
             ) : isCaawimoOpen && user ? (
               isAdmin ? (
                 <AdminCaawimoView user={user} onBack={openHubHome} />
