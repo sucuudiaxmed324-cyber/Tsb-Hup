@@ -1,9 +1,9 @@
 import { createWorker, PSM, type Worker } from 'tesseract.js';
 import { classifyRegistrationPaymentSms } from './ussd-sms-result';
 
-export const MAX_SCAN_DURATION_MS = 9_000;
+export const MAX_SCAN_DURATION_MS = 8_000;
 const WORKER_INIT_ATTEMPT_TIMEOUT_MS = 3_500;
-const API_SCAN_TIMEOUT_MS = 2_000;
+const API_SCAN_TIMEOUT_MS = 5_500;
 
 let apiScanAvailable: boolean | null = null;
 
@@ -286,8 +286,10 @@ export function splitOcrTextIntoSmsCandidates(rawText: string): string[] {
     pushCandidate(para);
   }
 
-  // 2. Telecom SMS prefix splits ([-[--ZAAD, Tixraac:, ZAAD, eDahab)
-  const markerSplit = rawText.split(/(?=(?:\[-\[|\bzaad\b|\bedahab\b|\btixraac\s*[:\-]))/i);
+  // 2. Telecom SMS prefix splits ([-[--ZAAD, Tixraac:, ZAAD, eDahab, Somtel, Soltelco, Telesom)
+  const markerSplit = rawText.split(
+    /(?=(?:\[-\[|\bzaad\b|\bedahab\b|\bsomtel\b|\bsoltelco\b|\btelesom\b|\btixraac\s*[:\-]|\bwaad\s+dirtay\b|\bwaxaad\s+u\s+dirtay\b))/i,
+  );
   for (const seg of markerSplit) {
     pushCandidate(seg);
   }
@@ -392,11 +394,35 @@ function pickBestPaymentSmsCandidate(
   };
 }
 
+interface ApiScanPayload {
+  verified?: boolean;
+  smsBody?: string;
+  txRef?: string;
+  amountSlsh?: number | null;
+  txDateText?: string;
+  txDateIso?: string;
+  recipientNumber?: string;
+  recipientName?: string;
+  senderName?: string;
+  senderPhone?: string;
+  failureReason?: string;
+  messages?: unknown;
+  rawText?: unknown;
+}
+
+export interface ScreenshotScanContext {
+  expectedRecipient?: string;
+  payerName?: string;
+  payerPhone?: string;
+  todayIso?: string;
+}
+
 async function tryApiScreenshotScan(
   imageDataUrl: string,
   expectedFee: number,
   deadlineMs: number,
-): Promise<{ messages: string[]; rawText: string } | null> {
+  ctx?: ScreenshotScanContext,
+): Promise<ApiScanPayload | null> {
   if (apiScanAvailable === false || isStaticOrNativeHost()) {
     return null;
   }
@@ -411,7 +437,14 @@ async function tryApiScreenshotScan(
     const res = await fetch('/api/scan-payment-screenshot', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ imageDataUrl, expectedFee }),
+      body: JSON.stringify({
+        imageDataUrl,
+        expectedFee,
+        expectedRecipient: ctx?.expectedRecipient || '51134045',
+        payerName: ctx?.payerName || '',
+        payerPhone: ctx?.payerPhone || '',
+        todayIso: ctx?.todayIso || new Date().toISOString().slice(0, 10),
+      }),
       signal: controller.signal,
     });
     const contentType = res.headers.get('content-type') || '';
@@ -420,12 +453,7 @@ async function tryApiScreenshotScan(
       return null;
     }
     apiScanAvailable = true;
-    const data = (await res.json()) as { messages?: unknown; rawText?: unknown };
-    const messages = Array.isArray(data.messages)
-      ? data.messages.filter((m): m is string => typeof m === 'string' && m.trim().length > 0)
-      : [];
-    const rawText = typeof data.rawText === 'string' ? data.rawText : messages.join('\n\n');
-    return { messages, rawText };
+    return (await res.json()) as ApiScanPayload;
   } catch {
     return null;
   } finally {
@@ -437,34 +465,64 @@ export interface ScreenshotScanResult {
   matched: boolean;
   smsBody?: string;
   txRef?: string;
+  amountSlsh?: number;
+  txDateText?: string;
+  txDateIso?: string;
+  recipientNumber?: string;
+  recipientName?: string;
+  failureReason?: string;
   rawText?: string;
 }
 
 /**
- * Automatically scans an uploaded screenshot (with 1 or many SMS bubbles or
- * dark-mode bottom USSD confirmation popups) and extracts the matching ZAAD SLSH
- * registration transfer confirmation within a strict <= 9s hard deadline.
+ * Automatically verifies an uploaded payment screenshot (~5s target) via the
+ * server verification endpoint, falling back to fast on-device OCR only when
+ * offline or running on a static host.
  */
 export async function scanPaymentScreenshot(
   prepared: PreparedScreenshotImages,
   expectedFee: number,
+  ctx?: ScreenshotScanContext,
 ): Promise<ScreenshotScanResult> {
   const deadlineMs = Date.now() + MAX_SCAN_DURATION_MS;
 
-  // 1. Fast cloud scan ONLY when running on hosted Express/Vite server (max 2s)
-  const apiRes = await tryApiScreenshotScan(prepared.ocrDataUrl, expectedFee, deadlineMs);
+  // 1. Primary fast structured verification via server endpoint (max ~5.5s)
+  const apiRes = await tryApiScreenshotScan(prepared.ocrDataUrl, expectedFee, deadlineMs, ctx);
   if (apiRes) {
-    const apiCandidates = [
-      ...apiRes.messages,
-      ...splitOcrTextIntoSmsCandidates(apiRes.rawText),
-    ];
-    const match = pickBestPaymentSmsCandidate(apiCandidates, expectedFee);
-    if (match) {
-      return match;
+    const messages = Array.isArray(apiRes.messages)
+      ? apiRes.messages.filter((m): m is string => typeof m === 'string' && m.trim().length > 0)
+      : [];
+    const rawText = typeof apiRes.rawText === 'string' ? apiRes.rawText : messages.join('\n\n');
+
+    if (apiRes.verified && apiRes.smsBody) {
+      return {
+        matched: true,
+        smsBody: apiRes.smsBody.trim().slice(0, 600),
+        txRef: apiRes.txRef?.trim() || undefined,
+        amountSlsh:
+          typeof apiRes.amountSlsh === 'number' && Number.isFinite(apiRes.amountSlsh)
+            ? Math.round(apiRes.amountSlsh)
+            : expectedFee,
+        txDateText: apiRes.txDateText?.trim() || undefined,
+        txDateIso: apiRes.txDateIso?.trim() || undefined,
+        recipientNumber: apiRes.recipientNumber?.trim() || ctx?.expectedRecipient || '51134045',
+        recipientName: apiRes.recipientName?.trim() || undefined,
+        rawText,
+      };
     }
+
+    // Always trust the server's structured single-message decision (never fall back to legacy OCR mixing)
+    return {
+      matched: false,
+      failureReason:
+        apiRes.failureReason?.trim() ||
+        'Sawirkan lagama helin fariin sax ah oo xaqiijinaysa lacag-bixinta maanta. Fadlan soo geli sawir cad oo muujinaya fariinta lacag-dirista.',
+      smsBody: apiRes.smsBody?.trim() || undefined,
+      rawText,
+    };
   }
 
-  // 2. Fast on-device OCR with strict 9s hard deadline
+  // 2. Fast on-device OCR fallback (offline / static APK hosts)
   const worker = await getSmsOcrWorker(deadlineMs);
   const bottomCrop = cropBottomRegionCanvas(prepared.ocrCanvas, 0.48);
   const passes: Array<{ label: string; canvas: HTMLCanvasElement; minMs: number }> = [
@@ -474,7 +532,7 @@ export async function scanPaymentScreenshot(
     { label: 'full-inv', canvas: buildHighContrastCanvas(prepared.ocrCanvas, true), minMs: 1200 },
   ];
 
-  let combinedText = apiRes?.rawText || '';
+  let combinedText = '';
   for (const pass of passes) {
     const remaining = deadlineMs - Date.now();
     if (remaining < pass.minMs) {
@@ -506,6 +564,8 @@ export async function scanPaymentScreenshot(
 
   return {
     matched: false,
+    failureReason:
+      'Sawirkan lagama helin fariin sax ah oo xaqiijinaysa lacag-bixinta maanta. Fadlan soo geli sawir cad oo muujinaya fariinta lacag-dirista.',
     rawText: combinedText.trim(),
   };
 }

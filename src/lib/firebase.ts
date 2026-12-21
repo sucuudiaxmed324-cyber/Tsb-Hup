@@ -13,6 +13,7 @@ import {
   type User,
 } from 'firebase/auth';
 import {
+  arrayUnion,
   collection,
   deleteDoc,
   deleteField,
@@ -33,7 +34,7 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { normalizeSemver } from './app-version';
-import { getClientDeviceTelemetry } from './device-info';
+import { getClientDeviceTelemetry, type ClientDeviceTelemetry } from './device-info';
 import {
   base64ToBlobUrl,
   SUPPORT_VIDEO_CHUNK_CHAR_LEN,
@@ -44,6 +45,7 @@ import type {
   AdminUserRow,
   AppUpdateRelease,
   DirectMessage,
+  PaymentFailureAttempt,
   PaymentReviewStatus,
   RegistrationVerificationMethod,
   SupportMessage,
@@ -51,6 +53,7 @@ import type {
   SupportThread,
   SystemAppConfig,
   TspService,
+  UserDeviceEntry,
 } from './tsp-types';
 
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
@@ -193,6 +196,8 @@ export interface PendingSignupDraft {
 export interface RegistrationPaymentProof {
   smsBody: string;
   txRef?: string;
+  payerPhone?: string;
+  txDateText?: string;
   verificationMethod?: RegistrationVerificationMethod;
   screenshotDataUrl?: string;
 }
@@ -206,13 +211,16 @@ export interface UserProfileData {
   email_verified: boolean;
   registration_paid: boolean;
   registration_payer_name?: string;
+  registration_payer_phone?: string;
   registration_payment_amount?: number;
   registration_payment_tx_ref?: string;
+  registration_payment_date?: string;
   registration_payment_sms?: string;
   registration_verification_method?: RegistrationVerificationMethod;
   registration_payment_screenshot?: string;
   payment_review_status?: PaymentReviewStatus;
   payment_reviewed_at?: string;
+  known_device_ids?: string[];
   is_blocked?: boolean;
   blocked_reason?: string;
 }
@@ -264,6 +272,42 @@ function sanitizeTxRef(raw?: string): string | undefined {
   if (!raw) return undefined;
   const clean = raw.trim().replace(/[^A-Za-z0-9\-_]/g, '').slice(0, 64);
   return clean.length >= 1 ? clean : undefined;
+}
+
+function sanitizePayerPhone(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  const clean = raw.trim().replace(/[^0-9+\s()-]/g, '').replace(/\s+/g, ' ').slice(0, 32);
+  return clean.length >= 4 ? clean : undefined;
+}
+
+function sanitizePaymentDate(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  const clean = raw.trim().replace(/\s+/g, ' ').slice(0, 64);
+  return clean.length >= 4 ? clean : undefined;
+}
+
+function parseKnownDeviceIds(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const ids = raw
+    .filter((item): item is string => typeof item === 'string' && item.length >= 4 && item.length <= 40)
+    .slice(0, 10);
+  return ids.length > 0 ? ids : undefined;
+}
+
+async function upsertUserDeviceDoc(uid: string, telemetry: ClientDeviceTelemetry): Promise<void> {
+  if (!uid || !telemetry.device_id) return;
+  try {
+    await setDoc(doc(db, 'users', uid, 'devices', telemetry.device_id), {
+      device_id: telemetry.device_id,
+      device_model: telemetry.device_model,
+      device_platform: telemetry.device_platform,
+      device_os: telemetry.device_os,
+      app_version: telemetry.app_version,
+      last_seen_at: serverTimestamp(),
+    });
+  } catch {
+    // Non-fatal device log update
+  }
 }
 
 export function formatAuthError(error: unknown): string {
@@ -399,12 +443,16 @@ export async function ensureUserProfileDoc(
               device_platform: telemetry.device_platform,
               device_os: telemetry.device_os,
               app_version: telemetry.app_version,
+              known_device_ids: [telemetry.device_id],
               is_online: true,
               last_seen_at: serverTimestamp(),
             }
           : {}),
         created_at: serverTimestamp(),
       });
+      if (telemetry) {
+        void upsertUserDeviceDoc(user.uid, telemetry);
+      }
 
       return {
         uid: user.uid,
@@ -414,6 +462,7 @@ export async function ensureUserProfileDoc(
         is_admin: isAdminUser,
         email_verified: user.emailVerified,
         registration_paid: isAdminUser,
+        known_device_ids: telemetry ? [telemetry.device_id] : undefined,
         is_blocked: false,
       };
     }
@@ -433,6 +482,10 @@ export async function ensureUserProfileDoc(
         typeof data.registration_payer_name === 'string'
           ? data.registration_payer_name
           : undefined,
+      registration_payer_phone:
+        typeof data.registration_payer_phone === 'string'
+          ? data.registration_payer_phone
+          : undefined,
       registration_payment_amount:
         typeof data.registration_payment_amount === 'number'
           ? data.registration_payment_amount
@@ -440,6 +493,10 @@ export async function ensureUserProfileDoc(
       registration_payment_tx_ref:
         typeof data.registration_payment_tx_ref === 'string'
           ? data.registration_payment_tx_ref
+          : undefined,
+      registration_payment_date:
+        typeof data.registration_payment_date === 'string'
+          ? data.registration_payment_date
           : undefined,
       registration_payment_sms:
         typeof data.registration_payment_sms === 'string'
@@ -454,6 +511,7 @@ export async function ensureUserProfileDoc(
           : undefined,
       payment_review_status: parsePaymentReviewStatus(data.payment_review_status),
       payment_reviewed_at: toIsoTimestamp(data.payment_reviewed_at) || undefined,
+      known_device_ids: parseKnownDeviceIds(data.known_device_ids),
       is_blocked: Boolean(data.is_blocked),
       blocked_reason:
         typeof data.blocked_reason === 'string' ? data.blocked_reason : undefined,
@@ -490,6 +548,10 @@ export function subscribeOwnUserProfile(
           typeof data.registration_payer_name === 'string'
             ? data.registration_payer_name
             : undefined,
+        registration_payer_phone:
+          typeof data.registration_payer_phone === 'string'
+            ? data.registration_payer_phone
+            : undefined,
         registration_payment_amount:
           typeof data.registration_payment_amount === 'number'
             ? data.registration_payment_amount
@@ -497,6 +559,10 @@ export function subscribeOwnUserProfile(
         registration_payment_tx_ref:
           typeof data.registration_payment_tx_ref === 'string'
             ? data.registration_payment_tx_ref
+            : undefined,
+        registration_payment_date:
+          typeof data.registration_payment_date === 'string'
+            ? data.registration_payment_date
             : undefined,
         registration_payment_sms:
           typeof data.registration_payment_sms === 'string'
@@ -511,6 +577,7 @@ export function subscribeOwnUserProfile(
             : undefined,
         payment_review_status: parsePaymentReviewStatus(data.payment_review_status),
         payment_reviewed_at: toIsoTimestamp(data.payment_reviewed_at) || undefined,
+        known_device_ids: parseKnownDeviceIds(data.known_device_ids),
         is_blocked: Boolean(data.is_blocked),
         blocked_reason:
           typeof data.blocked_reason === 'string' ? data.blocked_reason : undefined,
@@ -544,6 +611,8 @@ function buildPaymentProofUpdateFields(
   const cleanFee = Math.max(1, Math.round(amountSlsh || REGISTRATION_PAYMENT_AMOUNT));
   const cleanSms = sanitizeSmsForRules(proof.smsBody);
   const cleanTxRef = sanitizeTxRef(proof.txRef);
+  const cleanPayerPhone = sanitizePayerPhone(proof.payerPhone);
+  const cleanPaymentDate = sanitizePaymentDate(proof.txDateText);
   const cleanScreenshot = normalizeScreenshotProofDataUrl(proof.screenshotDataUrl);
   if (!cleanScreenshot) {
     throw new Error(
@@ -556,6 +625,7 @@ function buildPaymentProofUpdateFields(
   return {
     registration_paid: true,
     registration_payer_name: cleanName,
+    ...(cleanPayerPhone ? { registration_payer_phone: cleanPayerPhone } : {}),
     registration_payment_amount: cleanFee,
     registration_payment_recipient: REGISTRATION_PAYMENT_RECIPIENT,
     registration_payment_sms: cleanSms,
@@ -563,6 +633,7 @@ function buildPaymentProofUpdateFields(
     registration_payment_screenshot: cleanScreenshot,
     payment_review_status: 'pending' as PaymentReviewStatus,
     ...(cleanTxRef ? { registration_payment_tx_ref: cleanTxRef } : {}),
+    ...(cleanPaymentDate ? { registration_payment_date: cleanPaymentDate } : {}),
     registration_paid_at: serverTimestamp(),
   };
 }
@@ -614,12 +685,16 @@ export async function completeSignupWithVerifiedPayment(
             device_platform: telemetry.device_platform,
             device_os: telemetry.device_os,
             app_version: telemetry.app_version,
+            known_device_ids: [telemetry.device_id],
             is_online: true,
             last_seen_at: serverTimestamp(),
           }
         : {}),
       created_at: serverTimestamp(),
     });
+    if (telemetry) {
+      void upsertUserDeviceDoc(cred.user.uid, telemetry);
+    }
 
     return {
       user: cred.user,
@@ -632,8 +707,12 @@ export async function completeSignupWithVerifiedPayment(
         email_verified: cred.user.emailVerified,
         registration_paid: true,
         registration_payer_name: cleanName,
+        registration_payer_phone: paymentFields.registration_payer_phone as string | undefined,
         registration_payment_amount: paymentFields.registration_payment_amount as number,
         registration_payment_tx_ref: paymentFields.registration_payment_tx_ref as
+          | string
+          | undefined,
+        registration_payment_date: paymentFields.registration_payment_date as
           | string
           | undefined,
         registration_payment_sms: paymentFields.registration_payment_sms as string,
@@ -643,6 +722,7 @@ export async function completeSignupWithVerifiedPayment(
           | string
           | undefined,
         payment_review_status: 'pending',
+        known_device_ids: telemetry ? [telemetry.device_id] : undefined,
         is_blocked: false,
       },
     };
@@ -658,14 +738,25 @@ export async function reportDevicePresence(uid: string, isOnline: boolean): Prom
   if (!uid) return;
   try {
     const telemetry = await getClientDeviceTelemetry();
-    await updateDoc(doc(db, 'users', uid), {
+    const userRef = doc(db, 'users', uid);
+    const updatePayload: Record<string, unknown> = {
       device_model: telemetry.device_model,
       device_platform: telemetry.device_platform,
       device_os: telemetry.device_os,
       app_version: telemetry.app_version,
       is_online: isOnline,
       last_seen_at: serverTimestamp(),
-    });
+    };
+    try {
+      await updateDoc(userRef, {
+        ...updatePayload,
+        known_device_ids: arrayUnion(telemetry.device_id),
+      });
+    } catch {
+      // Fallback if known_device_ids already reached the max cap of 10 devices
+      await updateDoc(userRef, updatePayload);
+    }
+    await upsertUserDeviceDoc(uid, telemetry);
   } catch {
     // Non-fatal telemetry update
   }
@@ -691,6 +782,10 @@ export function subscribeAllUsersForAdmin(
             typeof data.registration_payer_name === 'string'
               ? data.registration_payer_name
               : undefined,
+          registration_payer_phone:
+            typeof data.registration_payer_phone === 'string'
+              ? data.registration_payer_phone
+              : undefined,
           registration_payment_amount:
             typeof data.registration_payment_amount === 'number'
               ? data.registration_payment_amount
@@ -698,6 +793,10 @@ export function subscribeAllUsersForAdmin(
           registration_payment_tx_ref:
             typeof data.registration_payment_tx_ref === 'string'
               ? data.registration_payment_tx_ref
+              : undefined,
+          registration_payment_date:
+            typeof data.registration_payment_date === 'string'
+              ? data.registration_payment_date
               : undefined,
           registration_payment_sms:
             typeof data.registration_payment_sms === 'string'
@@ -723,6 +822,7 @@ export function subscribeAllUsersForAdmin(
           device_os: typeof data.device_os === 'string' ? data.device_os : undefined,
           app_version:
             typeof data.app_version === 'string' ? data.app_version : undefined,
+          known_device_ids: parseKnownDeviceIds(data.known_device_ids),
           is_online: Boolean(data.is_online),
           last_seen_at: toIsoTimestamp(data.last_seen_at) || undefined,
           created_at: toIsoTimestamp(data.created_at) || new Date().toISOString(),
@@ -1889,3 +1989,127 @@ export async function markSupportThreadRead(
     // Non-fatal if doc doesn't exist yet or offline
   }
 }
+
+// =========================================================================
+// Payment Failure Attempts & Multi-Device Inspection (Admin)
+// =========================================================================
+
+export async function recordPaymentFailureAttempt(input: {
+  uid: string;
+  userName: string;
+  userEmail: string;
+  senderPhone?: string;
+  expectedAmount: number;
+  failureReason: string;
+  extractedText?: string;
+  screenshotDataUrl?: string;
+}): Promise<void> {
+  if (!input.uid) return;
+  const cleanName = input.userName.trim().slice(0, 100) || 'TSP User';
+  const cleanEmail = input.userEmail.trim().slice(0, 160);
+  const safeEmail = cleanEmail.length >= 3 ? cleanEmail : 'user@tsp.local';
+  const cleanPhone = sanitizePayerPhone(input.senderPhone);
+  const cleanAmount = Math.max(1, Math.min(10_000_000, Math.round(input.expectedAmount || REGISTRATION_PAYMENT_AMOUNT)));
+  const cleanReason =
+    input.failureReason.trim().slice(0, 400) ||
+    'Sawirka la soo geliyey ma waafaqsana shuruudaha lacag-bixinta.';
+  const cleanText = input.extractedText?.trim().replace(/\s+/g, ' ').slice(0, 600);
+  const cleanShot = normalizeScreenshotProofDataUrl(input.screenshotDataUrl);
+
+  const attemptId = makeDocId('pf');
+  try {
+    await setDoc(doc(db, 'payment_failures', attemptId), {
+      uid: input.uid,
+      user_name: cleanName,
+      user_email: safeEmail,
+      ...(cleanPhone ? { sender_phone: cleanPhone } : {}),
+      expected_amount: cleanAmount,
+      failure_reason: cleanReason,
+      ...(cleanText && cleanText.length >= 1 ? { extracted_text: cleanText } : {}),
+      ...(cleanShot ? { screenshot_data_url: cleanShot } : {}),
+      created_at: serverTimestamp(),
+    });
+  } catch {
+    // Non-fatal logging so the user still sees the clear failure message immediately
+  }
+}
+
+export function subscribePaymentFailuresForAdmin(
+  onData: (rows: PaymentFailureAttempt[]) => void,
+  onError?: (err: Error) => void,
+): () => void {
+  const q = query(collection(db, 'payment_failures'), limit(200));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const rows: PaymentFailureAttempt[] = snap.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>;
+        return {
+          id: d.id,
+          uid: String(data.uid ?? ''),
+          user_name: String(data.user_name ?? 'TSP User'),
+          user_email: String(data.user_email ?? ''),
+          sender_phone:
+            typeof data.sender_phone === 'string' ? data.sender_phone : undefined,
+          expected_amount:
+            typeof data.expected_amount === 'number'
+              ? data.expected_amount
+              : REGISTRATION_PAYMENT_AMOUNT,
+          failure_reason: String(data.failure_reason ?? ''),
+          extracted_text:
+            typeof data.extracted_text === 'string' ? data.extracted_text : undefined,
+          screenshot_data_url:
+            typeof data.screenshot_data_url === 'string'
+              ? data.screenshot_data_url
+              : undefined,
+          created_at: toIsoTimestamp(data.created_at) || new Date().toISOString(),
+        };
+      });
+      rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
+      onData(rows);
+    },
+    (error) => {
+      onError?.(error instanceof Error ? error : new Error(String(error)));
+    },
+  );
+}
+
+export async function deletePaymentFailureAttempt(attemptId: string): Promise<void> {
+  if (!attemptId) return;
+  try {
+    await deleteDoc(doc(db, 'payment_failures', attemptId));
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      handleFirestoreError(error, OperationType.DELETE, `payment_failures/${attemptId}`);
+    }
+    throw error;
+  }
+}
+
+export async function fetchUserDevicesForAdmin(uid: string): Promise<UserDeviceEntry[]> {
+  if (!uid) return [];
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'users', uid, 'devices'), limit(20)),
+    );
+    const rows: UserDeviceEntry[] = snap.docs.map((d) => {
+      const data = d.data() as Record<string, unknown>;
+      return {
+        device_id: String(data.device_id ?? d.id),
+        device_model: String(data.device_model ?? 'Unknown Device'),
+        device_platform: String(data.device_platform ?? 'unknown'),
+        device_os: String(data.device_os ?? ''),
+        app_version: String(data.app_version ?? ''),
+        last_seen_at: toIsoTimestamp(data.last_seen_at) || '',
+      };
+    });
+    rows.sort((a, b) => b.last_seen_at.localeCompare(a.last_seen_at));
+    return rows;
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      handleFirestoreError(error, OperationType.LIST, `users/${uid}/devices`);
+    }
+    return [];
+  }
+}
+

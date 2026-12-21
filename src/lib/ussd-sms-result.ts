@@ -13,10 +13,6 @@ export const FAIL_PATTERN_SOURCE =
 export const OK_PATTERN_SOURCE =
   '\\b(guul|guulaystay|guuleystay|u\\s+dirtay|waad\\s+dirtay|waa\\s+la\\s+diray|la\\s+diray|ku\\s+shubtay|wareejisay|wareejisey|baxday|successful|success|completed|transferred|sent)\\b';
 
-// Strict pattern passed to native watchReply for registration payment confirmation
-export const REGISTRATION_OK_PATTERN_SOURCE =
-  'ku\\s+shubtay[\\s\\S]*bank\\s*account[\\s\\S]*cabdifa+ta+x\\s+axmed\\s+cisma+n[\\s\\S]*511[0-9x*]{2,8}';
-
 const failRegex = new RegExp(FAIL_PATTERN_SOURCE, 'i');
 const okRegex = new RegExp(OK_PATTERN_SOURCE, 'i');
 
@@ -59,11 +55,8 @@ export interface RegistrationPaymentSmsResult {
 }
 
 /**
- * Strictly validates ZAAD/telecom deposit confirmation SMS against the dynamic fee:
- * "[-[--ZAAD SHILLING--]-] Tixraac: ..., waxaad SLSH5000 ku shubtay Bank account:
- * CABDIFAATAX AXMED CISMAAN XASAN(511XXX45), hadhaagaagu waa ..."
- * Reference (Tixraac), time, and remaining balance can change;
- * recipient name (Cabdifaatax Axmed Cismaan), 511... phone, and expectedAmount are strictly required.
+ * Validates a single isolated Somali mobile-money transfer SMS against the dynamic fee:
+ * recipient (511... phone or Cabdifaatax Axmed Cismaan), transfer verb, and expectedAmount.
  */
 function smsMatchesExpectedAmount(rawBody: string, expectedAmount: number): boolean {
   const normalizedFee = Math.max(1, Math.round(expectedAmount));
@@ -109,13 +102,15 @@ export function classifyRegistrationPaymentSms(
     };
   }
 
-  const hasKuShubtay = /ku\s+shubtay/i.test(trimmed);
-  const hasBankAccount = /bank\s*account/i.test(trimmed);
+  const hasTransferVerb =
+    /\b(ku\s+shubtay|u\s+dirtay|waad\s+dirtay|wareejisay|wareejisey|transferred|sent)\b/i.test(
+      trimmed,
+    );
   const hasCabdifaataxName = /cabdifa+ta+x\s+axmed\s+cisma+n(?:\s+xas+an)?/i.test(trimmed);
   const has511Phone = /\b511[0-9x*]{2,8}\b/i.test(trimmed);
   const hasExpectedAmount = smsMatchesExpectedAmount(trimmed, expectedAmount);
 
-  if (hasKuShubtay && hasBankAccount && hasCabdifaataxName && has511Phone && hasExpectedAmount) {
+  if (hasTransferVerb && (has511Phone || hasCabdifaataxName) && hasExpectedAmount) {
     const txMatch = trimmed.match(/tixraac\s*[:\-]?\s*([A-Za-z0-9-]{4,40})/i);
     return {
       status: 'success',

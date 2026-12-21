@@ -15,13 +15,42 @@ interface DeviceInfoPlugin {
 const TspDeviceNative = registerPlugin<DeviceInfoPlugin>('TspNotifications');
 
 export interface ClientDeviceTelemetry {
+  device_id: string;
   device_model: string;
   device_platform: 'android_apk' | 'web_mobile' | 'web_desktop';
   device_os: string;
   app_version: string;
 }
 
+const DEVICE_ID_STORAGE_KEY = 'tsp_device_id_v1';
 let cachedTelemetry: ClientDeviceTelemetry | null = null;
+let cachedDeviceId: string | null = null;
+
+export function getPersistentDeviceId(): string {
+  if (cachedDeviceId) return cachedDeviceId;
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const existing = window.localStorage.getItem(DEVICE_ID_STORAGE_KEY)?.trim() ?? '';
+      if (/^[a-zA-Z0-9_-]{4,40}$/.test(existing)) {
+        cachedDeviceId = existing;
+        return existing;
+      }
+      const rand =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID().replace(/-/g, '').slice(0, 20)
+          : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+      const fresh = `dev_${rand}`.slice(0, 36);
+      window.localStorage.setItem(DEVICE_ID_STORAGE_KEY, fresh);
+      cachedDeviceId = fresh;
+      return fresh;
+    }
+  } catch {
+    // Fallback if storage is unavailable
+  }
+  const fallback = `dev_${Date.now().toString(36)}`.slice(0, 36);
+  cachedDeviceId = fallback;
+  return fallback;
+}
 
 export function clearDeviceTelemetryCache(): void {
   cachedTelemetry = null;
@@ -68,9 +97,11 @@ function formatAndroidDeviceName(manufacturer?: string, model?: string, brand?: 
 
 export async function getClientDeviceTelemetry(): Promise<ClientDeviceTelemetry> {
   const effectiveVersion = getEffectiveAppVersion();
+  const deviceId = getPersistentDeviceId();
   if (cachedTelemetry) {
     cachedTelemetry = {
       ...cachedTelemetry,
+      device_id: deviceId,
       app_version: effectiveVersion,
     };
     return cachedTelemetry;
@@ -80,6 +111,7 @@ export async function getClientDeviceTelemetry(): Promise<ClientDeviceTelemetry>
     try {
       const info = await TspDeviceNative.getDeviceInfo();
       cachedTelemetry = {
+        device_id: deviceId,
         device_model: formatAndroidDeviceName(info.manufacturer, info.model, info.brand),
         device_platform: 'android_apk',
         device_os: (info.osVersion || 'Android').slice(0, 60),
@@ -88,6 +120,7 @@ export async function getClientDeviceTelemetry(): Promise<ClientDeviceTelemetry>
       return cachedTelemetry;
     } catch {
       cachedTelemetry = {
+        device_id: deviceId,
         device_model: 'Android Phone (APK)',
         device_platform: 'android_apk',
         device_os: 'Android',
@@ -114,6 +147,7 @@ export async function getClientDeviceTelemetry(): Promise<ClientDeviceTelemetry>
   }
 
   cachedTelemetry = {
+    device_id: deviceId,
     device_model: modelLabel.slice(0, 120),
     device_platform: isMobile ? 'web_mobile' : 'web_desktop',
     device_os: os.slice(0, 60),

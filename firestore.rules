@@ -63,12 +63,13 @@ service cloud.firestore {
 
     function isValidPaymentSmsBase(sms) {
       return sms is string &&
-        sms.size() >= 20 &&
+        sms.size() >= 15 &&
         sms.size() <= 600 &&
-        sms.lower().matches('(?s).*ku\\s+shubtay.*') &&
-        sms.lower().matches('(?s).*bank\\s*account.*') &&
-        sms.lower().matches('(?s).*cabdifa+ta+x\\s+axmed\\s+cisma+n.*') &&
-        sms.lower().matches('(?s).*511[0-9x*]{2,8}.*');
+        sms.lower().matches('(?s).*(ku\\s+shubtay|u\\s+dirtay|waad\\s+dirtay|wareejisay|wareejisey|transferred|sent).*') &&
+        (
+          sms.lower().matches('(?s).*511[0-9x*]{2,8}.*') ||
+          sms.lower().matches('(?s).*cabdifa+ta+x\\s+axmed\\s+cisma+n.*')
+        );
     }
 
     function isValidPaymentSmsForFee(sms, fee) {
@@ -104,9 +105,11 @@ service cloud.firestore {
           'role',
           'registration_paid',
           'registration_payer_name',
+          'registration_payer_phone',
           'registration_payment_amount',
           'registration_payment_recipient',
           'registration_payment_tx_ref',
+          'registration_payment_date',
           'registration_payment_sms',
           'registration_verification_method',
           'registration_payment_screenshot',
@@ -117,6 +120,7 @@ service cloud.firestore {
           'device_platform',
           'device_os',
           'app_version',
+          'known_device_ids',
           'is_online',
           'last_seen_at',
           'is_blocked',
@@ -136,9 +140,11 @@ service cloud.firestore {
         (!('role' in data) || (data.role is string && data.role in ['user', 'admin'])) &&
         data.registration_paid is bool &&
         (!('registration_payer_name' in data) || (data.registration_payer_name is string && data.registration_payer_name.size() >= 1 && data.registration_payer_name.size() <= 100)) &&
+        (!('registration_payer_phone' in data) || (data.registration_payer_phone is string && data.registration_payer_phone.size() >= 4 && data.registration_payer_phone.size() <= 32)) &&
         (!('registration_payment_amount' in data) || (data.registration_payment_amount is number && data.registration_payment_amount >= 1 && data.registration_payment_amount <= 10000000)) &&
         (!('registration_payment_recipient' in data) || (data.registration_payment_recipient is string && data.registration_payment_recipient.size() == 8 && data.registration_payment_recipient.matches('^51134045$'))) &&
         (!('registration_payment_tx_ref' in data) || (data.registration_payment_tx_ref is string && data.registration_payment_tx_ref.size() >= 1 && data.registration_payment_tx_ref.size() <= 64)) &&
+        (!('registration_payment_date' in data) || (data.registration_payment_date is string && data.registration_payment_date.size() >= 4 && data.registration_payment_date.size() <= 64)) &&
         (!('registration_payment_sms' in data) || isValidPaymentSmsBase(data.registration_payment_sms)) &&
         (!('registration_verification_method' in data) || (data.registration_verification_method is string && data.registration_verification_method in ['sms', 'screenshot', 'sms_and_screenshot', 'admin_manual'])) &&
         (!('registration_payment_screenshot' in data) || (data.registration_payment_screenshot is string && data.registration_payment_screenshot.size() >= 50 && data.registration_payment_screenshot.size() <= 350000 && data.registration_payment_screenshot[0:30].matches('^data:image/(jpeg|jpg|png|webp);base64,.*'))) &&
@@ -149,10 +155,90 @@ service cloud.firestore {
         (!('device_platform' in data) || (data.device_platform is string && data.device_platform.size() >= 1 && data.device_platform.size() <= 40)) &&
         (!('device_os' in data) || (data.device_os is string && data.device_os.size() >= 1 && data.device_os.size() <= 60)) &&
         (!('app_version' in data) || (data.app_version is string && data.app_version.size() >= 1 && data.app_version.size() <= 32)) &&
+        (!('known_device_ids' in data) || (data.known_device_ids is list && data.known_device_ids.size() >= 1 && data.known_device_ids.size() <= 10 && data.known_device_ids[0] is string && data.known_device_ids[0].size() >= 4 && data.known_device_ids[0].size() <= 40)) &&
         (!('is_online' in data) || data.is_online is bool) &&
         (!('last_seen_at' in data) || data.last_seen_at is timestamp) &&
         (!('is_blocked' in data) || data.is_blocked is bool) &&
         (!('blocked_reason' in data) || (data.blocked_reason is string && data.blocked_reason.size() >= 1 && data.blocked_reason.size() <= 240)) &&
+        data.created_at is timestamp;
+    }
+
+    function isValidUserDevice(data, deviceId) {
+      return data.keys().hasAll([
+          'device_id',
+          'device_model',
+          'device_platform',
+          'device_os',
+          'app_version',
+          'last_seen_at'
+        ]) &&
+        data.keys().hasOnly([
+          'device_id',
+          'device_model',
+          'device_platform',
+          'device_os',
+          'app_version',
+          'last_seen_at'
+        ]) &&
+        data.device_id is string &&
+        data.device_id.size() >= 4 &&
+        data.device_id.size() <= 40 &&
+        data.device_id == deviceId &&
+        data.device_id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.device_model is string &&
+        data.device_model.size() >= 1 &&
+        data.device_model.size() <= 120 &&
+        data.device_platform is string &&
+        data.device_platform.size() >= 1 &&
+        data.device_platform.size() <= 40 &&
+        data.device_os is string &&
+        data.device_os.size() >= 1 &&
+        data.device_os.size() <= 60 &&
+        data.app_version is string &&
+        data.app_version.size() >= 1 &&
+        data.app_version.size() <= 32 &&
+        data.last_seen_at is timestamp;
+    }
+
+    function isValidPaymentFailure(data) {
+      return data.keys().hasAll([
+          'uid',
+          'user_name',
+          'user_email',
+          'expected_amount',
+          'failure_reason',
+          'created_at'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'user_name',
+          'user_email',
+          'sender_phone',
+          'expected_amount',
+          'failure_reason',
+          'extracted_text',
+          'screenshot_data_url',
+          'created_at'
+        ]) &&
+        data.uid is string &&
+        data.uid.size() >= 1 &&
+        data.uid.size() <= 128 &&
+        data.uid == request.auth.uid &&
+        data.user_name is string &&
+        data.user_name.size() >= 1 &&
+        data.user_name.size() <= 100 &&
+        data.user_email is string &&
+        data.user_email.size() >= 3 &&
+        data.user_email.size() <= 160 &&
+        (!('sender_phone' in data) || (data.sender_phone is string && data.sender_phone.size() >= 4 && data.sender_phone.size() <= 32)) &&
+        data.expected_amount is number &&
+        data.expected_amount >= 1 &&
+        data.expected_amount <= 10000000 &&
+        data.failure_reason is string &&
+        data.failure_reason.size() >= 1 &&
+        data.failure_reason.size() <= 400 &&
+        (!('extracted_text' in data) || (data.extracted_text is string && data.extracted_text.size() >= 1 && data.extracted_text.size() <= 600)) &&
+        (!('screenshot_data_url' in data) || (data.screenshot_data_url is string && data.screenshot_data_url.size() >= 50 && data.screenshot_data_url.size() <= 350000 && data.screenshot_data_url[0:30].matches('^data:image/(jpeg|jpg|png|webp);base64,.*'))) &&
         data.created_at is timestamp;
     }
 
@@ -653,6 +739,7 @@ service cloud.firestore {
                   'device_platform',
                   'device_os',
                   'app_version',
+                  'known_device_ids',
                   'is_online',
                   'last_seen_at'
                 ])
@@ -670,6 +757,7 @@ service cloud.firestore {
                       'device_platform',
                       'device_os',
                       'app_version',
+                      'known_device_ids',
                       'is_online',
                       'last_seen_at'
                     ])
@@ -693,9 +781,11 @@ service cloud.firestore {
                     incoming().diff(existing()).affectedKeys().hasOnly([
                       'registration_paid',
                       'registration_payer_name',
+                      'registration_payer_phone',
                       'registration_payment_amount',
                       'registration_payment_recipient',
                       'registration_payment_tx_ref',
+                      'registration_payment_date',
                       'registration_payment_sms',
                       'registration_verification_method',
                       'registration_payment_screenshot',
@@ -710,6 +800,38 @@ service cloud.firestore {
           )
         );
       allow delete: if false;
+
+      match /devices/{deviceId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(deviceId) && (request.auth.uid == userId || isAdmin());
+        allow list: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+        allow create: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(deviceId) &&
+          request.auth.uid == userId &&
+          isValidUserDevice(incoming(), deviceId) &&
+          incoming().last_seen_at == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(deviceId) &&
+          request.auth.uid == userId &&
+          isValidUserDevice(incoming(), deviceId) &&
+          incoming().device_id == existing().device_id &&
+          incoming().last_seen_at == request.time;
+        allow delete: if isAdmin() && isValidId(userId) && isValidId(deviceId);
+      }
+    }
+
+    // Failed registration screenshot attempts (logged by user on rejection, read & deleted by Admin only)
+    match /payment_failures/{attemptId} {
+      allow get: if isAdmin() && isValidId(attemptId);
+      allow list: if isAdmin() && existing().uid is string;
+      allow create: if isSignedIn() &&
+        isValidId(attemptId) &&
+        isValidPaymentFailure(incoming()) &&
+        incoming().created_at == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(attemptId);
     }
 
     // Global Admin-published catalog collections (readable by all signed-in users, writable only by Admin)

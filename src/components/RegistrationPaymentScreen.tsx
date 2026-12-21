@@ -1,10 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { PluginListenerHandle } from '@capacitor/core';
 import type { User } from 'firebase/auth';
 import {
   AlertCircle,
   ArrowLeft,
-  CheckCircle2,
   ImagePlus,
   Info,
   Loader2,
@@ -20,6 +18,7 @@ import {
   fetchUserProfile,
   formatAuthError,
   markRegistrationPaid,
+  recordPaymentFailureAttempt,
   REGISTRATION_PAYMENT_AMOUNT,
   REGISTRATION_PAYMENT_RECIPIENT,
   type PendingSignupDraft,
@@ -31,12 +30,6 @@ import {
   scanPaymentScreenshot,
   warmupPaymentOcrWorker,
 } from '../lib/payment-screenshot-ocr';
-import {
-  isSmsSupportedPlatform,
-  requestReadSmsWithGuard,
-  SmsReaderNative,
-} from '../lib/sms-native';
-import { emitTspNotification } from '../lib/tsp-notification-events';
 import { notifyTspActivity } from '../lib/tsp-notifications';
 import { formatPlainNumber } from '../lib/tsp-offline';
 import type { SimAccount } from '../lib/tsp-types';
@@ -46,15 +39,9 @@ import {
   listAndroidSims,
   type ClassifiedNativeError,
 } from '../lib/ussd-native';
-import {
-  classifyRegistrationPaymentSms,
-  FAIL_PATTERN_SOURCE,
-  REGISTRATION_OK_PATTERN_SOURCE,
-} from '../lib/ussd-sms-result';
+import { PaymentSuccessModal } from './PaymentSuccessModal';
 import { SimPickerModal } from './SimPickerModal';
 import { TspLogo } from './TspLogo';
-
-const WATCH_TIMEOUT_MS = 180_000;
 
 interface RegistrationPaymentScreenProps {
   pendingSignup?: PendingSignupDraft | null;
@@ -65,7 +52,28 @@ interface RegistrationPaymentScreenProps {
   onBackOrSignOut: () => Promise<void> | void;
 }
 
-type PaymentStatus = 'idle' | 'watching' | 'failed' | 'saving' | 'error';
+interface CompletedReceiptState {
+  profile: UserProfileData;
+  signedInUser: User;
+  payerName: string;
+  senderPhone: string;
+  amountSlsh: number;
+  txDateText?: string;
+  txRef?: string;
+}
+
+function getTodayIsoEAT(): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Africa/Mogadishu',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
 
 export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps> = ({
   pendingSignup,
@@ -76,7 +84,6 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
   onBackOrSignOut,
 }) => {
   const androidNative = isAndroidNative();
-  const smsSupported = isSmsSupportedPlatform();
   const activeFee =
     typeof registrationFeeSlsh === 'number' &&
     Number.isFinite(registrationFeeSlsh) &&
@@ -88,24 +95,22 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
   const [payerName, setPayerName] = useState(
     () => pendingSignup?.name || initialName || existingUser?.displayName || '',
   );
-  const [status, setStatus] = useState<PaymentStatus>('idle');
-  const [dialedCode, setDialedCode] = useState<string | null>(null);
+  const [payerPhone, setPayerPhone] = useState('');
+  const [dialedOnce, setDialedOnce] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
-  const [lastSmsBody, setLastSmsBody] = useState<string | null>(null);
-  const [verifiedProof, setVerifiedProof] = useState<RegistrationPaymentProof | null>(null);
-  const [checkingInbox, setCheckingInbox] = useState(false);
+  const [checkingApproval, setCheckingApproval] = useState(false);
 
-  // Detected SMS confirmation (still requires screenshot upload before releasing account)
-  const [detectedSmsProof, setDetectedSmsProof] = useState<{
-    smsBody: string;
-    txRef?: string;
-  } | null>(null);
-
-  // Mandatory screenshot upload & auto-scan state
+  // Screenshot upload & fast (~5s) verification state
   const [screenshotScanning, setScreenshotScanning] = useState(false);
   const [scanElapsedSec, setScanElapsedSec] = useState(0);
   const [screenshotPreviewUrl, setScreenshotPreviewUrl] = useState<string | null>(null);
   const [screenshotError, setScreenshotError] = useState<string | null>(null);
+  const [pendingRetryProof, setPendingRetryProof] = useState<{
+    proof: RegistrationPaymentProof;
+    txDateText?: string;
+  } | null>(null);
+  const [completedReceipt, setCompletedReceipt] = useState<CompletedReceiptState | null>(null);
   const screenshotInputRef = useRef<HTMLInputElement | null>(null);
 
   // Android SIM picker state
@@ -115,35 +120,16 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
   const [selectedSimAccountId, setSelectedSimAccountId] = useState<string | null>(null);
   const [simPickerOpen, setSimPickerOpen] = useState(false);
 
-  // Active SMS watcher refs (deduplicated by both ID and normalized body)
-  const listenerRef = useRef<PluginListenerHandle | null>(null);
-  const pollTimerRef = useRef<number | null>(null);
-  const watchStartedAtRef = useRef<number>(0);
-  const baselineIdRef = useRef<string | null>(null);
-  const seenIdsRef = useRef<Set<string>>(new Set());
-  const seenBodiesRef = useRef<Set<string>>(new Set());
   const completingRef = useRef(false);
   const mountedRef = useRef(true);
-
-  const stopSmsWatchers = useCallback(() => {
-    if (pollTimerRef.current !== null) {
-      window.clearInterval(pollTimerRef.current);
-      pollTimerRef.current = null;
-    }
-    if (listenerRef.current) {
-      void listenerRef.current.remove();
-      listenerRef.current = null;
-    }
-  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
     warmupPaymentOcrWorker();
     return () => {
       mountedRef.current = false;
-      stopSmsWatchers();
     };
-  }, [stopSmsWatchers]);
+  }, []);
 
   const refreshSims = useCallback(async (): Promise<SimAccount[]> => {
     if (!androidNative) return [];
@@ -179,12 +165,16 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
     return sims.find((s) => s.accountId === selectedSimAccountId)?.label ?? null;
   }, [sims, selectedSimAccountId]);
 
+  const cleanPhoneDigits = payerPhone.replace(/\D/g, '');
+  const isIdentityReady = payerName.trim().length >= 2 && cleanPhoneDigits.length >= 6;
+
   const persistVerifiedAccount = useCallback(
-    async (proofToSave: RegistrationPaymentProof) => {
+    async (proofToSave: RegistrationPaymentProof, txDateText?: string) => {
       if (completingRef.current) return;
       completingRef.current = true;
-      setStatus('saving');
+      setSaving(true);
       setFeedbackError(null);
+      setScreenshotError(null);
 
       const finalName =
         payerName.trim() ||
@@ -192,13 +182,18 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
         initialName ||
         existingUser?.displayName ||
         'TSP User';
+      const finalPhone = payerPhone.trim();
 
       try {
         if (pendingSignup) {
           const { user, profile } = await completeSignupWithVerifiedPayment(
             pendingSignup,
             finalName,
-            proofToSave,
+            {
+              ...proofToSave,
+              payerPhone: finalPhone || proofToSave.payerPhone,
+              txDateText: txDateText || proofToSave.txDateText,
+            },
             activeFee,
           );
           void notifyTspActivity(
@@ -207,21 +202,36 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
             'success',
           );
           if (mountedRef.current) {
-            onCompleted(profile, user);
+            setPendingRetryProof(null);
+            setCompletedReceipt({
+              profile,
+              signedInUser: user,
+              payerName: finalName,
+              senderPhone: finalPhone,
+              amountSlsh: activeFee,
+              txDateText: txDateText || proofToSave.txDateText,
+              txRef: proofToSave.txRef,
+            });
           }
           return;
         }
 
         if (existingUser) {
-          await markRegistrationPaid(existingUser.uid, finalName, proofToSave, activeFee);
+          const enrichedProof: RegistrationPaymentProof = {
+            ...proofToSave,
+            payerPhone: finalPhone || proofToSave.payerPhone,
+            txDateText: txDateText || proofToSave.txDateText,
+          };
+          await markRegistrationPaid(existingUser.uid, finalName, enrichedProof, activeFee);
           void notifyTspActivity(
             'Lacag-bixinta waa la xaqiijiyey',
             'Xogta waa la kaydiyey. Ku soo dhawoow TSP!',
             'success',
           );
           if (mountedRef.current) {
-            onCompleted(
-              {
+            setPendingRetryProof(null);
+            setCompletedReceipt({
+              profile: {
                 uid: existingUser.uid,
                 name: finalName,
                 email: existingUser.email || '',
@@ -230,267 +240,119 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
                 email_verified: existingUser.emailVerified,
                 registration_paid: true,
                 registration_payer_name: finalName,
-                registration_payment_sms: proofToSave.smsBody,
-                registration_payment_tx_ref: proofToSave.txRef,
+                registration_payer_phone: enrichedProof.payerPhone,
+                registration_payment_amount: activeFee,
+                registration_payment_sms: enrichedProof.smsBody,
+                registration_payment_tx_ref: enrichedProof.txRef,
+                registration_payment_date: enrichedProof.txDateText,
                 registration_verification_method:
-                  proofToSave.verificationMethod ?? 'screenshot',
-                registration_payment_screenshot: proofToSave.screenshotDataUrl,
+                  enrichedProof.verificationMethod ?? 'screenshot',
+                registration_payment_screenshot: enrichedProof.screenshotDataUrl,
                 payment_review_status: 'pending',
               },
-              existingUser,
-            );
+              signedInUser: existingUser,
+              payerName: finalName,
+              senderPhone: finalPhone,
+              amountSlsh: activeFee,
+              txDateText: enrichedProof.txDateText,
+              txRef: enrichedProof.txRef,
+            });
           }
         }
       } catch (err) {
         completingRef.current = false;
         if (mountedRef.current) {
-          setStatus('error');
+          setPendingRetryProof({ proof: proofToSave, txDateText });
           setFeedbackError(formatAuthError(err));
         }
-      }
-    },
-    [activeFee, existingUser, initialName, onCompleted, payerName, pendingSignup],
-  );
-
-  const completePaymentFromSms = useCallback(
-    async (proof: RegistrationPaymentProof) => {
-      if (completingRef.current) return;
-      stopSmsWatchers();
-      setLastSmsBody(proof.smsBody);
-      setVerifiedProof(proof);
-      await persistVerifiedAccount(proof);
-    },
-    [persistVerifiedAccount, stopSmsWatchers],
-  );
-
-  const handleCandidateSms = useCallback(
-    async (body: string, msgId?: string): Promise<'handled' | 'ignored'> => {
-      const normalized = body.trim().replace(/\s+/g, ' ');
-      if (!normalized || completingRef.current || verifiedProof) return 'ignored';
-
-      if (msgId && seenIdsRef.current.has(msgId)) return 'ignored';
-      if (seenBodiesRef.current.has(normalized)) return 'ignored';
-
-      if (msgId) seenIdsRef.current.add(msgId);
-      seenBodiesRef.current.add(normalized);
-
-      const classified = classifyRegistrationPaymentSms(body, activeFee);
-      if (classified.status === 'unrelated') {
-        return 'ignored';
-      }
-
-      if (classified.status === 'success') {
-        stopSmsWatchers();
+      } finally {
         if (mountedRef.current) {
-          setDetectedSmsProof({
-            smsBody: classified.body,
-            txRef: classified.txRef,
-          });
-          setLastSmsBody(null);
-          setFeedbackError(null);
-          setStatus('idle');
+          setSaving(false);
         }
+      }
+    },
+    [activeFee, existingUser, initialName, payerName, payerPhone, pendingSignup],
+  );
+
+  const handleManualApprovalCheck = async () => {
+    if (checkingApproval || !existingUser) return;
+    setCheckingApproval(true);
+    setFeedbackError(null);
+    try {
+      const refreshed = await fetchUserProfile(existingUser);
+      if (refreshed.registration_paid && mountedRef.current) {
         void notifyTspActivity(
-          'Fariinta SMS-ka Waa La Helay',
-          'Tallaabada ugu dambaysa: fadlan soo geli sawirka fariinta (Screenshot) si toos loogu baadho oo akoonkaaga loo furo.',
+          'Akoonka waa la fasaxay',
+          'Xogta waa la kaydiyey. Ku soo dhawoow TSP!',
           'success',
         );
-        return 'handled';
-      }
-
-      if (classified.status === 'failed') {
-        stopSmsWatchers();
-        if (mountedRef.current) {
-          setStatus('failed');
-          setLastSmsBody(classified.body);
-          setFeedbackError(
-            'Lacag-bixintu ma fulin (waxaa dhici karta in hadhaagu kugu filnayn ama PIN-ku khaldanaa). Fadlan hubi kadib mar kale isku day.',
-          );
-        }
-        emitTspNotification(classified.title, classified.body, 'error');
-        return 'handled';
-      }
-
-      // Another financial SMS that did not confirm the registration transfer
-      if (mountedRef.current) {
-        setLastSmsBody(classified.body);
-        setFeedbackError(
-          `Lacag-bixinta diiwaangelinta weli lama xaqiijin. Hubi inaad ${formatPlainNumber(activeFee)} SLSH si sax ah u dirtay adigoo raacaya tilmaanta sare.`,
-        );
-      }
-      return 'ignored';
-    },
-    [activeFee, completePaymentFromSms, stopSmsWatchers, verifiedProof],
-  );
-
-  const scanRecentInbox = useCallback(async (): Promise<boolean> => {
-    if (!smsSupported || completingRef.current || verifiedProof) return false;
-    try {
-      const res = await SmsReaderNative.getInbox({ limit: 8 });
-      const messages = res.messages ?? [];
-      const sinceMs = Math.max(0, watchStartedAtRef.current - 5_000);
-      const baselineNum = baselineIdRef.current ? Number(baselineIdRef.current) : NaN;
-
-      for (const msg of messages) {
-        const msgId = String(msg.id ?? '');
-        const msgNum = Number(msgId);
-        const isNewerById =
-          baselineIdRef.current !== null &&
-          (!Number.isNaN(baselineNum) && !Number.isNaN(msgNum)
-            ? msgNum > baselineNum
-            : msgId !== baselineIdRef.current);
-        const isNewerByDate = Number(msg.date ?? 0) >= sinceMs;
-
-        if ((isNewerById || (baselineIdRef.current === null && isNewerByDate)) && msg.body) {
-          const outcome = await handleCandidateSms(msg.body, msgId);
-          if (outcome === 'handled') {
-            return true;
-          }
-        }
-      }
-    } catch {
-      // Ignore transient inbox read errors during background return
-    }
-    return false;
-  }, [handleCandidateSms, smsSupported, verifiedProof]);
-
-  const startNativeWatchReply = useCallback(async () => {
-    if (!smsSupported) return;
-    try {
-      await SmsReaderNative.watchReply({
-        timeoutMs: WATCH_TIMEOUT_MS,
-        failPattern: FAIL_PATTERN_SOURCE,
-        okPattern: REGISTRATION_OK_PATTERN_SOURCE,
-        failTitle: 'Lacag-bixintu ma fulin',
-        okTitle: 'Lacag-bixinta waa la xaqiijiyey',
-        unknownTitle: 'Fariinta Lacag-Bixinta',
-      });
-    } catch {
-      // JS poller handles fallback
-    }
-  }, [smsSupported]);
-
-  const prepareAndStartPaymentSmsWatch = useCallback(async () => {
-    if (!smsSupported) return;
-    stopSmsWatchers();
-    completingRef.current = false;
-    seenIdsRef.current.clear();
-    seenBodiesRef.current.clear();
-
-    const granted = await requestReadSmsWithGuard(15_000);
-    if (!granted) {
-      if (mountedRef.current) {
-        setFeedbackError(
-          'Oggolaanshaha SMS-ka (READ_SMS) ayaa loo baahan yahay si app-ku u xaqiijiyo lacag-bixinta.',
-        );
-      }
-      return;
-    }
-
-    watchStartedAtRef.current = Date.now();
-    try {
-      const initial = await SmsReaderNative.getInbox({ limit: 5 });
-      const latest = initial.messages?.[0];
-      baselineIdRef.current = latest ? String(latest.id) : null;
-    } catch {
-      baselineIdRef.current = null;
-    }
-
-    try {
-      listenerRef.current = await SmsReaderNative.addListener('ussdReply', (event) => {
-        void (async () => {
-          const outcome = await handleCandidateSms(event.body || '', event.id);
-          if (outcome === 'ignored' && !completingRef.current && mountedRef.current) {
-            void startNativeWatchReply();
-          }
-        })();
-      });
-      await startNativeWatchReply();
-    } catch {
-      // JS polling handles watching below
-    }
-
-    const startedAt = Date.now();
-    pollTimerRef.current = window.setInterval(() => {
-      if (Date.now() - startedAt >= WATCH_TIMEOUT_MS || completingRef.current) {
-        stopSmsWatchers();
+        onCompleted(refreshed, existingUser);
         return;
       }
-      void scanRecentInbox();
-    }, 3500);
-  }, [handleCandidateSms, scanRecentInbox, smsSupported, startNativeWatchReply, stopSmsWatchers]);
-
-  useEffect(() => {
-    if (status !== 'watching' || !smsSupported) return;
-    const onResume = () => {
-      if (document.visibilityState === 'visible') {
-        void scanRecentInbox();
+      if (mountedRef.current) {
+        setFeedbackError(
+          'Akoonkaaga weli lama fasaxin. Fadlan soo geli sawirka fariinta lacag-bixinta si degdeg loo xaqiijiyo.',
+        );
       }
-    };
-    const onFocus = () => {
-      void scanRecentInbox();
-    };
-    document.addEventListener('visibilitychange', onResume);
-    window.addEventListener('focus', onFocus);
-    return () => {
-      document.removeEventListener('visibilitychange', onResume);
-      window.removeEventListener('focus', onFocus);
-    };
-  }, [scanRecentInbox, smsSupported, status]);
-
-  const handleManualInboxCheck = async () => {
-    if (checkingInbox) return;
-    setCheckingInbox(true);
-    setFeedbackError(null);
-    let handled = false;
-    if (smsSupported) {
-      handled = await scanRecentInbox();
-    }
-    if (!handled && existingUser) {
-      try {
-        const refreshed = await fetchUserProfile(existingUser);
-        if (refreshed.registration_paid && mountedRef.current) {
-          void notifyTspActivity(
-            'Akoonka waa la fasaxay',
-            'Xogta waa la kaydiyey. Ku soo dhawoow TSP!',
-            'success',
-          );
-          onCompleted(refreshed, existingUser);
-          return;
-        }
-      } catch {
-        // Ignore transient profile check failure
+    } catch {
+      if (mountedRef.current) {
+        setFeedbackError('Xidhiidhku wuu go\'an yahay. Fadlan hubi internet-kaaga.');
+      }
+    } finally {
+      if (mountedRef.current) {
+        setCheckingApproval(false);
       }
     }
-    if (!handled && mountedRef.current && !completingRef.current) {
-      setFeedbackError(
-        'Fariinta SMS-ka toos looma helin. Fadlan hoos ka soo geli sawirka fariinta lacag-bixinta (Screenshot) si toos loogu baadho.',
-      );
-    }
-    if (mountedRef.current) {
-      setCheckingInbox(false);
-    }
+  };
+
+  const logFailedAttemptIfSignedIn = (
+    reason: string,
+    screenshotDataUrl?: string,
+    extractedText?: string,
+  ) => {
+    if (!existingUser) return;
+    void recordPaymentFailureAttempt({
+      uid: existingUser.uid,
+      userName: payerName.trim() || existingUser.displayName || 'TSP User',
+      userEmail: existingUser.email || '',
+      senderPhone: payerPhone.trim() || undefined,
+      expectedAmount: activeFee,
+      failureReason: reason,
+      extractedText,
+      screenshotDataUrl,
+    });
   };
 
   const handleScreenshotSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file || screenshotScanning || completingRef.current || verifiedProof) return;
+    if (!file || screenshotScanning || saving || completingRef.current || completedReceipt) return;
+
+    if (!payerName.trim()) {
+      setFeedbackError('Fadlan marka hore geli magacaaga oo buuxa.');
+      return;
+    }
+    if (cleanPhoneDigits.length < 6) {
+      setFeedbackError('Fadlan marka hore geli lambarka aad lacagta ka dirtay.');
+      return;
+    }
 
     setScreenshotError(null);
     setFeedbackError(null);
+    setPendingRetryProof(null);
     setScreenshotScanning(true);
     setScanElapsedSec(0);
 
     const startedAt = Date.now();
     const tickTimer = window.setInterval(() => {
       if (mountedRef.current) {
-        setScanElapsedSec(Math.min(10, Math.floor((Date.now() - startedAt) / 1000)));
+        setScanElapsedSec(Math.min(8, Math.floor((Date.now() - startedAt) / 1000)));
       }
-    }, 300);
+    }, 250);
 
     let hardStopTimer: number | null = null;
-    let savedProofDataUrl: string | null = null;
+    let savedProofDataUrl: string | undefined;
+
     try {
       const prepared = await prepareScreenshotForScanAndProof(file);
       if (!mountedRef.current) return;
@@ -498,64 +360,52 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
       setScreenshotPreviewUrl(prepared.proofDataUrl);
 
       const scanRes = await Promise.race([
-        scanPaymentScreenshot(prepared, activeFee),
+        scanPaymentScreenshot(prepared, activeFee, {
+          expectedRecipient: REGISTRATION_PAYMENT_RECIPIENT,
+          payerName: payerName.trim(),
+          payerPhone: payerPhone.trim(),
+          todayIso: getTodayIsoEAT(),
+        }),
         new Promise<never>((_, reject) => {
-          hardStopTimer = window.setTimeout(
-            () => reject(new Error('OCR_TIMEOUT')),
-            10_000,
-          );
+          hardStopTimer = window.setTimeout(() => reject(new Error('SCAN_TIMEOUT')), 8_500);
         }),
       ]);
       if (!mountedRef.current) return;
 
       if (scanRes.matched && scanRes.smsBody) {
-        await completePaymentFromSms({
-          smsBody: detectedSmsProof?.smsBody || scanRes.smsBody,
-          txRef: detectedSmsProof?.txRef || scanRes.txRef,
-          verificationMethod: detectedSmsProof ? 'sms_and_screenshot' : 'screenshot',
-          screenshotDataUrl: prepared.proofDataUrl,
-        });
+        await persistVerifiedAccount(
+          {
+            smsBody: scanRes.smsBody,
+            txRef: scanRes.txRef,
+            payerPhone: payerPhone.trim(),
+            txDateText: scanRes.txDateText,
+            verificationMethod: 'screenshot',
+            screenshotDataUrl: prepared.proofDataUrl,
+          },
+          scanRes.txDateText,
+        );
         return;
       }
 
-      if (detectedSmsProof) {
-        await completePaymentFromSms({
-          smsBody: detectedSmsProof.smsBody,
-          txRef: detectedSmsProof.txRef,
-          verificationMethod: 'sms_and_screenshot',
-          screenshotDataUrl: prepared.proofDataUrl,
-        });
-        return;
-      }
-
-      setScreenshotError(
-        `Sawirkan lagama helin fariin xaqiijinaysa lacag-bixinta (${formatPlainNumber(activeFee)} SLSH). User aan sawirkiisa si toos ah loo xaqiijin lama soo deynayo. Fadlan soo geli sawir cad oo muujinaya fariinta lacag-dirista.`,
-      );
+      const failMsg =
+        scanRes.failureReason?.trim() ||
+        `Sawirkan ma xaqiijinayo lacag-bixinta saxda ah (${formatPlainNumber(activeFee)} SLSH) ee maanta. Fadlan soo geli sawir cad oo muujinaya fariinta lacag-dirista.`;
+      setScreenshotError(failMsg);
+      logFailedAttemptIfSignedIn(failMsg, prepared.proofDataUrl, scanRes.rawText);
     } catch (err) {
-      console.error('[TSP OCR] Screenshot verification error:', err);
       const errMsg = err instanceof Error ? err.message : '';
-      if (detectedSmsProof && savedProofDataUrl && errMsg !== 'Sawirka lama furi karin.') {
-        await completePaymentFromSms({
-          smsBody: detectedSmsProof.smsBody,
-          txRef: detectedSmsProof.txRef,
-          verificationMethod: 'sms_and_screenshot',
-          screenshotDataUrl: savedProofDataUrl,
-        });
-        return;
+      let displayErr =
+        'Sawirka lama hubin karin hadda. Fadlan hubi internet-kaaga oo mar kale isku day.';
+      if (errMsg === 'Sawirka lama furi karin.') {
+        displayErr = 'Sawirka lama furi karin. Fadlan dooro sawir kale oo PNG ama JPG ah.';
+      } else if (errMsg === 'SCAN_TIMEOUT') {
+        displayErr =
+          'Hubinta sawirku way ka daahday waqtigii loogu talagalay. Fadlan mar kale soo geli sawir cad.';
       }
       if (mountedRef.current) {
-        if (errMsg === 'Sawirka lama furi karin.') {
-          setScreenshotError('Sawirka lama furi karin. Fadlan dooro sawir kale oo PNG ama JPG ah.');
-        } else if (errMsg === 'OCR_TIMEOUT') {
-          setScreenshotError(
-            'Baadhista sawirku way ka daahday 10 ilbiriqsi. Fadlan mar kale taabo badhanka si degdeg loogu baadho.',
-          );
-        } else {
-          setScreenshotError(
-            'Qalabka baadhista sawirku si ku-meel-gaadh ah ayuu u fashilmay. Fadlan hubi internet-ka oo mar kale isku day.',
-          );
-        }
+        setScreenshotError(displayErr);
       }
+      logFailedAttemptIfSignedIn(displayErr, savedProofDataUrl);
     } finally {
       window.clearInterval(tickTimer);
       if (hardStopTimer !== null) {
@@ -570,16 +420,19 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
 
   const triggerPaymentDial = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (verifiedProof) {
-      await persistVerifiedAccount(verifiedProof);
+    if (pendingRetryProof) {
+      await persistVerifiedAccount(pendingRetryProof.proof, pendingRetryProof.txDateText);
       return;
     }
 
     setFeedbackError(null);
-    setLastSmsBody(null);
 
     if (!payerName.trim()) {
       setFeedbackError('Fadlan geli magacaaga ka hor intaadan dirin lacagta.');
+      return;
+    }
+    if (cleanPhoneDigits.length < 6) {
+      setFeedbackError('Fadlan geli lambarka taleefanka aad lacagta ka dirayso.');
       return;
     }
 
@@ -606,19 +459,25 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
       }
     }
 
-    setDialedCode(paymentUssdCode);
-    setStatus('watching');
-
-    if (smsSupported) {
-      await prepareAndStartPaymentSmsWatch();
-    }
+    setDialedOnce(true);
 
     const dialRes = await dialUssdCode(paymentUssdCode, targetAccountId);
     if (!dialRes.ok && dialRes.error) {
       setFeedbackError(dialRes.error.message);
-      setStatus('error');
-      stopSmsWatchers();
     }
+  };
+
+  const handleOpenUploadPicker = () => {
+    setFeedbackError(null);
+    if (!payerName.trim()) {
+      setFeedbackError('Fadlan marka hore geli magacaaga oo buuxa.');
+      return;
+    }
+    if (cleanPhoneDigits.length < 6) {
+      setFeedbackError('Fadlan marka hore geli lambarka aad lacagta ka dirayso.');
+      return;
+    }
+    screenshotInputRef.current?.click();
   };
 
   const displayEmail = pendingSignup?.email || existingUser?.email || '';
@@ -636,20 +495,20 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
           </p>
         </div>
 
-        {/* Info Box: only how to send the money (never reveal internal SMS matching criteria) */}
+        {/* Step Guide */}
         <div className="mb-5 rounded-2xl border border-[#063CA4]/25 bg-[#063CA4]/8 p-4 dark:border-[#12C9F3]/30 dark:bg-[#12C9F3]/10">
           <div className="flex items-start gap-2.5">
             <Info className="mt-0.5 h-5 w-5 shrink-0 text-[#063CA4] dark:text-[#12C9F3]" />
             <div className="space-y-1.5 text-xs leading-relaxed text-[var(--tsp-text)]">
               <div className="text-sm font-bold">Habka Lacag-Bixinta</div>
               <p>
-                Marka aad taabato <strong>Send Money</strong>, kadib faahfaahinta waxaad gelisaa{' '}
-                <strong className="rounded bg-[var(--tsp-card)] px-1.5 py-0.5 font-mono">0</strong>,
-                kadib <strong>Send</strong> taabo, kadib <strong>PIN-kaaga (Binka)</strong> geli,
-                kadib sidaas ku soo dir lacagta (<strong>{formatPlainNumber(activeFee)} SLSH</strong>).
+                <strong>1.</strong> Geli magacaaga iyo lambarka aad ka dirayso, dooro SIM-ka,
+                kadib taabo <strong>Send Money</strong> si aad u dirto{' '}
+                <strong>{formatPlainNumber(activeFee)} SLSH</strong>.
               </p>
               <p className="text-[var(--tsp-text-muted)]">
-                Marka lacagtu baxdo ee la xaqiijiyo, si toos ah ayaad gudaha app-ka u soo gelaysaa.
+                <strong>2.</strong> Marka lacagtu baxdo, ka qaad <strong>sawir (Screenshot)</strong>{' '}
+                fariinta xaqiijinta maanta oo hoos ku soo geli si isla markiiba laguugu furo app-ka.
               </p>
             </div>
           </div>
@@ -667,7 +526,23 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
               onChange={(e) => setPayerName(e.target.value)}
               placeholder="Geli magacaaga oo buuxa"
               className="tsp-input"
-              disabled={status === 'saving' || Boolean(verifiedProof)}
+              disabled={saving || screenshotScanning}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="pay-sender-phone" className="mb-1.5 block text-sm font-bold">
+              Lambarka aad ka dirayso (Sender Phone)
+            </label>
+            <input
+              id="pay-sender-phone"
+              type="tel"
+              inputMode="tel"
+              value={payerPhone}
+              onChange={(e) => setPayerPhone(e.target.value)}
+              placeholder="Tusaale: 063 4000000"
+              className="tsp-input font-mono"
+              disabled={saving || screenshotScanning}
             />
           </div>
 
@@ -711,39 +586,33 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
             />
           </div>
 
-          {androidNative && !verifiedProof && (
+          {!pendingRetryProof && (
             <div>
               <div className="mb-1.5 block text-sm font-bold">SIM Card</div>
               <button
                 type="button"
                 onClick={() => {
                   setSimPickerOpen(true);
-                  void refreshSims();
+                  if (androidNative) {
+                    void refreshSims();
+                  }
                 }}
                 className="flex min-h-[52px] w-full items-center justify-between gap-3 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-4 text-sm font-medium hover:bg-[var(--tsp-surface-subtle)]"
               >
                 <span className="flex items-center gap-2 truncate">
                   <Smartphone className="h-4 w-4 shrink-0 text-[#063CA4] dark:text-[#12C9F3]" />
                   <span className="truncate">
-                    {simsLoading
-                      ? 'SIM-yada waa la akhrinayaa...'
-                      : selectedSimLabel || 'Dooro SIM-ka lacagta laga dirayo'}
+                    {androidNative
+                      ? simsLoading
+                        ? 'SIM-yada waa la akhrinayaa...'
+                        : selectedSimLabel || 'Dooro SIM-ka lacagta laga dirayo'
+                      : 'SIM Card (TSP Android APK)'}
                   </span>
                 </span>
-                <span className="text-xs font-semibold text-[#063CA4] dark:text-[#12C9F3] whitespace-nowrap">
-                  Beddel
+                <span className="whitespace-nowrap text-xs font-semibold text-[#063CA4] dark:text-[#12C9F3]">
+                  Dooro
                 </span>
               </button>
-            </div>
-          )}
-
-          {verifiedProof && status === 'error' && (
-            <div className="flex items-start gap-2.5 rounded-xl border border-[#12A150]/40 bg-[#12A150]/10 px-3.5 py-3 text-xs font-medium text-[#12A150]">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>
-                Lacag-bixintaada waa la xaqiijiyey! Taabo badhanka hoose si aad u dhammaystirto
-                kaydinta akoonkaaga.
-              </span>
             </div>
           )}
 
@@ -754,119 +623,48 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
             </div>
           )}
 
-          {lastSmsBody && status !== 'saving' && (
-            <div className="rounded-xl border border-[#E53935]/30 bg-[var(--tsp-surface-subtle)] p-3 text-xs">
-              <div className="font-bold text-[#E53935]">Fariinta soo noqotay:</div>
-              <div className="mt-1 whitespace-pre-wrap text-[var(--tsp-text)]">{lastSmsBody}</div>
-            </div>
-          )}
-
           <button
             type="submit"
-            disabled={status === 'saving'}
+            disabled={saving || screenshotScanning}
             className="tsp-btn-primary flex w-full items-center justify-center gap-2 px-5 text-sm uppercase"
           >
-            {status === 'saving' ? (
+            {saving ? (
               <Loader2 className="h-4 w-4 animate-spin" />
-            ) : verifiedProof ? (
+            ) : pendingRetryProof ? (
               <RefreshCw className="h-4 w-4" />
             ) : (
               <PhoneCall className="h-4 w-4" />
             )}
             <span>
-              {status === 'saving'
+              {saving
                 ? 'AKOONKA WAA LA KAYDINAYAA...'
-                : verifiedProof
+                : pendingRetryProof
                   ? 'DHAMEYSTIR KAYDINTA AKOONKA'
                   : 'SEND MONEY'}
             </span>
           </button>
+
+          {dialedOnce && !pendingRetryProof && (
+            <p className="text-center text-xs font-medium text-[#12A150]">
+              Marka aad lacagta dirto, fadlan hoos ku soo geli sawirka fariinta xaqiijinta.
+            </p>
+          )}
         </form>
 
-        {dialedCode && !verifiedProof && (
-          <div className="mt-5 rounded-2xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-4">
-            <div className="text-xs text-[var(--tsp-text-muted)]">Generated USSD Code</div>
-            <div className="mt-1 font-mono text-lg font-bold tabular-nums break-all">
-              {dialedCode}
-            </div>
-
-            {status === 'watching' && (
-              <div className="mt-3 flex items-center gap-2 rounded-xl border border-[#063CA4]/25 bg-[var(--tsp-card)] px-3 py-2.5 text-xs font-medium text-[#063CA4] dark:border-[#12C9F3]/30 dark:text-[#12C9F3]">
-                {smsSupported ? (
-                  <>
-                    <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-                    <span>Fadlan sug inta lacag-bixinta la hubinayo...</span>
-                  </>
-                ) : (
-                  <>
-                    <Info className="h-4 w-4 shrink-0" />
-                    <span>
-                      Web browser-ku ma xaqiijin karo fariinta lacag-bixinta. Fadlan ka fur TSP
-                      Android APK-ga.
-                    </span>
-                  </>
-                )}
-              </div>
-            )}
-
-            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-              <button
-                type="button"
-                disabled={status === 'saving' || screenshotScanning}
-                onClick={() => void triggerPaymentDial()}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#12A150] px-3 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-50"
-              >
-                <PhoneCall className="h-4 w-4" />
-                Ku celi Wicitaanka
-              </button>
-
-              {smsSupported && (
-                <button
-                  type="button"
-                  disabled={checkingInbox || status === 'saving' || screenshotScanning}
-                  onClick={() => void handleManualInboxCheck()}
-                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-3 text-xs font-semibold text-[var(--tsp-text)] hover:opacity-90 disabled:opacity-50"
-                >
-                  <RefreshCw className={`h-4 w-4 ${checkingInbox ? 'animate-spin' : ''}`} />
-                  Hubi Lacag-Bixinta
-                </button>
-              )}
-            </div>
-
-            {!detectedSmsProof && (
-              <p className="mt-2.5 text-[11px] font-medium text-[var(--tsp-text-muted)]">
-                Marka aad lacagta dirto, fadlan hoos ku soo geli sawirka fariinta lacag-bixinta (waa khasab xitaa haddii app-ku fariinta helay).
-              </p>
-            )}
-          </div>
-        )}
-
-        {/* Green confirmation when SMS arrived automatically — user still MUST upload screenshot */}
-        {detectedSmsProof && !verifiedProof && (
-          <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-[#12A150]/40 bg-[#12A150]/10 p-3.5 text-xs text-[#12A150]">
-            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
-            <div className="space-y-1">
-              <div className="font-extrabold">Fariinta SMS-ka Waa La Helay!</div>
-              <p className="leading-relaxed text-[var(--tsp-text)]">
-                Si akoonkaagu si toos ah ugu furmo Maamulkuna u hayo caddayntaada, fadlan hoos ka soo geli <strong>sawirka fariinta lacag-bixinta (Screenshot)</strong>.
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* Mandatory Screenshot Upload & Auto-Scan Form (ALWAYS required for every registration) */}
-        {!verifiedProof && (
-          <div className="mt-4 rounded-2xl border border-[#063CA4]/35 bg-[#063CA4]/6 p-4 space-y-3 dark:border-[#12C9F3]/40 dark:bg-[#12C9F3]/10">
+        {/* Step 2: Mandatory Payment Screenshot Upload */}
+        {!pendingRetryProof && (
+          <div className="mt-5 space-y-3 rounded-2xl border border-[#063CA4]/35 bg-[#063CA4]/6 p-4 dark:border-[#12C9F3]/40 dark:bg-[#12C9F3]/10">
             <div className="flex items-start gap-2.5">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#063CA4]/15 text-[#063CA4] dark:bg-[#12C9F3]/20 dark:text-[#12C9F3]">
                 <ScanLine className="h-5 w-5" />
               </div>
               <div className="min-w-0">
                 <h2 className="text-sm font-extrabold">
-                  Tallaabada 2 (Khasab): Soo Geli Sawirka Lacagta
+                  Tallaabada 2: Soo Geli Sawirka Lacag-Bixinta
                 </h2>
                 <p className="mt-0.5 text-xs leading-relaxed text-[var(--tsp-text-muted)]">
-                  Xitaa haddii fariinta SMS-ku soo dhacday, qof kasta waa inuu soo geliyaa sawirka fariinta lacag-dirista. Marka aad doorato sawirka, app-ku si toos ah ayuu u baadhayaa oo akoonka u furayaa; sawirkiina Maamulka ayaa dib u eegaya.
+                  Soo geli sawir cad oo muujinaya fariinta lacagta aad maanta dirtay (
+                  {formatPlainNumber(activeFee)} SLSH). Hubintu waxay qaadataa ilaa 5 ilbiriqsi.
                 </p>
               </div>
             </div>
@@ -884,22 +682,22 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
                 <img
                   src={screenshotPreviewUrl}
                   alt="Sawirka lacag-bixinta"
-                  className="max-h-52 w-full object-contain bg-black/5"
+                  className="max-h-52 w-full bg-black/5 object-contain"
                 />
               </div>
             )}
 
             {screenshotScanning && (
               <div className="flex items-center justify-center gap-2 rounded-xl border border-[#063CA4]/30 bg-[var(--tsp-card)] px-3.5 py-3 text-xs font-bold text-[#063CA4] dark:border-[#12C9F3]/30 dark:text-[#12C9F3]">
-                <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
                 <span>
-                  Sawirka waa la baadhayaa... ({Math.max(1, scanElapsedSec)}s / 10s)
+                  Xogtaada waa la hubinayaa... ({Math.max(1, scanElapsedSec)}s)
                 </span>
               </div>
             )}
 
             {screenshotError && (
-              <div className="flex items-start gap-2 rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3 py-2.5 text-xs text-[#E53935]">
+              <div className="flex items-start gap-2 rounded-xl border border-[#E53935]/40 bg-[#E53935]/10 px-3 py-2.5 text-xs font-medium text-[#E53935]">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{screenshotError}</span>
               </div>
@@ -907,8 +705,8 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
 
             <button
               type="button"
-              disabled={screenshotScanning || status === 'saving'}
-              onClick={() => screenshotInputRef.current?.click()}
+              disabled={screenshotScanning || saving}
+              onClick={handleOpenUploadPicker}
               className="tsp-btn-primary flex w-full items-center justify-center gap-2 px-4 text-xs uppercase disabled:opacity-50"
             >
               {screenshotScanning ? (
@@ -918,38 +716,43 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
               )}
               <span>
                 {screenshotScanning
-                  ? 'Waa la baadhayaa...'
+                  ? 'Waa la hubinayaa...'
                   : screenshotPreviewUrl
                     ? 'SOO GELI SAWIR KALE'
                     : 'SOO GELI SAWIRKA LACAG-BIXINTA'}
               </span>
             </button>
+
+            {!isIdentityReady && (
+              <p className="text-center text-[11px] font-medium text-[var(--tsp-text-muted)]">
+                Fadlan marka hore buuxi magacaaga iyo lambarka aad ka dirayso.
+              </p>
+            )}
           </div>
         )}
 
-        <div className="mt-4 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-3 text-center space-y-2">
+        <div className="mt-4 space-y-2 rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-surface-subtle)] p-3 text-center">
           <p className="text-[11px] leading-relaxed text-[var(--tsp-text-muted)]">
-            Haddii aad caqabad kala kulanto soo gelinta sawirka, la xidhiidh Maamulka adigoo u sheegaya email-kaaga (<strong className="text-[var(--tsp-text)]">{displayEmail}</strong>).
+            Haddii aad caqabad kala kulanto soo gelinta sawirka, la xidhiidh Maamulka adigoo u sheegaya email-kaaga (
+            <strong className="text-[var(--tsp-text)]">{displayEmail}</strong>).
           </p>
-          {existingUser && !verifiedProof && (
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              <button
-                type="button"
-                disabled={checkingInbox || status === 'saving'}
-                onClick={() => void handleManualInboxCheck()}
-                className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-3.5 text-xs font-semibold text-[var(--tsp-text)] hover:opacity-90 disabled:opacity-50"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${checkingInbox ? 'animate-spin' : ''}`} />
-                <span>Hubi Fasaxa Maamulka</span>
-              </button>
-            </div>
+          {existingUser && !pendingRetryProof && (
+            <button
+              type="button"
+              disabled={checkingApproval || saving}
+              onClick={() => void handleManualApprovalCheck()}
+              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-[var(--tsp-border)] bg-[var(--tsp-card)] px-3.5 text-xs font-semibold text-[var(--tsp-text)] hover:opacity-90 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${checkingApproval ? 'animate-spin' : ''}`} />
+              <span>Hubi Fasaxa Maamulka</span>
+            </button>
           )}
         </div>
 
         <div className="mt-5 border-t border-[var(--tsp-border)] pt-4 text-center">
           <button
             type="button"
-            disabled={status === 'saving'}
+            disabled={saving}
             onClick={() => void onBackOrSignOut()}
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--tsp-text-muted)] hover:text-[#E53935] disabled:opacity-50"
           >
@@ -982,6 +785,21 @@ export const RegistrationPaymentScreen: React.FC<RegistrationPaymentScreenProps>
           setFeedbackError(null);
         }}
       />
+
+      {completedReceipt && (
+        <PaymentSuccessModal
+          payerName={completedReceipt.payerName}
+          senderPhone={completedReceipt.senderPhone}
+          recipientNumber={REGISTRATION_PAYMENT_RECIPIENT}
+          amountSlsh={completedReceipt.amountSlsh}
+          txDateText={completedReceipt.txDateText}
+          txRef={completedReceipt.txRef}
+          autoEnterSeconds={3}
+          onContinue={() => {
+            onCompleted(completedReceipt.profile, completedReceipt.signedInUser);
+          }}
+        />
+      )}
     </div>
   );
 };

@@ -125,8 +125,10 @@ export interface AdminUserRow {
   role: 'user' | 'admin';
   registration_paid: boolean;
   registration_payer_name?: string;
+  registration_payer_phone?: string;
   registration_payment_amount?: number;
   registration_payment_tx_ref?: string;
+  registration_payment_date?: string;
   registration_payment_sms?: string;
   registration_verification_method?: RegistrationVerificationMethod;
   registration_payment_screenshot?: string;
@@ -139,8 +141,31 @@ export interface AdminUserRow {
   device_platform?: string;
   device_os?: string;
   app_version?: string;
+  known_device_ids?: string[];
   is_online: boolean;
   last_seen_at?: string;
+  created_at: string;
+}
+
+export interface UserDeviceEntry {
+  device_id: string;
+  device_model: string;
+  device_platform: string;
+  device_os: string;
+  app_version: string;
+  last_seen_at: string;
+}
+
+export interface PaymentFailureAttempt {
+  id: string;
+  uid: string;
+  user_name: string;
+  user_email: string;
+  sender_phone?: string;
+  expected_amount: number;
+  failure_reason: string;
+  extracted_text?: string;
+  screenshot_data_url?: string;
   created_at: string;
 }
 

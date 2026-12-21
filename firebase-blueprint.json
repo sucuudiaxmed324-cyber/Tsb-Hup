@@ -70,6 +70,12 @@
           "maxLength": 100,
           "description": "Name entered by the user on the registration payment screen."
         },
+        "registration_payer_phone": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "description": "Sender phone number used to send the registration payment."
+        },
         "registration_payment_amount": {
           "type": "number",
           "description": "Confirmed registration fee amount (SLSH) configured by Admin."
@@ -87,11 +93,17 @@
           "maxLength": 64,
           "description": "Transaction reference (Tixraac) extracted from confirmed payment SMS."
         },
+        "registration_payment_date": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "description": "Payment date/time extracted from the uploaded payment screenshot."
+        },
         "registration_payment_sms": {
           "type": "string",
-          "minLength": 20,
+          "minLength": 15,
           "maxLength": 600,
-          "description": "Verified ZAAD/telecom confirmation SMS proving registration transfer."
+          "description": "Verified ZAAD/telecom confirmation text proving registration transfer."
         },
         "registration_verification_method": {
           "type": "string",
@@ -144,6 +156,16 @@
           "maxLength": 32,
           "description": "Installed application build version."
         },
+        "known_device_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 40
+          },
+          "maxItems": 10,
+          "description": "Bounded list of distinct persistent device IDs seen signing into this account."
+        },
         "is_online": {
           "type": "boolean",
           "description": "Live presence heartbeat flag."
@@ -169,6 +191,96 @@
         }
       },
       "required": ["uid", "name", "email", "registration_paid", "created_at"]
+    },
+    "UserDevice": {
+      "title": "UserDevice",
+      "description": "Device telemetry entry recorded when an account signs in from a specific device.",
+      "type": "object",
+      "properties": {
+        "device_id": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "device_model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "device_platform": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "device_os": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "app_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "last_seen_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["device_id", "device_model", "device_platform", "device_os", "app_version", "last_seen_at"]
+    },
+    "PaymentFailure": {
+      "title": "PaymentFailure",
+      "description": "Failed or rejected registration payment screenshot attempt logged for Admin inspection.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "user_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "user_email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "sender_phone": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32
+        },
+        "expected_amount": {
+          "type": "number"
+        },
+        "failure_reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "extracted_text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "screenshot_data_url": {
+          "type": "string",
+          "minLength": 50,
+          "maxLength": 350000
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "user_name", "user_email", "expected_amount", "failure_reason", "created_at"]
     },
     "GlobalMoneyChanger": {
       "title": "GlobalMoneyChanger",
@@ -752,6 +864,14 @@
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "User account profile readable by its owner and system admin."
+    },
+    "/users/{userId}/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/UserDevice" },
+      "description": "Distinct devices observed signing into a user account (owner write, owner/admin read)."
+    },
+    "/payment_failures/{attemptId}": {
+      "schema": { "$ref": "#/entities/PaymentFailure" },
+      "description": "Failed registration screenshot verification attempts logged for Admin review and cleanup."
     },
     "/global_money_changers/{changerDocId}": {
       "schema": { "$ref": "#/entities/GlobalMoneyChanger" },
