@@ -4,10 +4,9 @@ import {
   checkEmailPasswordEnabled,
   formatAuthError,
   isAdminEmail,
-  registerUnpaidUser,
+  registerUserWithEmail,
   signInWithEmail,
   signInWithGoogle,
-  type PendingSignupDraft,
 } from '../lib/firebase';
 import { isAndroidNative } from '../lib/ussd-native';
 import { TspLogo } from './TspLogo';
@@ -32,22 +31,18 @@ export const LoadingSplashScreen: React.FC = () => {
 };
 
 interface AuthScreenProps {
-  initialDraft?: PendingSignupDraft | null;
-  onStartSignupPayment: (draft: PendingSignupDraft) => void;
   onAdminSignedIn?: () => void;
 }
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({
-  initialDraft,
-  onStartSignupPayment,
   onAdminSignedIn,
 }) => {
   const androidNative = isAndroidNative();
-  const [mode, setMode] = useState<'login' | 'signup'>(initialDraft ? 'signup' : 'login');
-  const [name, setName] = useState(initialDraft?.name ?? '');
-  const [email, setEmail] = useState(initialDraft?.email ?? '');
-  const [password, setPassword] = useState(initialDraft?.password ?? '');
-  const [confirmPassword, setConfirmPassword] = useState(initialDraft?.password ?? '');
+  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -93,7 +88,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           setErrorMsg(check.message || 'Adeegga Email/Password lama darin.');
           return;
         }
-        await registerUnpaidUser(name.trim(), cleanEmail, password);
+        await registerUserWithEmail(name.trim(), cleanEmail, password);
       } catch (err) {
         setErrorMsg(formatAuthError(err));
       } finally {
@@ -142,7 +137,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           <p className="mt-1.5 max-w-xs text-sm text-[var(--tsp-text-muted)]">
             {mode === 'login'
               ? 'Geli email-kaaga iyo password-ka si aad u furto TSP Exchange System.'
-              : 'Buuxi xogta hoose si akoonkaagu u furmo, kadibna bixi khidmada diiwaangelinta.'}
+              : 'Buuxi xogta hoose si aad si toos ah ugu gasho TSP Exchange System.'}
           </p>
         </div>
 

@@ -198,7 +198,7 @@ export const ImageZoomModal: React.FC<ImageZoomModalProps> = ({
       {/* Header */}
       <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-black/70 px-4 py-3 backdrop-blur">
         <div className="min-w-0">
-          <div className="truncate text-sm font-extrabold">{title || 'Sawirka Lacag-Bixinta'}</div>
+          <div className="truncate text-sm font-extrabold">{title || 'Sawirka'}</div>
           {subtitle && <div className="truncate text-xs text-white/70">{subtitle}</div>}
         </div>
         <div className="flex shrink-0 items-center gap-2">

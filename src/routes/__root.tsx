@@ -8,7 +8,6 @@ import { AuthScreen, LoadingSplashScreen } from '../components/AuthScreen';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { ForceUpdateModal } from '../components/ForceUpdateModal';
 import { HelpChatTab } from '../components/HelpChatTab';
-import { RegistrationPaymentScreen } from '../components/RegistrationPaymentScreen';
 import { ServiceBrandBadge, SERVICE_THEMES, type BrandServiceKey } from '../components/ServiceBrandBadge';
 import { ToastHost } from '../components/ToastHost';
 import { TspHubScreen } from '../components/TspHubScreen';
@@ -26,7 +25,6 @@ import {
   DEFAULT_MAINTENANCE_MESSAGE,
   DEFAULT_SERVICE_CLOSED_MESSAGE,
   fetchUserProfile,
-  REGISTRATION_PAYMENT_AMOUNT,
   reportDevicePresence,
   signOutUser,
   subscribeAdminBroadcasts,
@@ -34,7 +32,6 @@ import {
   subscribeMyDirectMessages,
   subscribeOwnUserProfile,
   subscribeSystemConfig,
-  type PendingSignupDraft,
   type UserProfileData,
 } from '../lib/firebase';
 import { initializeTspNotifications, notifyTspActivity } from '../lib/tsp-notifications';
@@ -81,7 +78,6 @@ export const RootShellContext = React.createContext<RootShellContextValue>({
   systemConfig: {
     maintenance_mode: false,
     maintenance_message: DEFAULT_MAINTENANCE_MESSAGE,
-    registration_fee_slsh: REGISTRATION_PAYMENT_AMOUNT,
     telesom_enabled: true,
     somtel_enabled: true,
     soltelco_enabled: true,
@@ -104,6 +100,35 @@ export const RootShellContext = React.createContext<RootShellContextValue>({
 
 const SEEN_BROADCASTS_PREFIX = 'tsp_seen_broadcasts_v1_';
 const BROADCAST_SINCE_PREFIX = 'tsp_broadcast_since_v1_';
+const MAINTENANCE_CACHE_KEY = 'tsp_maintenance_cache_v1';
+
+function readCachedMaintenance(): { mode: boolean; message: string } {
+  try {
+    const raw = localStorage.getItem(MAINTENANCE_CACHE_KEY);
+    if (!raw) return { mode: false, message: DEFAULT_MAINTENANCE_MESSAGE };
+    const parsed = JSON.parse(raw) as { mode?: unknown; message?: unknown };
+    return {
+      mode: Boolean(parsed.mode),
+      message:
+        typeof parsed.message === 'string' && parsed.message.trim()
+          ? parsed.message
+          : DEFAULT_MAINTENANCE_MESSAGE,
+    };
+  } catch {
+    return { mode: false, message: DEFAULT_MAINTENANCE_MESSAGE };
+  }
+}
+
+function saveCachedMaintenance(mode: boolean, message: string): void {
+  try {
+    localStorage.setItem(
+      MAINTENANCE_CACHE_KEY,
+      JSON.stringify({ mode: Boolean(mode), message: message.trim() || DEFAULT_MAINTENANCE_MESSAGE }),
+    );
+  } catch {
+    // Ignore storage error
+  }
+}
 
 function readSeenBroadcastIds(uid: string): Set<string> {
   try {
@@ -175,8 +200,6 @@ export const RootLayout: React.FC = () => {
   const [scannerSignal, setScannerSignal] = useState(0);
   const [user, setUser] = useState<User | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfileData | null>(null);
-  const [pendingSignup, setPendingSignup] = useState<PendingSignupDraft | null>(null);
-  const [returnedDraft, setReturnedDraft] = useState<PendingSignupDraft | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
   const [firebaseSettled, setFirebaseSettled] = useState(false);
   const [splashMinElapsed, setSplashMinElapsed] = useState(false);
@@ -184,14 +207,16 @@ export const RootLayout: React.FC = () => {
   const [appUpdates, setAppUpdates] = useState<AppUpdateRelease[]>([]);
   const [liveServerRelease, setLiveServerRelease] = useState<AppUpdateRelease | null>(null);
   const [appliedVersion, setAppliedVersion] = useState<string>(() => getEffectiveAppVersion());
-  const [systemConfig, setSystemConfig] = useState<SystemAppConfig>({
-    maintenance_mode: false,
-    maintenance_message: DEFAULT_MAINTENANCE_MESSAGE,
-    registration_fee_slsh: REGISTRATION_PAYMENT_AMOUNT,
-    telesom_enabled: true,
-    somtel_enabled: true,
-    soltelco_enabled: true,
-    service_closed_message: DEFAULT_SERVICE_CLOSED_MESSAGE,
+  const [systemConfig, setSystemConfig] = useState<SystemAppConfig>(() => {
+    const cachedMaint = readCachedMaintenance();
+    return {
+      maintenance_mode: cachedMaint.mode,
+      maintenance_message: cachedMaint.message,
+      telesom_enabled: true,
+      somtel_enabled: true,
+      soltelco_enabled: true,
+      service_closed_message: DEFAULT_SERVICE_CLOSED_MESSAGE,
+    };
   });
   const [preferAdminLanding, setPreferAdminLanding] = useState(false);
   const [activeHubService, setActiveHubService] = useState<'hub' | 'caawimo' | TspService>('hub');
@@ -249,11 +274,7 @@ export const RootLayout: React.FC = () => {
     void fetchUserProfile(user)
       .then((profile) => {
         if (!cancelled) {
-          setUserProfile((prev) =>
-            prev && prev.uid === profile.uid && prev.registration_paid && !profile.registration_paid
-              ? { ...profile, registration_paid: true }
-              : profile,
-          );
+          setUserProfile(profile);
           if (profile.is_admin) {
             setPreferAdminLanding(true);
           }
@@ -271,7 +292,6 @@ export const RootLayout: React.FC = () => {
                   role: 'user',
                   is_admin: false,
                   email_verified: user.emailVerified,
-                  registration_paid: false,
                   is_blocked: false,
                 },
           );
@@ -288,7 +308,7 @@ export const RootLayout: React.FC = () => {
     };
   }, [user]);
 
-  // Live listener on own profile for instant block/unblock or manual payment approval
+  // Live listener on own profile for instant block/unblock or role updates
   useEffect(() => {
     if (!user) return;
     return subscribeOwnUserProfile(user, (patch) => {
@@ -296,11 +316,12 @@ export const RootLayout: React.FC = () => {
     });
   }, [user]);
 
-  // Live listener on Maintenance Mode system config
+  // Live listener on Maintenance Mode system config (cached offline so lock cannot be bypassed)
   useEffect(() => {
     if (!user?.uid) return;
     return subscribeSystemConfig((cfg) => {
       setSystemConfig(cfg);
+      saveCachedMaintenance(cfg.maintenance_mode, cfg.maintenance_message);
     });
   }, [user?.uid]);
 
@@ -366,7 +387,6 @@ export const RootLayout: React.FC = () => {
   const isAdmin = Boolean(user && userProfile?.is_admin);
   const isBlocked = Boolean(user && !isAdmin && userProfile?.is_blocked);
   const inMaintenance = Boolean(user && !isAdmin && systemConfig.maintenance_mode);
-  const registrationPaid = Boolean(user && (userProfile?.registration_paid || isAdmin));
 
   const releasesWithBaseline = React.useMemo(() => {
     const merged = [...appUpdates];
@@ -393,7 +413,7 @@ export const RootLayout: React.FC = () => {
 
   // Device telemetry & live online presence heartbeat
   useEffect(() => {
-    if (!authReady || !registrationPaid || isBlocked || !user?.uid) return;
+    if (!authReady || isBlocked || !user?.uid) return;
     const uid = user.uid;
     let lastBeatAt = Date.now();
     void reportDevicePresence(uid, true);
@@ -424,11 +444,11 @@ export const RootLayout: React.FC = () => {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('pagehide', handlePageHide);
     };
-  }, [authReady, isBlocked, registrationPaid, user?.uid]);
+  }, [authReady, isBlocked, user?.uid]);
 
   // Global Admin broadcasts & Direct user messages -> real device notifications & toast
   useEffect(() => {
-    if (!authReady || !registrationPaid || isBlocked || !user?.uid) return;
+    if (!authReady || isBlocked || !user?.uid) return;
     const uid = user.uid;
     const seenIds = readSeenBroadcastIds(uid);
     const sinceMs = getOrInitBroadcastSince(uid);
@@ -487,11 +507,11 @@ export const RootLayout: React.FC = () => {
       unsubBroadcasts();
       unsubDirect();
     };
-  }, [authReady, isAdmin, isBlocked, registrationPaid, user?.uid]);
+  }, [authReady, isAdmin, isBlocked, user?.uid]);
 
   // Automatic App Updates detection & device notification
   useEffect(() => {
-    if (!authReady || !registrationPaid || isBlocked || !user?.uid) return;
+    if (!authReady || isBlocked || !user?.uid) return;
     const uid = user.uid;
     return subscribeAppUpdates((rows) => {
       setAppUpdates(rows);
@@ -528,7 +548,7 @@ export const RootLayout: React.FC = () => {
         }
       }
     });
-  }, [authReady, isAdmin, isBlocked, registrationPaid, user?.uid]);
+  }, [authReady, isAdmin, isBlocked, user?.uid]);
 
   const applyAppUpdate = React.useCallback(
     async (targetVersion: string) => {
@@ -580,8 +600,6 @@ export const RootLayout: React.FC = () => {
   const handleSignOut = async () => {
     await signOutUser();
     setUserProfile(null);
-    setPendingSignup(null);
-    setReturnedDraft(null);
     setBroadcasts([]);
     setAppUpdates([]);
     setPreferAdminLanding(false);
@@ -630,7 +648,6 @@ export const RootLayout: React.FC = () => {
     activeHubService === 'hub' || activeHubService === 'caawimo' ? 'telesom' : activeHubService;
   const isActiveServiceClosedForUser = Boolean(
     user &&
-      registrationPaid &&
       !isBlocked &&
       !inMaintenance &&
       !isAdmin &&
@@ -639,7 +656,7 @@ export const RootLayout: React.FC = () => {
       !serviceStatus[activeHubService],
   );
   const headerBrandService: BrandServiceKey | null =
-    user && registrationPaid && !isBlocked && !inMaintenance
+    user && !isBlocked && !inMaintenance
       ? isCaawimoOpen
         ? 'caawimo'
         : resolvedActiveService
@@ -649,7 +666,6 @@ export const RootLayout: React.FC = () => {
   const showHubScreen = Boolean(
     authReady &&
       user &&
-      registrationPaid &&
       !isBlocked &&
       !inMaintenance &&
       !preferAdminLanding &&
@@ -671,7 +687,7 @@ export const RootLayout: React.FC = () => {
         openScanner,
         scannerSignal,
         user,
-        authReady: authReady && registrationPaid && !isBlocked && !inMaintenance,
+        authReady: authReady && !isBlocked && !inMaintenance,
         isAdmin,
         broadcasts,
         systemConfig,
@@ -744,7 +760,7 @@ export const RootLayout: React.FC = () => {
         >
           <div className="mx-auto flex max-w-3xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
             <div className="flex items-center gap-2.5 min-w-0">
-              {user && registrationPaid && !isBlocked && !inMaintenance && (
+              {user && !isBlocked && !inMaintenance && (
                 <button
                   type="button"
                   onClick={openHubHome}
@@ -775,7 +791,7 @@ export const RootLayout: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              {user && registrationPaid && !isBlocked && !inMaintenance && !isCaawimoOpen && (
+              {user && !isBlocked && !inMaintenance && !isCaawimoOpen && (
                 <button
                   type="button"
                   onClick={openScanner}
@@ -818,33 +834,8 @@ export const RootLayout: React.FC = () => {
 
         <main className="mx-auto w-full max-w-3xl flex-1 px-4 pt-3 pb-6 sm:px-6">
           <ErrorBoundary>
-            {!user && !pendingSignup ? (
-              <AuthScreen
-                initialDraft={returnedDraft}
-                onStartSignupPayment={(draft) => {
-                  setReturnedDraft(null);
-                  setPendingSignup(draft);
-                }}
-                onAdminSignedIn={() => setPreferAdminLanding(true)}
-              />
-            ) : !user && pendingSignup ? (
-              <RegistrationPaymentScreen
-                pendingSignup={pendingSignup}
-                initialName={pendingSignup.name}
-                registrationFeeSlsh={systemConfig.registration_fee_slsh}
-                onCompleted={(profile, signedInUser) => {
-                  setPendingSignup(null);
-                  setReturnedDraft(null);
-                  setUser(signedInUser);
-                  setUserProfile(profile);
-                  setProfileLoading(false);
-                  setActiveHubService('hub');
-                }}
-                onBackOrSignOut={() => {
-                  setReturnedDraft(pendingSignup);
-                  setPendingSignup(null);
-                }}
-              />
+            {!user ? (
+              <AuthScreen onAdminSignedIn={() => setPreferAdminLanding(true)} />
             ) : user && isBlocked ? (
               <section className="tsp-card mx-auto mt-6 max-w-md p-6 text-center space-y-4">
                 <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#E53935]/10 text-[#E53935]">
@@ -870,47 +861,49 @@ export const RootLayout: React.FC = () => {
                 </button>
               </section>
             ) : user && inMaintenance ? (
-              <section className="tsp-card mx-auto mt-6 max-w-md p-6 text-center space-y-4">
-                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
-                  <Wrench className="h-7 w-7" />
-                </div>
-                <h1 className="text-xl font-extrabold tracking-tight">
-                  Dayactir Ayaa Socda
-                </h1>
-                <p className="text-sm text-[var(--tsp-text)] whitespace-pre-wrap">
-                  {systemConfig.maintenance_message}
-                </p>
-                <div className="flex flex-col gap-2.5 sm:flex-row">
-                  <button
-                    type="button"
-                    onClick={() => window.location.reload()}
-                    className="tsp-btn-primary flex flex-1 items-center justify-center gap-2 px-4 text-sm"
-                  >
-                    <RefreshCw className="h-4 w-4" />
-                    <span>Dib u Hubi</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleSignOut()}
-                    className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-4 text-sm font-semibold"
-                  >
-                    Ka Bax
-                  </button>
-                </div>
-              </section>
-            ) : user && !registrationPaid ? (
-              <RegistrationPaymentScreen
-                existingUser={user}
-                initialName={userProfile?.name || user.displayName || ''}
-                registrationFeeSlsh={systemConfig.registration_fee_slsh}
-                onCompleted={(profile, signedInUser) => {
-                  setUser(signedInUser);
-                  setUserProfile(profile);
-                  setProfileLoading(false);
-                  setActiveHubService('hub');
-                }}
-                onBackOrSignOut={handleSignOut}
-              />
+              <div
+                className="fixed inset-0 z-[130] flex items-center justify-center bg-[#06143D]/95 p-5 backdrop-blur-md"
+                role="alertdialog"
+                aria-modal="true"
+                aria-labelledby="app-paused-title"
+              >
+                <section className="tsp-card w-full max-w-md border-2 border-amber-500/60 p-6 text-center space-y-5 shadow-2xl">
+                  <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-500">
+                    <Wrench className="h-8 w-8" />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-xs font-extrabold uppercase tracking-widest text-amber-600 dark:text-amber-400">
+                      Si Ku Meel Gaar Ah Waa La Xidhay
+                    </p>
+                    <h1 id="app-paused-title" className="text-2xl font-extrabold tracking-tight">
+                      APP-KA WAA LA JOOJIYAY
+                    </h1>
+                  </div>
+                  <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-4 text-sm font-bold leading-relaxed text-[var(--tsp-text)] whitespace-pre-wrap break-words">
+                    {systemConfig.maintenance_message}
+                  </div>
+                  <p className="text-xs text-[var(--tsp-text-muted)]">
+                    App-kan ma isticmaali kartid ilaa maamulku dib u furo.
+                  </p>
+                  <div className="flex flex-col gap-2.5 sm:flex-row">
+                    <button
+                      type="button"
+                      onClick={() => window.location.reload()}
+                      className="tsp-btn-primary flex flex-1 items-center justify-center gap-2 px-4 text-sm"
+                    >
+                      <RefreshCw className="h-4 w-4" />
+                      <span>Dib u Hubi</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleSignOut()}
+                      className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-xl border border-[var(--tsp-border)] bg-[var(--tsp-input-bg)] px-4 text-sm font-semibold"
+                    >
+                      Ka Bax
+                    </button>
+                  </div>
+                </section>
+              </div>
             ) : isActiveServiceClosedForUser ? (
               <section className="tsp-card mx-auto mt-6 max-w-md p-6 text-center space-y-4">
                 <div className="flex justify-center">

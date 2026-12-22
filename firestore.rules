@@ -51,32 +51,6 @@ service cloud.firestore {
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('is_blocked', false) == true;
     }
 
-    function expectedRegistrationFee() {
-      return exists(/databases/$(database)/documents/app_config/system) &&
-        'registration_fee_slsh' in get(/databases/$(database)/documents/app_config/system).data &&
-        get(/databases/$(database)/documents/app_config/system).data.registration_fee_slsh is number &&
-        get(/databases/$(database)/documents/app_config/system).data.registration_fee_slsh >= 1 &&
-        get(/databases/$(database)/documents/app_config/system).data.registration_fee_slsh <= 10000000
-        ? get(/databases/$(database)/documents/app_config/system).data.registration_fee_slsh
-        : 4000;
-    }
-
-    function isValidPaymentSmsBase(sms) {
-      return sms is string &&
-        sms.size() >= 15 &&
-        sms.size() <= 600 &&
-        sms.lower().matches('(?s).*(ku\\s+shubtay|u\\s+dirtay|waad\\s+dirtay|wareejisay|wareejisey|transferred|sent).*') &&
-        (
-          sms.lower().matches('(?s).*511[0-9x*]{2,8}.*') ||
-          sms.lower().matches('(?s).*cabdifa+ta+x\\s+axmed\\s+cisma+n.*')
-        );
-    }
-
-    function isValidPaymentSmsForFee(sms, fee) {
-      return isValidPaymentSmsBase(sms) &&
-        sms.lower().replace(',', '').matches('(?s).*(^|[^0-9])' + string(int(fee)) + '(\\.00)?([^0-9]|$).*');
-    }
-
     function isValidAdminRecord(data, userId) {
       return data.keys().hasAll(['uid', 'email', 'name', 'role', 'created_at']) &&
         data.keys().hasOnly(['uid', 'email', 'name', 'role', 'created_at']) &&
@@ -97,7 +71,7 @@ service cloud.firestore {
     }
 
     function isValidUserProfile(data, userId) {
-      return data.keys().hasAll(['uid', 'name', 'email', 'registration_paid', 'created_at']) &&
+      return data.keys().hasAll(['uid', 'name', 'email', 'created_at']) &&
         data.keys().hasOnly([
           'uid',
           'name',
@@ -138,14 +112,14 @@ service cloud.firestore {
         data.email.size() >= 3 &&
         data.email.size() <= 160 &&
         (!('role' in data) || (data.role is string && data.role in ['user', 'admin'])) &&
-        data.registration_paid is bool &&
+        (!('registration_paid' in data) || data.registration_paid is bool) &&
         (!('registration_payer_name' in data) || (data.registration_payer_name is string && data.registration_payer_name.size() >= 1 && data.registration_payer_name.size() <= 100)) &&
         (!('registration_payer_phone' in data) || (data.registration_payer_phone is string && data.registration_payer_phone.size() >= 4 && data.registration_payer_phone.size() <= 32)) &&
         (!('registration_payment_amount' in data) || (data.registration_payment_amount is number && data.registration_payment_amount >= 1 && data.registration_payment_amount <= 10000000)) &&
-        (!('registration_payment_recipient' in data) || (data.registration_payment_recipient is string && data.registration_payment_recipient.size() == 8 && data.registration_payment_recipient.matches('^51134045$'))) &&
+        (!('registration_payment_recipient' in data) || (data.registration_payment_recipient is string && data.registration_payment_recipient.size() >= 1 && data.registration_payment_recipient.size() <= 32)) &&
         (!('registration_payment_tx_ref' in data) || (data.registration_payment_tx_ref is string && data.registration_payment_tx_ref.size() >= 1 && data.registration_payment_tx_ref.size() <= 64)) &&
         (!('registration_payment_date' in data) || (data.registration_payment_date is string && data.registration_payment_date.size() >= 4 && data.registration_payment_date.size() <= 64)) &&
-        (!('registration_payment_sms' in data) || isValidPaymentSmsBase(data.registration_payment_sms)) &&
+        (!('registration_payment_sms' in data) || (data.registration_payment_sms is string && data.registration_payment_sms.size() >= 1 && data.registration_payment_sms.size() <= 600)) &&
         (!('registration_verification_method' in data) || (data.registration_verification_method is string && data.registration_verification_method in ['sms', 'screenshot', 'sms_and_screenshot', 'admin_manual'])) &&
         (!('registration_payment_screenshot' in data) || (data.registration_payment_screenshot is string && data.registration_payment_screenshot.size() >= 50 && data.registration_payment_screenshot.size() <= 350000 && data.registration_payment_screenshot[0:30].matches('^data:image/(jpeg|jpg|png|webp);base64,.*'))) &&
         (!('registration_paid_at' in data) || data.registration_paid_at is timestamp) &&
@@ -198,48 +172,6 @@ service cloud.firestore {
         data.app_version.size() >= 1 &&
         data.app_version.size() <= 32 &&
         data.last_seen_at is timestamp;
-    }
-
-    function isValidPaymentFailure(data) {
-      return data.keys().hasAll([
-          'uid',
-          'user_name',
-          'user_email',
-          'expected_amount',
-          'failure_reason',
-          'created_at'
-        ]) &&
-        data.keys().hasOnly([
-          'uid',
-          'user_name',
-          'user_email',
-          'sender_phone',
-          'expected_amount',
-          'failure_reason',
-          'extracted_text',
-          'screenshot_data_url',
-          'created_at'
-        ]) &&
-        data.uid is string &&
-        data.uid.size() >= 1 &&
-        data.uid.size() <= 128 &&
-        data.uid == request.auth.uid &&
-        data.user_name is string &&
-        data.user_name.size() >= 1 &&
-        data.user_name.size() <= 100 &&
-        data.user_email is string &&
-        data.user_email.size() >= 3 &&
-        data.user_email.size() <= 160 &&
-        (!('sender_phone' in data) || (data.sender_phone is string && data.sender_phone.size() >= 4 && data.sender_phone.size() <= 32)) &&
-        data.expected_amount is number &&
-        data.expected_amount >= 1 &&
-        data.expected_amount <= 10000000 &&
-        data.failure_reason is string &&
-        data.failure_reason.size() >= 1 &&
-        data.failure_reason.size() <= 400 &&
-        (!('extracted_text' in data) || (data.extracted_text is string && data.extracted_text.size() >= 1 && data.extracted_text.size() <= 600)) &&
-        (!('screenshot_data_url' in data) || (data.screenshot_data_url is string && data.screenshot_data_url.size() >= 50 && data.screenshot_data_url.size() <= 350000 && data.screenshot_data_url[0:30].matches('^data:image/(jpeg|jpg|png|webp);base64,.*'))) &&
-        data.created_at is timestamp;
     }
 
     function isValidGlobalMoneyChanger(data) {
@@ -662,39 +594,19 @@ service cloud.firestore {
         incoming().created_at == request.time &&
         (!('is_blocked' in incoming()) || incoming().is_blocked == false) &&
         !('blocked_reason' in incoming()) &&
+        !('registration_paid_at' in incoming()) &&
+        !('registration_payment_sms' in incoming()) &&
+        !('registration_payment_screenshot' in incoming()) &&
+        !('payment_review_status' in incoming()) &&
+        !('payment_reviewed_at' in incoming()) &&
         (!('last_seen_at' in incoming()) || incoming().last_seen_at == request.time) && (
           (
             isAdmin() &&
-            (!('role' in incoming()) || incoming().role == 'admin') &&
-            incoming().registration_paid == true
+            (!('role' in incoming()) || incoming().role == 'admin')
           ) ||
           (
-            (!('role' in incoming()) || incoming().role == 'user') && (
-              (
-                incoming().registration_paid == false &&
-                !('registration_paid_at' in incoming()) &&
-                !('registration_payment_sms' in incoming()) &&
-                !('registration_payment_screenshot' in incoming()) &&
-                !('payment_review_status' in incoming()) &&
-                !('payment_reviewed_at' in incoming())
-              ) ||
-              (
-                incoming().registration_paid == true &&
-                'registration_payer_name' in incoming() &&
-                incoming().registration_payment_amount == expectedRegistrationFee() &&
-                incoming().registration_payment_recipient == '51134045' &&
-                'registration_payment_sms' in incoming() &&
-                isValidPaymentSmsForFee(incoming().registration_payment_sms, expectedRegistrationFee()) &&
-                'registration_verification_method' in incoming() &&
-                incoming().registration_verification_method in ['screenshot', 'sms_and_screenshot'] &&
-                'registration_payment_screenshot' in incoming() &&
-                'payment_review_status' in incoming() &&
-                incoming().payment_review_status == 'pending' &&
-                !('payment_reviewed_at' in incoming()) &&
-                'registration_paid_at' in incoming() &&
-                incoming().registration_paid_at == request.time
-              )
-            )
+            (!('role' in incoming()) || incoming().role == 'user') &&
+            (!('registration_paid' in incoming()) || incoming().registration_paid == true)
           )
         );
       allow update: if isSignedIn() &&
@@ -703,100 +615,34 @@ service cloud.firestore {
         incoming().uid == existing().uid &&
         incoming().created_at == existing().created_at && (
           (
-            // Admin moderating another user (block/unblock or manual payment approval)
+            // Admin moderating another user (block/unblock)
             isAdmin() &&
             userId != request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'is_blocked',
-              'blocked_reason',
-              'registration_paid',
-              'registration_payer_name',
-              'registration_payment_amount',
-              'registration_payment_recipient',
-              'registration_payment_tx_ref',
-              'registration_verification_method',
-              'registration_paid_at',
-              'payment_review_status',
-              'payment_reviewed_at'
-            ]) &&
-            (!('registration_paid_at' in incoming().diff(existing()).affectedKeys()) || incoming().registration_paid_at == request.time) &&
-            (!('payment_reviewed_at' in incoming().diff(existing()).affectedKeys()) || !('payment_reviewed_at' in incoming()) || incoming().payment_reviewed_at == request.time)
+              'blocked_reason'
+            ])
           ) ||
           (
-            // User or Admin updating own document
+            // User or Admin updating own profile & device presence
             request.auth.uid == userId &&
-            (!('last_seen_at' in incoming().diff(existing()).affectedKeys()) || !('last_seen_at' in incoming()) || incoming().last_seen_at == request.time) && (
-              (
-                isAdmin() &&
-                (!('role' in incoming()) || incoming().role == 'admin') &&
-                incoming().registration_paid == true &&
-                incoming().diff(existing()).affectedKeys().hasOnly([
-                  'name',
-                  'email',
-                  'role',
-                  'registration_paid',
-                  'device_model',
-                  'device_platform',
-                  'device_os',
-                  'app_version',
-                  'known_device_ids',
-                  'is_online',
-                  'last_seen_at'
-                ])
-              ) ||
-              (
-                (!('role' in incoming()) || incoming().role == 'user') && (
-                  (
-                    'registration_paid' in existing() &&
-                    incoming().registration_paid == existing().registration_paid &&
-                    incoming().diff(existing()).affectedKeys().hasOnly([
-                      'name',
-                      'email',
-                      'role',
-                      'device_model',
-                      'device_platform',
-                      'device_os',
-                      'app_version',
-                      'known_device_ids',
-                      'is_online',
-                      'last_seen_at'
-                    ])
-                  ) ||
-                  (
-                    (!('registration_paid' in existing()) || existing().registration_paid == false) &&
-                    incoming().registration_paid == true &&
-                    'registration_payer_name' in incoming() &&
-                    incoming().registration_payment_amount == expectedRegistrationFee() &&
-                    incoming().registration_payment_recipient == '51134045' &&
-                    'registration_payment_sms' in incoming() &&
-                    isValidPaymentSmsForFee(incoming().registration_payment_sms, expectedRegistrationFee()) &&
-                    'registration_verification_method' in incoming() &&
-                    incoming().registration_verification_method in ['screenshot', 'sms_and_screenshot'] &&
-                    'registration_payment_screenshot' in incoming() &&
-                    'payment_review_status' in incoming() &&
-                    incoming().payment_review_status == 'pending' &&
-                    !('payment_reviewed_at' in incoming()) &&
-                    'registration_paid_at' in incoming() &&
-                    incoming().registration_paid_at == request.time &&
-                    incoming().diff(existing()).affectedKeys().hasOnly([
-                      'registration_paid',
-                      'registration_payer_name',
-                      'registration_payer_phone',
-                      'registration_payment_amount',
-                      'registration_payment_recipient',
-                      'registration_payment_tx_ref',
-                      'registration_payment_date',
-                      'registration_payment_sms',
-                      'registration_verification_method',
-                      'registration_payment_screenshot',
-                      'payment_review_status',
-                      'payment_reviewed_at',
-                      'registration_paid_at'
-                    ])
-                  )
-                )
-              )
-            )
+            (!('last_seen_at' in incoming().diff(existing()).affectedKeys()) || !('last_seen_at' in incoming()) || incoming().last_seen_at == request.time) &&
+            (
+              (isAdmin() && (!('role' in incoming()) || incoming().role == 'admin')) ||
+              (!('role' in incoming()) || incoming().role == 'user')
+            ) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name',
+              'email',
+              'role',
+              'device_model',
+              'device_platform',
+              'device_os',
+              'app_version',
+              'known_device_ids',
+              'is_online',
+              'last_seen_at'
+            ])
           )
         );
       allow delete: if false;
@@ -820,18 +666,6 @@ service cloud.firestore {
           incoming().last_seen_at == request.time;
         allow delete: if isAdmin() && isValidId(userId) && isValidId(deviceId);
       }
-    }
-
-    // Failed registration screenshot attempts (logged by user on rejection, read & deleted by Admin only)
-    match /payment_failures/{attemptId} {
-      allow get: if isAdmin() && isValidId(attemptId);
-      allow list: if isAdmin() && existing().uid is string;
-      allow create: if isSignedIn() &&
-        isValidId(attemptId) &&
-        isValidPaymentFailure(incoming()) &&
-        incoming().created_at == request.time;
-      allow update: if false;
-      allow delete: if isAdmin() && isValidId(attemptId);
     }
 
     // Global Admin-published catalog collections (readable by all signed-in users, writable only by Admin)
@@ -888,7 +722,7 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(msgId);
     }
 
-    // System maintenance & registration fee configuration (readable by signed-in users, writable only by Admin)
+    // System maintenance & service availability configuration (readable by signed-in users, writable only by Admin)
     match /app_config/{configId} {
       allow get: if isSignedIn() && isValidId(configId);
       allow list: if isAdmin() && existing().config_key == 'system';

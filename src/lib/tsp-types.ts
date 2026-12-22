@@ -13,14 +13,6 @@ export type TspService = 'telesom' | 'somtel' | 'soltelco';
 
 export type CatalogSource = 'global' | 'personal';
 
-export type RegistrationVerificationMethod =
-  | 'sms'
-  | 'screenshot'
-  | 'sms_and_screenshot'
-  | 'admin_manual';
-
-export type PaymentReviewStatus = 'pending' | 'verified' | 'rejected';
-
 export interface MoneyChanger {
   id: string;
   changer_id: string;
@@ -109,7 +101,6 @@ export interface DirectMessage {
 export interface SystemAppConfig {
   maintenance_mode: boolean;
   maintenance_message: string;
-  registration_fee_slsh: number;
   telesom_enabled: boolean;
   somtel_enabled: boolean;
   soltelco_enabled: boolean;
@@ -123,18 +114,6 @@ export interface AdminUserRow {
   name: string;
   email: string;
   role: 'user' | 'admin';
-  registration_paid: boolean;
-  registration_payer_name?: string;
-  registration_payer_phone?: string;
-  registration_payment_amount?: number;
-  registration_payment_tx_ref?: string;
-  registration_payment_date?: string;
-  registration_payment_sms?: string;
-  registration_verification_method?: RegistrationVerificationMethod;
-  registration_payment_screenshot?: string;
-  registration_paid_at?: string;
-  payment_review_status?: PaymentReviewStatus;
-  payment_reviewed_at?: string;
   is_blocked: boolean;
   blocked_reason?: string;
   device_model?: string;
@@ -154,19 +133,6 @@ export interface UserDeviceEntry {
   device_os: string;
   app_version: string;
   last_seen_at: string;
-}
-
-export interface PaymentFailureAttempt {
-  id: string;
-  uid: string;
-  user_name: string;
-  user_email: string;
-  sender_phone?: string;
-  expected_amount: number;
-  failure_reason: string;
-  extracted_text?: string;
-  screenshot_data_url?: string;
-  created_at: string;
 }
 
 export interface AppUpdateRelease {

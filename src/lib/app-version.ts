@@ -1,13 +1,13 @@
 import type { AppUpdateRelease } from './tsp-types';
 
-export const APP_BUILTIN_VERSION = '2.9.0';
+export const APP_BUILTIN_VERSION = '3.0.0';
 
-export const BUILTIN_RELEASE_TITLE = 'TSP HUp v2.9.0 — Midabka & Icon-ka Qayb Kasta';
+export const BUILTIN_RELEASE_TITLE = 'TSP HUp v3.0.0 — Cusboonaysiin Otomaatig ah';
 
 export const BUILTIN_RELEASE_NOTES = [
-  '• Qayb kasta (TELESOM, SOMTEL, SOLTELCO, iyo CAAWIMO) waxaa lagu daray icon-keeda iyo midabkeeda u gaarka ah.',
-  '• Midabka iyo icon-ka waxaa si fudud looga arkaa madaxa bogga, tab-ka firfircoon, kaararka waaweyn iyo badhamada.',
-  '• Qaybta CAAWIMO (qoraal, cod, sawir iyo video) iyo dhammaan adeegyada kale sidoodii ayay u shaqaynayaan.',
+  '• Qaybtii lacag-bixinta diiwaangelinta oo dhan waa laga saaray app-ka — si toos ah ayaad u geli kartaa.',
+  '• APK-gan wuxuu si toos ah ugu xidhmayaa link-ga live-ka ah si isbeddel kasta oo cusub adigoon dib u soo dejin kuugu soo galo.',
+  '• Dhammaan adeegyada sarifka iyo lacag-dirista (TELESOM, SOMTEL, SOLTELCO) iyo CAAWIMO sidoodii ayey u shaqeynayaan.',
 ].join('\n');
 
 export const APPLIED_VERSION_STORAGE_KEY = 'tsp_applied_app_version_v1';
@@ -81,12 +81,12 @@ export function getEffectiveAppVersion(): string {
 
 export function getDefaultBaselineUpdate(): AppUpdateRelease {
   return {
-    id: 'builtin_2_9_0',
+    id: 'builtin_3_0_0',
     version: APP_BUILTIN_VERSION,
     title: BUILTIN_RELEASE_TITLE,
     notes: BUILTIN_RELEASE_NOTES,
     is_mandatory: true,
     created_by: 'system',
-    created_at: '2026-12-20T14:36:00.000Z',
+    created_at: '2026-12-22T13:50:00.000Z',
   };
 }

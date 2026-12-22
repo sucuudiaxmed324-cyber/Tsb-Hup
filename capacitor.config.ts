@@ -1,6 +1,13 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
-const liveServerUrl = process.env.CAPACITOR_LIVE_URL?.trim();
+function normalizeLiveServerUrl(raw?: string): string | undefined {
+  const trimmed = raw?.trim();
+  if (!trimmed) return undefined;
+  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  return withScheme.replace(/\/+$/, '');
+}
+
+const liveServerUrl = normalizeLiveServerUrl(process.env.CAPACITOR_LIVE_URL);
 
 const config: CapacitorConfig = {
   appId: 'app.tsp.mobile',

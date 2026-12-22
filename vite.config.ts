@@ -81,7 +81,7 @@ export default defineConfig(() => {
               next();
               return;
             }
-            let version = '2.9.0';
+            let version = '3.0.0';
             try {
               const appVersionFile = fs.readFileSync(
                 path.resolve(__dirname, 'src/lib/app-version.ts'),
@@ -103,7 +103,7 @@ export default defineConfig(() => {
           if (error) return;
           const distDir = path.resolve(__dirname, 'dist');
           if (!fs.existsSync(distDir)) return;
-          let version = '2.9.0';
+          let version = '3.0.0';
           try {
             const appVersionFile = fs.readFileSync(
               path.resolve(__dirname, 'src/lib/app-version.ts'),

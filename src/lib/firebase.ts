@@ -45,9 +45,6 @@ import type {
   AdminUserRow,
   AppUpdateRelease,
   DirectMessage,
-  PaymentFailureAttempt,
-  PaymentReviewStatus,
-  RegistrationVerificationMethod,
   SupportMessage,
   SupportSenderRole,
   SupportThread,
@@ -67,10 +64,8 @@ export const PRIMARY_ADMIN_UID = 'NLodc9DaPdNllvY4ETU5SgAQgtk1';
 export const ADMIN_EMAIL = 'axmedapdifatax@gmail.com';
 export const ADMIN_EMAILS = ['axmedapdifatax@gmail.com', 'axamedadpifatax@gmail.com'] as const;
 
-export const REGISTRATION_PAYMENT_RECIPIENT = '51134045';
-export const REGISTRATION_PAYMENT_AMOUNT = 4000;
 export const DEFAULT_MAINTENANCE_MESSAGE =
-  'App-ka waxaa ku socda dayactir iyo hagaajin kooban. Fadlan dib u soo noqo wax yar kadib.';
+  'APP-KA UPDATE AYAA KU SOCDAA. SI KU MEEL GAAR AH AYAA LOO JOOJIYAY, EE SUG 1 MAALIN OO ISKA DELETE GAREE APP-KA INTA HALKAAS MAALIN LAGU GUDA JIRO.';
 export const DEFAULT_SERVICE_CLOSED_MESSAGE =
   'Adeeggan waa la soo wadaa. Waan ku shaqaynaynaa si dhakhso ah — fadlan dib u soo noqo dhowaan.';
 
@@ -187,21 +182,6 @@ function isPrimaryOrVerifiedAdminUser(user: User | null): boolean {
   return isAdminEmail(user.email) && user.emailVerified;
 }
 
-export interface PendingSignupDraft {
-  name: string;
-  email: string;
-  password: string;
-}
-
-export interface RegistrationPaymentProof {
-  smsBody: string;
-  txRef?: string;
-  payerPhone?: string;
-  txDateText?: string;
-  verificationMethod?: RegistrationVerificationMethod;
-  screenshotDataUrl?: string;
-}
-
 export interface UserProfileData {
   uid: string;
   name: string;
@@ -209,81 +189,9 @@ export interface UserProfileData {
   role: 'user' | 'admin';
   is_admin: boolean;
   email_verified: boolean;
-  registration_paid: boolean;
-  registration_payer_name?: string;
-  registration_payer_phone?: string;
-  registration_payment_amount?: number;
-  registration_payment_tx_ref?: string;
-  registration_payment_date?: string;
-  registration_payment_sms?: string;
-  registration_verification_method?: RegistrationVerificationMethod;
-  registration_payment_screenshot?: string;
-  payment_review_status?: PaymentReviewStatus;
-  payment_reviewed_at?: string;
   known_device_ids?: string[];
   is_blocked?: boolean;
   blocked_reason?: string;
-}
-
-function parseVerificationMethod(value: unknown): RegistrationVerificationMethod | undefined {
-  if (
-    value === 'sms' ||
-    value === 'screenshot' ||
-    value === 'sms_and_screenshot' ||
-    value === 'admin_manual'
-  ) {
-    return value;
-  }
-  return undefined;
-}
-
-function parsePaymentReviewStatus(value: unknown): PaymentReviewStatus | undefined {
-  if (value === 'pending' || value === 'verified' || value === 'rejected') {
-    return value;
-  }
-  return undefined;
-}
-
-function normalizeScreenshotProofDataUrl(raw?: string): string | undefined {
-  if (!raw) return undefined;
-  const trimmed = raw.trim();
-  const base64Idx = trimmed.indexOf(';base64,');
-  if (base64Idx === -1 || !trimmed.startsWith('data:image/')) {
-    return undefined;
-  }
-  const header = trimmed.slice(0, base64Idx).toLowerCase().replace(/\s+/g, '');
-  const payload = trimmed.slice(base64Idx + 8).replace(/\s+/g, '');
-  const clean = `${header};base64,${payload}`;
-  if (
-    clean.length < 50 ||
-    clean.length > 350_000 ||
-    !/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(clean)
-  ) {
-    return undefined;
-  }
-  return clean;
-}
-
-function sanitizeSmsForRules(raw: string): string {
-  return raw.trim().replace(/\s+/g, ' ').slice(0, 600);
-}
-
-function sanitizeTxRef(raw?: string): string | undefined {
-  if (!raw) return undefined;
-  const clean = raw.trim().replace(/[^A-Za-z0-9\-_]/g, '').slice(0, 64);
-  return clean.length >= 1 ? clean : undefined;
-}
-
-function sanitizePayerPhone(raw?: string): string | undefined {
-  if (!raw) return undefined;
-  const clean = raw.trim().replace(/[^0-9+\s()-]/g, '').replace(/\s+/g, ' ').slice(0, 32);
-  return clean.length >= 4 ? clean : undefined;
-}
-
-function sanitizePaymentDate(raw?: string): string | undefined {
-  if (!raw) return undefined;
-  const clean = raw.trim().replace(/\s+/g, ' ').slice(0, 64);
-  return clean.length >= 4 ? clean : undefined;
 }
 
 function parseKnownDeviceIds(raw: unknown): string[] | undefined {
@@ -337,7 +245,7 @@ export function formatAuthError(error: unknown): string {
       }
       const msg = error instanceof Error ? error.message : String(error);
       if (msg.startsWith('{') && msg.includes('"operationType"')) {
-        return 'Xogta lama kaydin karin sababo ammaan awgood. Fadlan hubi fariinta lacag-bixinta.';
+        return 'Xogta lama kaydin karin sababo ammaan awgood. Fadlan dib u isku day.';
       }
       return msg || 'Khalad aan la filayn ayaa dhacay.';
     }
@@ -436,7 +344,7 @@ export async function ensureUserProfileDoc(
         name: safeName,
         email: safeEmail.length >= 3 ? safeEmail : 'user@tsp.local',
         role: isAdminUser ? 'admin' : 'user',
-        registration_paid: isAdminUser,
+        registration_paid: true,
         ...(telemetry
           ? {
               device_model: telemetry.device_model,
@@ -461,7 +369,6 @@ export async function ensureUserProfileDoc(
         role: isAdminUser ? 'admin' : 'user',
         is_admin: isAdminUser,
         email_verified: user.emailVerified,
-        registration_paid: isAdminUser,
         known_device_ids: telemetry ? [telemetry.device_id] : undefined,
         is_blocked: false,
       };
@@ -477,40 +384,6 @@ export async function ensureUserProfileDoc(
       role,
       is_admin: isAdminUser || role === 'admin',
       email_verified: user.emailVerified,
-      registration_paid: isAdminUser || Boolean(data.registration_paid),
-      registration_payer_name:
-        typeof data.registration_payer_name === 'string'
-          ? data.registration_payer_name
-          : undefined,
-      registration_payer_phone:
-        typeof data.registration_payer_phone === 'string'
-          ? data.registration_payer_phone
-          : undefined,
-      registration_payment_amount:
-        typeof data.registration_payment_amount === 'number'
-          ? data.registration_payment_amount
-          : undefined,
-      registration_payment_tx_ref:
-        typeof data.registration_payment_tx_ref === 'string'
-          ? data.registration_payment_tx_ref
-          : undefined,
-      registration_payment_date:
-        typeof data.registration_payment_date === 'string'
-          ? data.registration_payment_date
-          : undefined,
-      registration_payment_sms:
-        typeof data.registration_payment_sms === 'string'
-          ? data.registration_payment_sms
-          : undefined,
-      registration_verification_method: parseVerificationMethod(
-        data.registration_verification_method,
-      ),
-      registration_payment_screenshot:
-        typeof data.registration_payment_screenshot === 'string'
-          ? data.registration_payment_screenshot
-          : undefined,
-      payment_review_status: parsePaymentReviewStatus(data.payment_review_status),
-      payment_reviewed_at: toIsoTimestamp(data.payment_reviewed_at) || undefined,
       known_device_ids: parseKnownDeviceIds(data.known_device_ids),
       is_blocked: Boolean(data.is_blocked),
       blocked_reason:
@@ -543,40 +416,6 @@ export function subscribeOwnUserProfile(
         email: typeof data.email === 'string' ? data.email : undefined,
         role,
         is_admin: role === 'admin' || isPrimaryOrVerifiedAdminUser(user),
-        registration_paid: Boolean(data.registration_paid),
-        registration_payer_name:
-          typeof data.registration_payer_name === 'string'
-            ? data.registration_payer_name
-            : undefined,
-        registration_payer_phone:
-          typeof data.registration_payer_phone === 'string'
-            ? data.registration_payer_phone
-            : undefined,
-        registration_payment_amount:
-          typeof data.registration_payment_amount === 'number'
-            ? data.registration_payment_amount
-            : undefined,
-        registration_payment_tx_ref:
-          typeof data.registration_payment_tx_ref === 'string'
-            ? data.registration_payment_tx_ref
-            : undefined,
-        registration_payment_date:
-          typeof data.registration_payment_date === 'string'
-            ? data.registration_payment_date
-            : undefined,
-        registration_payment_sms:
-          typeof data.registration_payment_sms === 'string'
-            ? data.registration_payment_sms
-            : undefined,
-        registration_verification_method: parseVerificationMethod(
-          data.registration_verification_method,
-        ),
-        registration_payment_screenshot:
-          typeof data.registration_payment_screenshot === 'string'
-            ? data.registration_payment_screenshot
-            : undefined,
-        payment_review_status: parsePaymentReviewStatus(data.payment_review_status),
-        payment_reviewed_at: toIsoTimestamp(data.payment_reviewed_at) || undefined,
         known_device_ids: parseKnownDeviceIds(data.known_device_ids),
         is_blocked: Boolean(data.is_blocked),
         blocked_reason:
@@ -589,7 +428,7 @@ export function subscribeOwnUserProfile(
   );
 }
 
-export async function registerUnpaidUser(
+export async function registerUserWithEmail(
   name: string,
   email: string,
   password: string,
@@ -600,138 +439,6 @@ export async function registerUnpaidUser(
   await updateProfile(cred.user, { displayName: cleanName }).catch(() => undefined);
   const profile = await ensureUserProfileDoc(cred.user, cleanName);
   return { user: cred.user, profile };
-}
-
-function buildPaymentProofUpdateFields(
-  payerName: string,
-  proof: RegistrationPaymentProof,
-  amountSlsh: number,
-): Record<string, unknown> {
-  const cleanName = payerName.trim().slice(0, 100) || 'TSP User';
-  const cleanFee = Math.max(1, Math.round(amountSlsh || REGISTRATION_PAYMENT_AMOUNT));
-  const cleanSms = sanitizeSmsForRules(proof.smsBody);
-  const cleanTxRef = sanitizeTxRef(proof.txRef);
-  const cleanPayerPhone = sanitizePayerPhone(proof.payerPhone);
-  const cleanPaymentDate = sanitizePaymentDate(proof.txDateText);
-  const cleanScreenshot = normalizeScreenshotProofDataUrl(proof.screenshotDataUrl);
-  if (!cleanScreenshot) {
-    throw new Error(
-      'Fadlan soo geli sawirka fariinta lacag-bixinta (Screenshot) si toos loogu baadho.',
-    );
-  }
-  const verificationMethod: RegistrationVerificationMethod =
-    proof.verificationMethod === 'sms_and_screenshot' ? 'sms_and_screenshot' : 'screenshot';
-
-  return {
-    registration_paid: true,
-    registration_payer_name: cleanName,
-    ...(cleanPayerPhone ? { registration_payer_phone: cleanPayerPhone } : {}),
-    registration_payment_amount: cleanFee,
-    registration_payment_recipient: REGISTRATION_PAYMENT_RECIPIENT,
-    registration_payment_sms: cleanSms,
-    registration_verification_method: verificationMethod,
-    registration_payment_screenshot: cleanScreenshot,
-    payment_review_status: 'pending' as PaymentReviewStatus,
-    ...(cleanTxRef ? { registration_payment_tx_ref: cleanTxRef } : {}),
-    ...(cleanPaymentDate ? { registration_payment_date: cleanPaymentDate } : {}),
-    registration_paid_at: serverTimestamp(),
-  };
-}
-
-export async function markRegistrationPaid(
-  uid: string,
-  payerName: string,
-  proof: RegistrationPaymentProof,
-  amountSlsh: number = REGISTRATION_PAYMENT_AMOUNT,
-): Promise<void> {
-  const paymentFields = {
-    ...buildPaymentProofUpdateFields(payerName, proof, amountSlsh),
-    payment_reviewed_at: deleteField(),
-  };
-  try {
-    await updateDoc(doc(db, 'users', uid), paymentFields);
-  } catch (error) {
-    if (isPermissionDeniedError(error)) {
-      handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
-    }
-    throw error;
-  }
-}
-
-export async function completeSignupWithVerifiedPayment(
-  draft: PendingSignupDraft,
-  payerName: string,
-  proof: RegistrationPaymentProof,
-  amountSlsh: number = REGISTRATION_PAYMENT_AMOUNT,
-): Promise<{ user: User; profile: UserProfileData }> {
-  const cleanName = (payerName || draft.name).trim().slice(0, 100) || 'TSP User';
-  const cleanEmail = draft.email.trim();
-  const cred = await createUserWithEmailAndPassword(auth, cleanEmail, draft.password);
-  await updateProfile(cred.user, { displayName: cleanName }).catch(() => undefined);
-
-  const paymentFields = buildPaymentProofUpdateFields(cleanName, proof, amountSlsh);
-  const telemetry = await getClientDeviceTelemetry().catch(() => null);
-
-  try {
-    await setDoc(doc(db, 'users', cred.user.uid), {
-      uid: cred.user.uid,
-      name: cleanName,
-      email: cleanEmail.slice(0, 160),
-      role: 'user',
-      ...paymentFields,
-      ...(telemetry
-        ? {
-            device_model: telemetry.device_model,
-            device_platform: telemetry.device_platform,
-            device_os: telemetry.device_os,
-            app_version: telemetry.app_version,
-            known_device_ids: [telemetry.device_id],
-            is_online: true,
-            last_seen_at: serverTimestamp(),
-          }
-        : {}),
-      created_at: serverTimestamp(),
-    });
-    if (telemetry) {
-      void upsertUserDeviceDoc(cred.user.uid, telemetry);
-    }
-
-    return {
-      user: cred.user,
-      profile: {
-        uid: cred.user.uid,
-        name: cleanName,
-        email: cleanEmail,
-        role: 'user',
-        is_admin: false,
-        email_verified: cred.user.emailVerified,
-        registration_paid: true,
-        registration_payer_name: cleanName,
-        registration_payer_phone: paymentFields.registration_payer_phone as string | undefined,
-        registration_payment_amount: paymentFields.registration_payment_amount as number,
-        registration_payment_tx_ref: paymentFields.registration_payment_tx_ref as
-          | string
-          | undefined,
-        registration_payment_date: paymentFields.registration_payment_date as
-          | string
-          | undefined,
-        registration_payment_sms: paymentFields.registration_payment_sms as string,
-        registration_verification_method:
-          paymentFields.registration_verification_method as RegistrationVerificationMethod,
-        registration_payment_screenshot: paymentFields.registration_payment_screenshot as
-          | string
-          | undefined,
-        payment_review_status: 'pending',
-        known_device_ids: telemetry ? [telemetry.device_id] : undefined,
-        is_blocked: false,
-      },
-    };
-  } catch (error) {
-    if (isPermissionDeniedError(error)) {
-      handleFirestoreError(error, OperationType.CREATE, `users/${cred.user.uid}`);
-    }
-    throw error;
-  }
 }
 
 export async function reportDevicePresence(uid: string, isOnline: boolean): Promise<void> {
@@ -777,41 +484,6 @@ export function subscribeAllUsersForAdmin(
           name: String(data.name ?? 'TSP User'),
           email: String(data.email ?? ''),
           role: data.role === 'admin' ? 'admin' : 'user',
-          registration_paid: Boolean(data.registration_paid),
-          registration_payer_name:
-            typeof data.registration_payer_name === 'string'
-              ? data.registration_payer_name
-              : undefined,
-          registration_payer_phone:
-            typeof data.registration_payer_phone === 'string'
-              ? data.registration_payer_phone
-              : undefined,
-          registration_payment_amount:
-            typeof data.registration_payment_amount === 'number'
-              ? data.registration_payment_amount
-              : undefined,
-          registration_payment_tx_ref:
-            typeof data.registration_payment_tx_ref === 'string'
-              ? data.registration_payment_tx_ref
-              : undefined,
-          registration_payment_date:
-            typeof data.registration_payment_date === 'string'
-              ? data.registration_payment_date
-              : undefined,
-          registration_payment_sms:
-            typeof data.registration_payment_sms === 'string'
-              ? data.registration_payment_sms
-              : undefined,
-          registration_verification_method: parseVerificationMethod(
-            data.registration_verification_method,
-          ),
-          registration_payment_screenshot:
-            typeof data.registration_payment_screenshot === 'string'
-              ? data.registration_payment_screenshot
-              : undefined,
-          registration_paid_at: toIsoTimestamp(data.registration_paid_at) || undefined,
-          payment_review_status: parsePaymentReviewStatus(data.payment_review_status),
-          payment_reviewed_at: toIsoTimestamp(data.payment_reviewed_at) || undefined,
           is_blocked: Boolean(data.is_blocked),
           blocked_reason:
             typeof data.blocked_reason === 'string' ? data.blocked_reason : undefined,
@@ -855,72 +527,6 @@ export async function adminSetUserBlocked(
     await updateDoc(doc(db, 'users', targetUid), {
       is_blocked: blocked,
       blocked_reason: blocked && cleanReason ? cleanReason : deleteField(),
-    });
-  } catch (error) {
-    if (isPermissionDeniedError(error)) {
-      handleFirestoreError(error, OperationType.UPDATE, `users/${targetUid}`);
-    }
-    throw error;
-  }
-}
-
-export async function adminApproveUserPayment(
-  targetUid: string,
-  payerName: string,
-  amountSlsh: number = REGISTRATION_PAYMENT_AMOUNT,
-): Promise<void> {
-  const cleanName = payerName.trim().slice(0, 100) || 'TSP User';
-  const cleanFee = Math.max(1, Math.round(amountSlsh || REGISTRATION_PAYMENT_AMOUNT));
-  try {
-    await updateDoc(doc(db, 'users', targetUid), {
-      registration_paid: true,
-      registration_payer_name: cleanName,
-      registration_payment_amount: cleanFee,
-      registration_payment_recipient: REGISTRATION_PAYMENT_RECIPIENT,
-      registration_payment_tx_ref: 'ADMIN_MANUAL',
-      registration_verification_method: 'admin_manual',
-      registration_paid_at: serverTimestamp(),
-      payment_review_status: 'verified',
-      payment_reviewed_at: serverTimestamp(),
-      is_blocked: false,
-      blocked_reason: deleteField(),
-    });
-  } catch (error) {
-    if (isPermissionDeniedError(error)) {
-      handleFirestoreError(error, OperationType.UPDATE, `users/${targetUid}`);
-    }
-    throw error;
-  }
-}
-
-export async function adminSetPaymentReviewStatus(
-  targetUid: string,
-  status: PaymentReviewStatus,
-  rejectReason?: string,
-): Promise<void> {
-  try {
-    if (status === 'verified') {
-      await updateDoc(doc(db, 'users', targetUid), {
-        payment_review_status: 'verified',
-        payment_reviewed_at: serverTimestamp(),
-      });
-      return;
-    }
-    if (status === 'pending') {
-      await updateDoc(doc(db, 'users', targetUid), {
-        payment_review_status: 'pending',
-        payment_reviewed_at: deleteField(),
-      });
-      return;
-    }
-    const cleanReason =
-      (rejectReason || '').trim().slice(0, 240) ||
-      'Sawirka lacag-bixinta lama aqbalin ama ma saxna.';
-    await updateDoc(doc(db, 'users', targetUid), {
-      payment_review_status: 'rejected',
-      payment_reviewed_at: serverTimestamp(),
-      is_blocked: true,
-      blocked_reason: cleanReason,
     });
   } catch (error) {
     if (isPermissionDeniedError(error)) {
@@ -1106,7 +712,7 @@ export async function deleteDirectUserMessage(id: string): Promise<void> {
 }
 
 // =========================================================================
-// System Config (Maintenance Mode & Registration Fee)
+// System Config (Maintenance Mode & Service Switches)
 // =========================================================================
 
 export function subscribeSystemConfig(
@@ -1119,7 +725,6 @@ export function subscribeSystemConfig(
         onData({
           maintenance_mode: false,
           maintenance_message: DEFAULT_MAINTENANCE_MESSAGE,
-          registration_fee_slsh: REGISTRATION_PAYMENT_AMOUNT,
           telesom_enabled: true,
           somtel_enabled: true,
           soltelco_enabled: true,
@@ -1128,19 +733,12 @@ export function subscribeSystemConfig(
         return;
       }
       const data = snap.data() as Record<string, unknown>;
-      const fee =
-        typeof data.registration_fee_slsh === 'number' &&
-        Number.isFinite(data.registration_fee_slsh) &&
-        data.registration_fee_slsh >= 1
-          ? Math.round(data.registration_fee_slsh)
-          : REGISTRATION_PAYMENT_AMOUNT;
       onData({
         maintenance_mode: Boolean(data.maintenance_mode),
         maintenance_message:
           typeof data.maintenance_message === 'string' && data.maintenance_message.trim()
             ? data.maintenance_message
             : DEFAULT_MAINTENANCE_MESSAGE,
-        registration_fee_slsh: fee,
         telesom_enabled: data.telesom_enabled !== false,
         somtel_enabled: data.somtel_enabled !== false,
         soltelco_enabled: data.soltelco_enabled !== false,
@@ -1163,7 +761,6 @@ async function writeSystemConfigDoc(
   adminUid: string,
 ): Promise<void> {
   const cleanMsg = config.maintenance_message.trim().slice(0, 500) || DEFAULT_MAINTENANCE_MESSAGE;
-  const cleanFee = Math.min(10_000_000, Math.max(1, Math.round(config.registration_fee_slsh)));
   const cleanClosedMsg =
     config.service_closed_message.trim().slice(0, 500) || DEFAULT_SERVICE_CLOSED_MESSAGE;
   try {
@@ -1171,7 +768,6 @@ async function writeSystemConfigDoc(
       config_key: 'system',
       maintenance_mode: Boolean(config.maintenance_mode),
       maintenance_message: cleanMsg,
-      registration_fee_slsh: cleanFee,
       telesom_enabled: config.telesom_enabled !== false,
       somtel_enabled: config.somtel_enabled !== false,
       soltelco_enabled: config.soltelco_enabled !== false,
@@ -1191,37 +787,17 @@ export async function setMaintenanceMode(
   enabled: boolean,
   message: string,
   adminUid: string,
-  registrationFeeSlsh: number = REGISTRATION_PAYMENT_AMOUNT,
   currentConfig?: Partial<SystemAppConfig>,
 ): Promise<void> {
   await writeSystemConfigDoc(
     {
       maintenance_mode: Boolean(enabled),
       maintenance_message: message,
-      registration_fee_slsh: registrationFeeSlsh,
       telesom_enabled: currentConfig?.telesom_enabled !== false,
       somtel_enabled: currentConfig?.somtel_enabled !== false,
       soltelco_enabled: currentConfig?.soltelco_enabled !== false,
       service_closed_message:
         currentConfig?.service_closed_message || DEFAULT_SERVICE_CLOSED_MESSAGE,
-    },
-    adminUid,
-  );
-}
-
-export async function setRegistrationFeeSlsh(
-  nextFeeSlsh: number,
-  currentConfig: SystemAppConfig,
-  adminUid: string,
-): Promise<void> {
-  const cleanFee = Math.round(nextFeeSlsh);
-  if (!Number.isFinite(cleanFee) || cleanFee < 1 || cleanFee > 10_000_000) {
-    throw new Error('Lacagta diiwaangelintu waa inay u dhexaysaa 1 iyo 10,000,000 SLSH.');
-  }
-  await writeSystemConfigDoc(
-    {
-      ...currentConfig,
-      registration_fee_slsh: cleanFee,
     },
     adminUid,
   );
@@ -1991,100 +1567,8 @@ export async function markSupportThreadRead(
 }
 
 // =========================================================================
-// Payment Failure Attempts & Multi-Device Inspection (Admin)
+// Multi-Device Inspection (Admin)
 // =========================================================================
-
-export async function recordPaymentFailureAttempt(input: {
-  uid: string;
-  userName: string;
-  userEmail: string;
-  senderPhone?: string;
-  expectedAmount: number;
-  failureReason: string;
-  extractedText?: string;
-  screenshotDataUrl?: string;
-}): Promise<void> {
-  if (!input.uid) return;
-  const cleanName = input.userName.trim().slice(0, 100) || 'TSP User';
-  const cleanEmail = input.userEmail.trim().slice(0, 160);
-  const safeEmail = cleanEmail.length >= 3 ? cleanEmail : 'user@tsp.local';
-  const cleanPhone = sanitizePayerPhone(input.senderPhone);
-  const cleanAmount = Math.max(1, Math.min(10_000_000, Math.round(input.expectedAmount || REGISTRATION_PAYMENT_AMOUNT)));
-  const cleanReason =
-    input.failureReason.trim().slice(0, 400) ||
-    'Sawirka la soo geliyey ma waafaqsana shuruudaha lacag-bixinta.';
-  const cleanText = input.extractedText?.trim().replace(/\s+/g, ' ').slice(0, 600);
-  const cleanShot = normalizeScreenshotProofDataUrl(input.screenshotDataUrl);
-
-  const attemptId = makeDocId('pf');
-  try {
-    await setDoc(doc(db, 'payment_failures', attemptId), {
-      uid: input.uid,
-      user_name: cleanName,
-      user_email: safeEmail,
-      ...(cleanPhone ? { sender_phone: cleanPhone } : {}),
-      expected_amount: cleanAmount,
-      failure_reason: cleanReason,
-      ...(cleanText && cleanText.length >= 1 ? { extracted_text: cleanText } : {}),
-      ...(cleanShot ? { screenshot_data_url: cleanShot } : {}),
-      created_at: serverTimestamp(),
-    });
-  } catch {
-    // Non-fatal logging so the user still sees the clear failure message immediately
-  }
-}
-
-export function subscribePaymentFailuresForAdmin(
-  onData: (rows: PaymentFailureAttempt[]) => void,
-  onError?: (err: Error) => void,
-): () => void {
-  const q = query(collection(db, 'payment_failures'), limit(200));
-  return onSnapshot(
-    q,
-    (snap) => {
-      const rows: PaymentFailureAttempt[] = snap.docs.map((d) => {
-        const data = d.data() as Record<string, unknown>;
-        return {
-          id: d.id,
-          uid: String(data.uid ?? ''),
-          user_name: String(data.user_name ?? 'TSP User'),
-          user_email: String(data.user_email ?? ''),
-          sender_phone:
-            typeof data.sender_phone === 'string' ? data.sender_phone : undefined,
-          expected_amount:
-            typeof data.expected_amount === 'number'
-              ? data.expected_amount
-              : REGISTRATION_PAYMENT_AMOUNT,
-          failure_reason: String(data.failure_reason ?? ''),
-          extracted_text:
-            typeof data.extracted_text === 'string' ? data.extracted_text : undefined,
-          screenshot_data_url:
-            typeof data.screenshot_data_url === 'string'
-              ? data.screenshot_data_url
-              : undefined,
-          created_at: toIsoTimestamp(data.created_at) || new Date().toISOString(),
-        };
-      });
-      rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
-      onData(rows);
-    },
-    (error) => {
-      onError?.(error instanceof Error ? error : new Error(String(error)));
-    },
-  );
-}
-
-export async function deletePaymentFailureAttempt(attemptId: string): Promise<void> {
-  if (!attemptId) return;
-  try {
-    await deleteDoc(doc(db, 'payment_failures', attemptId));
-  } catch (error) {
-    if (isPermissionDeniedError(error)) {
-      handleFirestoreError(error, OperationType.DELETE, `payment_failures/${attemptId}`);
-    }
-    throw error;
-  }
-}
 
 export async function fetchUserDevicesForAdmin(uid: string): Promise<UserDeviceEntry[]> {
   if (!uid) return [];

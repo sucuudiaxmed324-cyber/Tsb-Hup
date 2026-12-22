@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -77,8 +77,19 @@ jobs:
 
       - name: Sync Capacitor Android project
         env:
-          CAPACITOR_LIVE_URL: ${{ vars.CAPACITOR_LIVE_URL }}
-        run: bunx cap sync android
+          RAW_LIVE_URL: ${{ vars.CAPACITOR_LIVE_URL }}
+        run: |
+          LIVE_URL="$(echo "$RAW_LIVE_URL" | xargs)"
+          if [ -n "$LIVE_URL" ]; then
+            if ! echo "$LIVE_URL" | grep -qiE '^https?://'; then
+              LIVE_URL="https://${LIVE_URL}"
+            fi
+            LIVE_URL="${LIVE_URL%/}"
+            echo "Using CAPACITOR_LIVE_URL=$LIVE_URL"
+          else
+            echo "WARNING: CAPACITOR_LIVE_URL is empty; building offline bundled APK."
+          fi
+          CAPACITOR_LIVE_URL="$LIVE_URL" bunx cap sync android
 
       - name: Build Android Debug APK
         working-directory: android
@@ -92,12 +103,40 @@ jobs:
             echo "ERROR: android/app/build/outputs/apk/debug/app-debug.apk not found"
             exit 1
           fi
-          ls -lh android/app/build/outputs/apk/debug/app-debug.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk TSP-latest.apk
+          ls -lh TSP-latest.apk
 
       - name: Upload Android Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: tsp-debug-apk-${{ github.run_number }}-${{ github.run_attempt }}
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: TSP-latest.apk
           retention-days: 14
           if-no-files-found: error
+
+      - name: Publish public APK download link (GitHub Release)
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="$(node -e "const fs=require('fs');const m=fs.readFileSync('src/lib/app-version.ts','utf8').match(/APP_BUILTIN_VERSION\s*=\s*['\"]([^'\"]+)['\"]/);console.log(m?m[1]:'3.0.0');")"
+          TAG="latest"
+          TITLE="TSP Exchange Latest APK (v${VERSION})"
+          NOTES="Public direct download for TSP Exchange v${VERSION}. Install over your existing app without uninstalling."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" TSP-latest.apk --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --latest
+          else
+            gh release create "$TAG" TSP-latest.apk --title "$TITLE" --notes "$NOTES" --latest
+          fi
+          DIRECT_URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/TSP-latest.apk"
+          echo "DIRECT_APK_URL=$DIRECT_URL"
+          {
+            echo "### Public APK Direct Download Link (No Login Required)"
+            echo ""
+            echo "Copy this link into **Admin Panel -> Updates -> Link-ga APK Cusub**:"
+            echo ""
+            echo "\`\`\`text"
+            echo "$DIRECT_URL"
+            echo "\`\`\`"
+          } >> "$GITHUB_STEP_SUMMARY"

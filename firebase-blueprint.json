@@ -35,7 +35,7 @@
     },
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Authenticated user account profile including device telemetry, live presence, and registration payment proof.",
+      "description": "Authenticated user account profile including device telemetry, live presence, and legacy optional registration fields.",
       "type": "object",
       "properties": {
         "uid": {
@@ -190,7 +190,7 @@
           "format": "date-time"
         }
       },
-      "required": ["uid", "name", "email", "registration_paid", "created_at"]
+      "required": ["uid", "name", "email", "created_at"]
     },
     "UserDevice": {
       "title": "UserDevice",
@@ -229,58 +229,6 @@
         }
       },
       "required": ["device_id", "device_model", "device_platform", "device_os", "app_version", "last_seen_at"]
-    },
-    "PaymentFailure": {
-      "title": "PaymentFailure",
-      "description": "Failed or rejected registration payment screenshot attempt logged for Admin inspection.",
-      "type": "object",
-      "properties": {
-        "uid": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "user_name": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 100
-        },
-        "user_email": {
-          "type": "string",
-          "format": "email",
-          "minLength": 3,
-          "maxLength": 160
-        },
-        "sender_phone": {
-          "type": "string",
-          "minLength": 4,
-          "maxLength": 32
-        },
-        "expected_amount": {
-          "type": "number"
-        },
-        "failure_reason": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 400
-        },
-        "extracted_text": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 600
-        },
-        "screenshot_data_url": {
-          "type": "string",
-          "minLength": 50,
-          "maxLength": 350000
-        },
-        "created_at": {
-          "type": "string",
-          "format": "date-time"
-        }
-      },
-      "required": ["uid", "user_name", "user_email", "expected_amount", "failure_reason", "created_at"]
     },
     "GlobalMoneyChanger": {
       "title": "GlobalMoneyChanger",
@@ -481,7 +429,7 @@
     },
     "AppConfig": {
       "title": "AppConfig",
-      "description": "System-wide application configuration (Maintenance Mode and registration fee) managed by Admin.",
+      "description": "System-wide application configuration (Maintenance Mode and service availability switches) managed by Admin.",
       "type": "object",
       "properties": {
         "config_key": {
@@ -868,10 +816,6 @@
     "/users/{userId}/devices/{deviceId}": {
       "schema": { "$ref": "#/entities/UserDevice" },
       "description": "Distinct devices observed signing into a user account (owner write, owner/admin read)."
-    },
-    "/payment_failures/{attemptId}": {
-      "schema": { "$ref": "#/entities/PaymentFailure" },
-      "description": "Failed registration screenshot verification attempts logged for Admin review and cleanup."
     },
     "/global_money_changers/{changerDocId}": {
       "schema": { "$ref": "#/entities/GlobalMoneyChanger" },
